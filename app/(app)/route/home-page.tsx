@@ -99,6 +99,26 @@ function readStoredPlaceInfo(storageKey: string, stationId: string | null): Plac
   }
 }
 
+/** Walk-comparison endpoints: exact place coords when pinned, else station
+ *  coords. Null unless both ends resolve. */
+function resolveWalkPoints(
+  originId: string | null,
+  destId: string | null,
+  originPlaceInfo: PlaceInfo | null,
+  destPlaceInfo: PlaceInfo | null,
+): { oPt: { lat: number; lng: number }; dPt: { lat: number; lng: number } } | null {
+  const originStation = originId ? STATION_MAP.get(originId) : null;
+  const destStation = destId ? STATION_MAP.get(destId) : null;
+  const oPt = originPlaceInfo
+    ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng }
+    : originStation?.location;
+  const dPt = destPlaceInfo
+    ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng }
+    : destStation?.location;
+  if (!oPt || !dPt) return null;
+  return { oPt, dPt };
+}
+
 export function HomePage() {
   const loaded = useScheduleData();
   const { isHolidayDate } = useHolidayData();
@@ -537,6 +557,9 @@ function RouteView({
   });
   const showViewOnMap = originPlaceInfo !== null || destPlaceInfo !== null;
 
+  // Shared walk-comparison endpoints for the no-service cards below.
+  const noServiceWalkPts = resolveWalkPoints(originId, destId, originPlaceInfo, destPlaceInfo);
+
   return (
     <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain p-4 md:items-center md:p-8 lg:p-10">
       <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-2xl md:gap-5">
@@ -701,6 +724,8 @@ function RouteView({
               reachableUntil={arriveView.route.reachableUntil}
               isOrigin={arriveView.route.reachableUntilStationId === originId}
               onPlanAnotherTime={expandTimeCard}
+              originPoint={noServiceWalkPts?.oPt}
+              destPoint={noServiceWalkPts?.dPt}
             />
             {originId && (() => {
               const origin = STATION_MAP.get(originId);
@@ -716,6 +741,8 @@ function RouteView({
               reachableUntil={route.reachableUntil}
               isOrigin={route.reachableUntilStationId === originId}
               onPlanAnotherTime={expandTimeCard}
+              originPoint={noServiceWalkPts?.oPt}
+              destPoint={noServiceWalkPts?.dPt}
             />
             {originId && (() => {
               const origin = STATION_MAP.get(originId);
@@ -730,22 +757,25 @@ function RouteView({
               // station coords. Suggests walking only when strictly faster —
               // counting the station access walks too, since they are part
               // of the journey the metro option forces.
-              const originStation = originId ? STATION_MAP.get(originId) : null;
-              const destStation = destId ? STATION_MAP.get(destId) : null;
-              const oPt = originPlaceInfo
-                ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng }
-                : originStation?.location;
-              const dPt = destPlaceInfo
-                ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng }
-                : destStation?.location;
-              if (!oPt || !dPt) return null;
-              const walkKm = haversineKm(oPt.lat, oPt.lng, dPt.lat, dPt.lng);
+              const pts = resolveWalkPoints(originId, destId, originPlaceInfo, destPlaceInfo);
+              if (!pts) return null;
+              const walkKm = haversineKm(pts.oPt.lat, pts.oPt.lng, pts.dPt.lat, pts.dPt.lng);
               const walkMin = estimateWalkMinutes(walkKm);
               const accessEgressMin = estimateWalkMinutes(
                 (originPlaceInfo?.distanceKm ?? 0) + (destPlaceInfo?.distanceKm ?? 0),
               );
               if (!shouldSuggestWalk(walkMin, route.totalSeconds, accessEgressMin)) return null;
-              return <WalkSuggestCard lang={lang} walkMin={walkMin} distanceKm={walkKm} />;
+              return (
+                <WalkSuggestCard
+                  lang={lang}
+                  walkMin={walkMin}
+                  distanceKm={walkKm}
+                  explain={{
+                    metroMin: Math.round(route.totalSeconds / 60),
+                    accessMin: Math.round(accessEgressMin),
+                  }}
+                />
+              );
             })()}
             <RoutePanel
               route={route}
@@ -767,16 +797,8 @@ function RouteView({
             {originId && destId && originId === destId && (() => {
               // Same-station short-circuit never routes, so distinct exact
               // pins would otherwise get no walk comparison at all.
-              const originStation = STATION_MAP.get(originId);
-              const destStation = STATION_MAP.get(destId);
-              const walk = directWalk(
-                originPlaceInfo
-                  ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng }
-                  : originStation?.location,
-                destPlaceInfo
-                  ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng }
-                  : destStation?.location,
-              );
+              const pts = resolveWalkPoints(originId, destId, originPlaceInfo, destPlaceInfo);
+              const walk = pts ? directWalk(pts.oPt, pts.dPt) : null;
               if (!walk) return null;
               return <WalkSuggestCard lang={lang} walkMin={walk.walkMin} distanceKm={walk.walkKm} />;
             })()}

@@ -4,8 +4,9 @@ import { expect, test } from "@playwright/test";
 // planner nudges with a walk card above the (still visible) metro result.
 // Persian UI by default (no stored lang).
 
-/** Tehran YYYY-MM-DD `days` out, fixed 10:00 (+03:30) — deterministic far-future depart-at. */
-function tehranDatePlusDays(days: number): string {
+/** Tehran YYYY-MM-DD `days` out at a fixed wall-clock time (+03:30) —
+ *  deterministic far-future depart-at. */
+function tehranDatePlusDays(days: number, time = "10:00:00"): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tehran",
     year: "numeric",
@@ -13,7 +14,7 @@ function tehranDatePlusDays(days: number): string {
     day: "2-digit",
   }).formatToParts(Date.now() + days * 86_400_000);
   const get = (type: string) => parts.find((p) => p.type === type)!.value;
-  return `${get("year")}-${get("month")}-${get("day")}T10:00:00+03:30`;
+  return `${get("year")}-${get("month")}-${get("day")}T${time}+03:30`;
 }
 
 test.describe("walk suggestion", () => {
@@ -32,6 +33,8 @@ test.describe("walk suggestion", () => {
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(card).toContainText("پیاده‌روی سریع‌تر است");
     await expect(card).toContainText("۷ دقیقه");
+    // The explanation spells out the comparison behind the nudge.
+    await expect(card).toContainText("پیاده‌روی مستقیم");
     // The metro result stays below — a nudge, never a replacement.
     await expect(
       page.getByText("ایستگاه", { exact: true }).first(),
@@ -93,5 +96,41 @@ test.describe("walk suggestion", () => {
     ).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(3_000);
     await expect(page.getByTestId("walk-suggest")).toHaveCount(0);
+  });
+
+  test("no late-night service with close pins suggests walking", async ({
+    page,
+  }) => {
+    // Last Tajrish departure is 22:00 on every timetable: 23:00 tomorrow
+    // has no usable origin service, but ~600 m-apart pins stay walkable.
+    const at = tehranDatePlusDays(1, "23:00:00");
+    await page.goto(
+      `/route?from=tajrish&to=imam-khomeini&timeMode=depart&at=${encodeURIComponent(at)}&op=35.7950,51.4370,${encodeURIComponent("نقطه الف")}&dp=35.7910,51.4330,${encodeURIComponent("نقطه ب")}`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await expect(page.getByText("در حال حاضر با مترو نمی‌رسید")).toBeVisible({
+      timeout: 15_000,
+    });
+    const card = page.getByTestId("walk-suggest");
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card).toContainText("پیاده‌روی سریع‌تر است");
+  });
+
+  test("no late-night service with far pins says walking is hard", async ({
+    page,
+  }) => {
+    const at = tehranDatePlusDays(1, "23:00:00");
+    await page.goto(
+      `/route?from=tajrish&to=imam-khomeini&timeMode=depart&at=${encodeURIComponent(at)}&op=35.8100,51.4500,${encodeURIComponent("نقطه الف")}&dp=35.7800,51.4100,${encodeURIComponent("نقطه ب")}`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await expect(page.getByText("در حال حاضر با مترو نمی‌رسید")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("walk-suggest")).toHaveCount(0);
+    const hard = page.getByTestId("hard-walk");
+    await expect(hard).toBeVisible({ timeout: 15_000 });
+    await expect(hard).toContainText("برای پیاده‌روی دور است");
+    await expect(hard).toContainText("روش دیگری");
   });
 });

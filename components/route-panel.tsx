@@ -22,7 +22,7 @@ import { STATION_MAP, type RouteResult } from "@/lib/route";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { formatTehranClock } from "@/lib/tehran-time";
 import { formatCountdown } from "@/lib/route-planning";
-import { formatDistance, formatWalkTime } from "@/lib/geo";
+import { formatDistance, formatWalkTime, directWalk, isTooFarToWalk } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 import {
   getNextDepartures,
@@ -44,6 +44,8 @@ export function NoServiceCard({
   reachableUntil,
   isOrigin,
   onPlanAnotherTime,
+  originPoint,
+  destPoint,
 }: {
   lang: Lang;
   /** Last station with propagated timing (localized display name). */
@@ -53,12 +55,18 @@ export function NoServiceCard({
   /** True when even the origin has no usable onward service. */
   isOrigin: boolean;
   onPlanAnotherTime: () => void;
+  /** Exact endpoints for a walking alternative (absent when unknown). */
+  originPoint?: { lat: number; lng: number } | null;
+  destPoint?: { lat: number; lng: number } | null;
 }) {
   const t = STRINGS[lang];
   const isFa = lang === "fa";
   const body = isOrigin
     ? t.noServiceFromOrigin
     : `${t.noServicePartialA} ${stationName} ${t.noServicePartialB} ${persianDigits(reachableUntil, lang)}${isFa ? "، " : ", "}${t.noServicePartialC}`;
+  // No metro to compare against: walking is the alternative when doable,
+  // otherwise say plainly that walking is hard and point elsewhere.
+  const walk = directWalk(originPoint ?? null, destPoint ?? null);
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-4 py-6 text-center md:gap-3 md:px-6 md:py-8">
       <span className="flex size-11 items-center justify-center rounded-full bg-muted md:size-13">
@@ -66,6 +74,16 @@ export function NoServiceCard({
       </span>
       <h2 className="text-base font-bold md:text-lg">{t.noServiceTitle}</h2>
       <p className="max-w-sm text-sm text-muted-foreground">{body}</p>
+      {walk && !isTooFarToWalk(walk.walkKm) && (
+        <div className="w-full max-w-sm text-start">
+          <WalkSuggestCard lang={lang} walkMin={walk.walkMin} distanceKm={walk.walkKm} />
+        </div>
+      )}
+      {walk && isTooFarToWalk(walk.walkKm) && (
+        <p data-testid="hard-walk" className="tnum max-w-sm text-sm text-muted-foreground">
+          {t.tooFarFromStation}: {formatDistance(walk.walkKm, lang)} · ~{formatWalkTime(walk.walkMin, lang)} {t.walkTime}. {t.otherTransportHint}
+        </p>
+      )}
       <button
         type="button"
         onClick={onPlanAnotherTime}
@@ -137,18 +155,23 @@ export function MissedDeadlineCard({
 /**
  * Walking beats the metro for this journey: a compact nudge with the walk
  * time and distance. Rendered by the planner above the metro result — the
- * metro route itself stays visible below.
+ * metro route itself stays visible below. The optional explanation spells
+ * out the comparison that fired it; without a metro to compare against
+ * (no-service reuse) only the alternative itself shows.
  */
 export function WalkSuggestCard({
   lang,
   walkMin,
   distanceKm,
+  explain,
 }: {
   lang: Lang;
   walkMin: number;
   distanceKm: number;
+  explain?: { metroMin: number; accessMin: number } | null;
 }) {
   const t = STRINGS[lang];
+  const num = (n: number) => persianDigits(n, lang);
   return (
     <div
       data-testid="walk-suggest"
@@ -162,6 +185,14 @@ export function WalkSuggestCard({
         <span className="tnum text-xs text-muted-foreground md:text-sm">
           {formatWalkTime(walkMin, lang)} · {formatDistance(distanceKm, lang)} {t.walkDistance}
         </span>
+        {explain && (
+          <span className="tnum text-xs text-muted-foreground md:text-sm">
+            {t.metroLabel} {num(explain.metroMin)} {t.minEst}
+            {explain.accessMin > 0 &&
+              ` + ${num(explain.accessMin)} ${t.minEst} ${t.stationWalkLabel}`}
+            {" · "}{t.directWalkLabel} {num(Math.max(1, Math.round(walkMin)))} {t.minEst}
+          </span>
+        )}
       </span>
     </div>
   );
