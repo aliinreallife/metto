@@ -54,7 +54,7 @@ export function StationGuideContent({
       <header className="rounded-xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+            <div data-testid="station-line-breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
               <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
               <Link href={`/${city.slug}?lang=${lang}`} prefetch={false}
                 aria-label={isFa ? `مترو ${city.name.fa}` : `${city.name.en} Metro`}
@@ -62,10 +62,22 @@ export function StationGuideContent({
                 {isFa ? `مترو ${city.name.fa}` : `${city.name.en} Metro`}
               </Link>
               <span aria-hidden="true">/</span>
-              <Link href={`${listPath}?lang=${lang}`} prefetch={false}
-                className="rounded-sm underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-                {isFa ? "ایستگاه‌ها" : "Stations"}
-              </Link>
+              {model.lines.some(line => lineGuideLinks[line.id]) ? (
+                model.lines.filter(line => lineGuideLinks[line.id]).map((line, index) => (
+                  <span key={line.id} className="inline-flex items-center gap-1.5">
+                    {index > 0 && <span aria-hidden="true">·</span>}
+                    <Link href={lineGuideLinks[line.id] + (isFa ? "" : "?lang=en")} prefetch={false}
+                      className="rounded-sm underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                      {isFa ? "خط " : "Line "}{persianDigits(line.number, lang)}
+                    </Link>
+                  </span>
+                ))
+              ) : (
+                <Link href={`${listPath}?lang=${lang}`} prefetch={false}
+                  className="rounded-sm underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                  {isFa ? "ایستگاه‌ها" : "Stations"}
+                </Link>
+              )}
             </div>
             <h1 className="text-xl font-extrabold leading-relaxed sm:text-2xl">
               {isFa ? `ایستگاه مترو ${station.names.fa}` : `${station.names.en} Metro Station`}

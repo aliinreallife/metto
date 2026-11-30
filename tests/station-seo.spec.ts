@@ -248,3 +248,15 @@ test("station line badges use a compact tint and a separate color marker", async
     expect(await chip.locator("..").evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   }
 });
+
+test("station header breadcrumb links the actual published lines", async ({ page }) => {
+  await page.goto("/tehran/stations/shahr-e-ziba?lang=fa");
+  const breadcrumb = page.getByTestId("station-line-breadcrumb");
+  await expect(breadcrumb.getByRole("link", { name: "خط ۶", exact: true })).toHaveAttribute("href", "/tehran/lines/6");
+  await expect(breadcrumb.getByRole("link", { name: "ایستگاه‌ها", exact: true })).toHaveCount(0);
+  await page.goto("/tehran/stations/tehran-sadeghiyeh?lang=en");
+  await expect(breadcrumb.getByRole("link", { name: "Line 2", exact: true })).toHaveAttribute("href", "/tehran/lines/2?lang=en");
+  await expect(breadcrumb.getByRole("link", { name: "Line 5", exact: true })).toHaveAttribute("href", "/tehran/lines/5?lang=en");
+  await breadcrumb.getByRole("link", { name: "Line 5", exact: true }).click();
+  await expect(page).toHaveURL(/\/tehran\/lines\/5\?lang=en$/);
+});
