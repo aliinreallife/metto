@@ -202,7 +202,7 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
               detailHref={s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? stationSeoPath(s.id) : undefined}
               detailIsOffline={connectivity === "offline"}
               detailOfflineFallback={() => setDetailStation(s)}
-              onShowTimetable={() => setTimetableStation(s)}
+              onShowTimetable={connectivity === "offline" && s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? () => setTimetableStation(s) : undefined}
             />
           </li>
         ))}

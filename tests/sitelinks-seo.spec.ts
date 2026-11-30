@@ -276,3 +276,15 @@ test("desktop directory aligns station card bottoms and action bars despite diff
   expect(await first.evaluate(el => getComputedStyle(el).height)).not.toBe("0px");
   expect(await first.getByTestId("station-card-spacer").evaluate(el => getComputedStyle(el).display)).toBe("none");
 });
+
+test("line 5 explorer identifies Golshahr service rather than the physical extension", async ({ page }) => {
+  await page.goto("/stations?lang=en");
+  const card = page.getByTestId("network-line-grid").locator('a[href="/tehran/lines/5?lang=en"]');
+  await expect(card).toContainText("Golshahr");
+  await expect(card).toContainText("Hashtgerd extension from Golshahr");
+  await expect(card).not.toContainText("Qasem Soleimani");
+  await expect(page.getByTestId("station-card-actions").getByRole("button", { name: "Timetable", exact: true })).toHaveCount(0);
+  await page.getByLabel(/Search stations/).fill("Karaj");
+  await page.getByRole("link", { name: "Station details: Karaj", exact: true }).click();
+  await expect(page.locator("#station-timetable")).toBeVisible();
+});

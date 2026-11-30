@@ -3,6 +3,8 @@ import { buildLineGuides, lineSeoPath } from "./line-seo";
 import { CITY_STATIONS } from "./city-catalog";
 import { getSeoCityStation } from "./station-seo";
 import sitemap from "../app/sitemap";
+import { networkLineSummaries } from "./network-line-summaries";
+import { getTehranStationDirectionsSync } from "./station-seo-timetable";
 
 describe("metro line SEO", () => {
   const guides = buildLineGuides(["tehran", "mashhad", "isfahan", "tabriz"]);
@@ -36,5 +38,16 @@ describe("metro line SEO", () => {
       expect(urls).toContain("https://metto.ir" + lineSeoPath(guide.city, guide.number));
     }
     expect(new Set(urls).size).toBe(urls.length);
+  });
+});
+
+describe("network explorer service destinations", () => {
+  it("shows Golshahr on line 5 but retains the complete physical network", () => {
+    const card = networkLineSummaries("tehran").find(s => s.number === "5")!;
+    const line = buildLineGuides(["tehran"]).find(g => g.number === "5")!;
+    expect(card.last.fa).toBe("گلشهر");
+    expect(card.serviceNote?.fa).toContain("هشتگرد");
+    expect(line.groups.flatMap(group => group.stations).some(s => s.localId === "shahid-sepahbod-qasem-soleimani")).toBe(true);
+    expect(getTehranStationDirectionsSync("tehran-sadeghiyeh").some(d => d.line === 5 && d.destinationId === "golshahr")).toBe(true);
   });
 });

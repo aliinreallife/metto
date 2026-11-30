@@ -289,15 +289,8 @@ test.describe("a11y quick wins", () => {
     await expect(allChip).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("/stations timetable day selector exposes pressed state", async ({
-    page,
-  }) => {
-    await page.goto("/stations", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
-
-    // Open the first station's timetable sheet.
-    await page.getByRole("button", { name: /برنامه|Timetable/ }).first().click();
-
+  test("station detail timetable day selector exposes pressed state", async ({ page }) => {
+    await page.goto("/tehran/stations/azadegan", { waitUntil: "domcontentloaded" });
     const satWed = page.getByRole("button", { name: /شنبه تا چهارشنبه|Sat/ });
     const thursday = page.getByRole("button", { name: /پنجشنبه|Thursday/ });
     await expect(satWed.first()).toHaveAttribute("aria-pressed");

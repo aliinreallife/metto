@@ -10,6 +10,7 @@ import { AMENITY_LABELS, STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { geoUrl, formatDistance } from "@/lib/geo";
 import {
   getNextDepartures,
+  getAllDepartures,
   getCurrentDayType,
 } from "@/lib/schedule-utils";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
@@ -41,9 +42,12 @@ export function StationCard({ station, lang, distance, onSetDest, onShowTimetabl
     return grouped.filter((g) => g.departures.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linesKey stands in for the lines array and `loaded` retriggers after the async timetable finishes loading; neither is read inside.
   }, [station.id, linesKey, loaded, isHolidayDate]);
-  return <StationCardView {...{ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline, equalHeight }}
+  const hasTimetable = Boolean(onShowTimetable && loaded && boardableLines.some(line =>
+    (["saturday_wednesday", "thursday", "friday"] as const).some(day => getAllDepartures(station.id, line, day).length > 0)));
+  return <StationCardView {...{ station, lang, distance, onSetDest, detailHref, detailOfflineFallback, detailIsOffline, equalHeight }}
+    onShowTimetable={hasTimetable ? onShowTimetable : undefined}
     lines={getStationLines(station.id).map(line => ({ id: String(line), label: line, color: LINE_COLORS[line], onColor: lineOnColor(line) }))}
-    boardableCount={boardableLines.length} scheduleLoading={!loaded}
+    boardableCount={boardableLines.length} scheduleLoading={!loaded && boardableLines.length > 0}
     departures={loaded && departures.length > 0 ? <StationDepartures departures={departures} lang={lang} /> : undefined} />;
 }
 
@@ -209,7 +213,7 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
 
       {/* Action buttons */}
       <div data-testid="station-card-actions" className="flex shrink-0 border-t border-border">
-        {onShowTimetable && (
+        {onShowTimetable && station.status === "operational" && boardableCount > 0 && (
           <button
             type="button"
             onClick={onShowTimetable}

@@ -116,7 +116,7 @@ function CityDirectory({ city, view, networkLines }: { city: CityId | "all"; vie
             departures={s.cityId === "isfahan" ? <IsfahanStationDepartures stationId={s.id} lang={lang} nowMs={clientReady ? nowMs : null} holidays={dataset} />
               : s.cityId === "tabriz" ? <TabrizStationDepartures stationId={s.id} lang={lang} nowMs={clientReady ? nowMs : null} holidays={dataset} />
               : undefined}
-            onShowTimetable={s.cityId === "isfahan" || s.cityId === "tabriz" ? () => setTimetableStation(s) : undefined}
+            onShowTimetable={(s.cityId === "isfahan" || s.cityId === "tabriz") && s.status === "operational" && s.operationalLineIds.length > 0 && (view !== "stations" || !networkLines?.length || connectivity === "offline") ? () => setTimetableStation(s) : undefined}
             distance={location ? haversineKm(location.lat, location.lng, s.location.lat, s.location.lng) : undefined}
             onSetDest={() => router.push(stationRouteHref(s, "to", lang))}
             detailHref={connectivity !== "offline" && CITIES.some(city => city.slug === s.cityId && city.timing && city.release === "public") && s.status === "operational" && s.operationalLineIds.length > 0 ? cityStationSeoPath(s.cityId, s.localId) : undefined} />

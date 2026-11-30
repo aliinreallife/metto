@@ -13,7 +13,7 @@ import { viewMetadata } from "@/lib/seo-metadata";
 import { RegionalViewTitle, ViewFallback } from "@/components/seo-view-shell";
 import { CityExplorer } from "@/components/city-explorer";
 import { availableCities } from "@/lib/city-availability";
-import { networkLineSummaries } from "@/lib/line-seo";
+import { networkLineSummaries } from "@/lib/network-line-summaries";
 const views = ["route", "map", "stations", "nearby"] as const;
 export const dynamicParams = false;
 export function generateStaticParams() { return availableCities().flatMap(c => views.map(view => ({ city: c.slug, view }))); }
