@@ -171,11 +171,13 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
   const currentView = viewFromPath(currentPath);
   const isMainTab = currentView === "route" && city !== "all";
 
+  const hasLiveSearchParams = searchParams !== null;
+
   // Hidden QA sequence for the installed app. Session-only and harmless if
   // storage is unavailable; no UI or persistent rating state is touched here.
   useEffect(() => {
-    if (searchParams !== null) noteRatingQaNavigation(currentPath);
-  }, [currentPath, searchParams]);
+    if (hasLiveSearchParams) noteRatingQaNavigation(currentPath);
+  }, [currentPath, hasLiveSearchParams]);
 
   function getHref(base: string) {
     const view = viewFromPath(base);

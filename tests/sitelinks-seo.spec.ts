@@ -50,6 +50,12 @@ test.describe("descriptive site links", () => {
         await expect(link).toHaveCount(1);
         await expect(link).toHaveAttribute("href", href);
       }
+      for (const city of ["tehran", "isfahan", "tabriz", "mashhad"]) {
+        const response = await context.request.get("/" + city);
+        if (city === "mashhad" && response.status() === 404) continue;
+        expect(response.status()).toBe(200);
+        await expect(footer.locator(`a[href="/${city}"]`)).toBeAttached();
+      }
       // City-specific landing footers still link to that city's own tabs.
       await page.goto("/isfahan", { waitUntil: "domcontentloaded" });
       await expect(page.locator("footer").last().locator("a[href]").filter({
@@ -68,4 +74,42 @@ test.describe("descriptive site links", () => {
     await expect(page).toHaveTitle("نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو");
     await expect(page.locator("header h1")).toHaveCount(0);
   });
+});
+
+test("public station guides in the sitemap are linked by their canonical station lists without JavaScript", async ({ browser, request }) => {
+  const sitemap = await request.get("/sitemap.xml");
+  expect(sitemap.ok()).toBeTruthy();
+  const xml = await sitemap.text();
+  const paths = [...xml.matchAll(/<loc>https:\/\/metto\.ir(\/(?:tehran|isfahan|tabriz)\/stations\/[^<]+)<\/loc>/g)].map(match => match[1]);
+  expect(paths.length).toBeGreaterThan(100);
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const city of ["tehran", "isfahan", "tabriz"]) {
+      const expected = paths.filter(path => path.startsWith(`/${city}/`));
+      if (!expected.length) continue;
+      const response = await page.goto(city === "tehran" ? "/stations" : `/${city}/stations`, { waitUntil: "domcontentloaded" });
+      expect(response?.status()).toBe(200);
+      const actual = await page.locator("a[href]").evaluateAll(anchors => anchors.map(a => new URL((a as HTMLAnchorElement).href).pathname));
+      expect(expected.filter(path => !actual.includes(path)), city + " missing station links").toEqual([]);
+    }
+  } finally { await context.close(); }
+});
+
+test("regional route and map HTML has a unique heading, descriptive title and canonical links", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const city of ["isfahan", "tabriz", "mashhad"]) {
+      for (const view of ["route", "map"]) {
+        const response = await page.goto(`/${city}/${view}`, { waitUntil: "domcontentloaded" });
+        if (city === "mashhad" && response?.status() === 404) continue;
+        expect(response?.status()).toBe(200);
+        await expect(page.getByRole("heading", { level: 1, includeHidden: true })).toHaveCount(1);
+        await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://metto.ir/${city}/${view}`);
+        await expect(page.locator(`nav a[href="/${city}/stations"]`).first()).toBeAttached();
+        if (city === "mashhad") await expect(page).not.toHaveTitle(/محاسبه زمان سفر|قطار بعدی/);
+      }
+    }
+  } finally { await context.close(); }
 });

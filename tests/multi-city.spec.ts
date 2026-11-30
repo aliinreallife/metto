@@ -16,7 +16,7 @@ test("landing city choices open the selected route planner; dedicated city landi
   await expect(page.getByText(`${deploymentCityCounts().stations} stations · ${deploymentCityCounts().lines} lines`, { exact: true })).toBeVisible();
   const cityLinks = page.getByTestId("landing-city-links");
   await expect(cityLinks.getByRole("link", { name: "Mashhad" })).toHaveAttribute("href", "/mashhad/route?lang=en");
-  await expect(cityLinks.getByRole("link", { name: "Tehran" })).toHaveAttribute("href", "/tehran/route?lang=en");
+  await expect(cityLinks.getByRole("link", { name: "Tehran" })).toHaveAttribute("href", "/route?lang=en");
   await cityLinks.getByRole("link", { name: "Mashhad" }).click();
   await expect(page).toHaveURL(/\/mashhad\/route\?lang=en/);
   await expect(page.getByTestId("city-path-preview")).toBeVisible();

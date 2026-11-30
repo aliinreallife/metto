@@ -32,7 +32,7 @@ export function CitySwitcher({ compact = false }: { compact?: boolean }) {
     if (next === current) return;
     try { if (next !== "all") localStorage.setItem("city.last", next); } catch { /* storage optional */ }
     // Carry language only: endpoints and timetable options belong to their city.
-    const href = `${cityHref(next, viewFromPath(pathname), next === "tehran")}?lang=${lang}`;
+    const href = `${cityHref(next, viewFromPath(pathname))}?lang=${lang}`;
     // Offline city tabs need a document request so the service worker can serve HTML.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     if (connectivity !== "online" || navigator.onLine === false) window.location.assign(href);

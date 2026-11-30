@@ -45,3 +45,11 @@ what only a human with Search Console access can verify.
   Judge the landing on this number, not anecdotes: regulars skip it
   (returning-visitor fast-path + installed start URLs), so the audience
   is first-timers, search traffic, and bare-domain shares.
+
+## 5. Search visibility and app compatibility
+
+- On the production preview, inspect /route, /map and each public city's route and map with JavaScript disabled. Confirm useful fallback navigation, one H1 and canonical metadata.
+- Check the public city landing links from the home page; every eligible station guide in the sitemap should be reachable from its city's station list.
+- Check the root and Tehran alias tab titles/canonicals and preserve all existing route, time, place and language query parameters.
+- Compare mobile and desktop hydration against main (including loading state); run offline and marketplace readiness tests before merging.
+- Do not request indexing for previews or unsupported timetable pages. Inspect affected public URLs after production deploy, and compare clicks, impressions, CTR and position over equivalent settled periods.

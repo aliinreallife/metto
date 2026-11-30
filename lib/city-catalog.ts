@@ -7,7 +7,7 @@ import rawStations from "../data/previews/mashhad/stations.json";
 import { reportedMashhadAmenities } from "./mashhad-reported-amenities";
 import type { StationAmenities } from "./metro/types";
 import rawGraph from "../data/previews/mashhad/graph.json";
-import { cityHref, type CityId } from "./cities";
+import type { CityId } from "./cities";
 import { CITY_NETWORKS } from "./city-previews";
 
 export type CityStation = {
@@ -52,5 +52,5 @@ export function cityCounts(cities: readonly CityId[], city?: CityId | "all") {
   return { stations: catalogStations(selected).length, lines: CITY_LINES.filter(l => selected.includes(l.cityId)).length, cities: selected.length };
 }
 export function stationRouteHref(station: CityStation, role: "from" | "to", lang: string) {
-  return `${cityHref(station.cityId, "route", station.cityId === "tehran")}?${new URLSearchParams({ [role]: station.localId, lang })}`;
+  return `/${station.cityId}/route?${new URLSearchParams({ [role]: station.localId, lang })}`;
 }
