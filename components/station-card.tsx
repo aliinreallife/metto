@@ -24,9 +24,11 @@ type Props = {
   detailHref?: string;
   detailOfflineFallback?: () => void;
   detailIsOffline?: boolean;
+  /** Stretch only in a multi-column station directory. */
+  equalHeight?: boolean;
 };
 
-export function StationCard({ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline }: Props) {
+export function StationCard({ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline, equalHeight }: Props) {
   const loaded = useScheduleData();
   const { isHolidayDate } = useHolidayData();
   const boardableLines = getOperationalStationLines(station.id);
@@ -39,7 +41,7 @@ export function StationCard({ station, lang, distance, onSetDest, onShowTimetabl
     return grouped.filter((g) => g.departures.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linesKey stands in for the lines array and `loaded` retriggers after the async timetable finishes loading; neither is read inside.
   }, [station.id, linesKey, loaded, isHolidayDate]);
-  return <StationCardView {...{ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline }}
+  return <StationCardView {...{ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline, equalHeight }}
     lines={getStationLines(station.id).map(line => ({ id: String(line), label: line, color: LINE_COLORS[line], onColor: lineOnColor(line) }))}
     boardableCount={boardableLines.length} scheduleLoading={!loaded}
     departures={loaded && departures.length > 0 ? <StationDepartures departures={departures} lang={lang} /> : undefined} />;
@@ -61,7 +63,7 @@ function StationDepartures({ departures, lang }: { departures: { line: number; d
 }
 
 /** Shared station presentation. Source-specific wrappers own timetable hooks. */
-export function StationCardView({ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline, lines, boardableCount, scheduleLoading = false, departures, secondaryName, reportedAmenities }: Omit<Props, "station"> & {
+export function StationCardView({ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline, lines, boardableCount, scheduleLoading = false, departures, secondaryName, reportedAmenities, equalHeight }: Omit<Props, "station"> & {
   station: Pick<MetroStation, "id" | "name" | "location"> & { status: string; amenities: Partial<MetroStation["amenities"]> };
   lines: { id: string; label: number | string; color: string; onColor: string }[];
   boardableCount: number;
@@ -78,7 +80,7 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
   const constructionId = `station-card-${station.id}-${uid}-construction`;
 
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
+    <div data-testid="station-card" className={"flex flex-col rounded-xl border border-border bg-card overflow-hidden" + (equalHeight ? " lg:h-full" : "")}>
       {/* Header with colored line accent */}
       <div className="flex items-center gap-3 px-4 py-3">
         <div className="flex shrink-0 gap-1">
@@ -201,11 +203,12 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
         </div>
       )}
 
+      {equalHeight && <div aria-hidden="true" data-testid="station-card-spacer" className="hidden lg:block lg:flex-1" />}
       {scheduleLoading && <div role="status" className="border-t border-border px-4 py-2 text-[10px] text-muted-foreground">{isFa ? "در حال بارگذاری زمان‌بندی..." : "Loading schedule..."}</div>}
       {departures}
 
       {/* Action buttons */}
-      <div className="flex border-t border-border">
+      <div data-testid="station-card-actions" className="flex shrink-0 border-t border-border">
         {onShowTimetable && (
           <button
             type="button"

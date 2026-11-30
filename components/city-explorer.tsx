@@ -107,6 +107,7 @@ function CityDirectory({ city, view, networkLines }: { city: CityId | "all"; vie
   </section>;
   const renderRows = (items: typeof stations) => (<ul className={networkLines?.length && view === "stations" ? "grid grid-cols-1 gap-3 lg:grid-cols-2" : "flex flex-col gap-3"}>{items.map(s => <li key={s.id} data-city={s.cityId} data-station-id={s.id}>
           <StationCardView station={{ id: s.id, name: s.names, location: s.location, status: s.status, amenities: s.amenities }} lang={lang}
+            equalHeight={Boolean(networkLines?.length && view === "stations")}
             reportedAmenities={s.reportedAmenities}
             secondaryName={city === "all" ? CITIES.find(c => c.slug === s.cityId)!.name[lang] : undefined}
             lines={s.lineIds.map(id => ({ id, label: id.split(":").at(-1)!, color: CITY_LINES.find(l => l.id === id)!.color,

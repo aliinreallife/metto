@@ -245,3 +245,34 @@ test("network explorer preserves station search and adapts to mobile and desktop
   await expect(page).toHaveURL(/\/tehran\/lines\/5\?lang=en$/);
   await expect(page.getByRole("heading", { name: "Tehran Metro Line 5" })).toBeVisible();
 });
+
+test("desktop directory aligns station card bottoms and action bars despite different content", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/stations?lang=en");
+  const cards = page.getByTestId("station-card");
+  await expect(cards.first()).toBeVisible();
+  // The grid contains operational, interchange, and unfinished stations.
+  // Wait for real station timetable loading to settle before measuring.
+  await expect(page.getByText("Loading schedule...", { exact: true })).toHaveCount(0);
+  const boxes = await cards.evaluateAll(elements => elements.map(element => {
+    const card = element.getBoundingClientRect();
+    const actions = element.querySelector('[data-testid="station-card-actions"]')!.getBoundingClientRect();
+    return { top: card.top, bottom: card.bottom, actionTop: actions.top, actionBottom: actions.bottom };
+  }));
+  expect(boxes.length).toBeGreaterThan(10);
+  let pairs = 0;
+  for (let i = 0; i + 1 < boxes.length; i += 2) {
+    const a = boxes[i], b = boxes[i + 1];
+    expect(Math.abs(a.top - b.top)).toBeLessThan(2);
+    expect(Math.abs(a.bottom - b.bottom)).toBeLessThan(2);
+    expect(Math.abs(a.actionTop - b.actionTop)).toBeLessThan(2);
+    expect(Math.abs(a.actionBottom - b.actionBottom)).toBeLessThan(2);
+    pairs++;
+  }
+  expect(pairs).toBeGreaterThan(5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const first = cards.first();
+  await expect(first).toBeVisible();
+  expect(await first.evaluate(el => getComputedStyle(el).height)).not.toBe("0px");
+  expect(await first.getByTestId("station-card-spacer").evaluate(el => getComputedStyle(el).display)).toBe("none");
+});

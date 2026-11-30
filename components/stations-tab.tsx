@@ -196,6 +196,7 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
           <li key={s.id}>
             <StationCard
               station={s}
+              equalHeight
               lang={lang}
               onSetDest={() => onSetDest(s.id)}
               detailHref={s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? stationSeoPath(s.id) : undefined}
