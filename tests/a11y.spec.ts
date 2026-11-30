@@ -405,3 +405,25 @@ test.describe("a11y quick wins", () => {
     });
   }
 });
+
+test("route polish preserves journey controls and responsive cards", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
+  for (const [width, lang] of [[320, "fa"], [390, "fa"], [1440, "en"]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/route?from=ahang&to=aliabad&lang=${lang}`);
+    const main = page.locator("main#main-content");
+    await expect(main.locator("#origin-combobox")).toBeVisible();
+    await expect(main.locator("#dest-combobox")).toBeVisible();
+    await expect(main.getByTestId("route-summary-stats")).toBeVisible({ timeout: 30_000 });
+    const card = main.getByTestId("route-segment-card").first();
+    await expect(card).toBeVisible();
+    expect(await card.evaluate(el => el.style.borderColor)).toContain("color-mix");
+    expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const toggle = main.getByTestId("travel-time-card").locator("button[aria-controls=travel-time-panel]");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(main.locator('input[name="travel-time-mode"]:checked')).toHaveCount(1);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  }
+});

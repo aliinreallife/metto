@@ -613,7 +613,7 @@ function RouteView({
               onClick={locateOrigin}
               disabled={locating}
               aria-label={t.useMyLocation}
-              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-lg border border-border bg-background transition-colors hover:bg-accent disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-xl border border-border bg-card transition-colors hover:border-primary/30 hover:bg-accent active:bg-muted motion-reduce:transition-none disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               {locating ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -668,7 +668,7 @@ function RouteView({
           {hasMapSelection && (
             <Link
               href={mapHref}
-              className="flex items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:py-2.5 md:text-base"
+              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:py-2.5 md:text-base"
             >
               <MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
               {t.viewOnMap}

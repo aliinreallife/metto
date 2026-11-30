@@ -305,7 +305,7 @@ export function RoutePanel({
         {route.segments.map((seg, i) => (
           <li key={i} className="flex flex-col gap-2">
             {i > 0 && seg.changeFromPrevious.type === "line_transfer" && (
-              <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+              <div className="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground" style={{ borderInlineStartColor: LINE_COLORS[seg.line], borderInlineStartWidth: 2 }}>
                 <div className="flex items-center gap-2">
                   <Footprints aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0">
@@ -461,7 +461,7 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
   const t = STRINGS[lang]; const isFa = lang === "fa";
   return (
       <div role="group" aria-label={t.routeSummary} tabIndex={-1} data-route-start={departedAtMs}
-        className="grid grid-cols-3 gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:gap-4" data-testid="route-summary-stats">
+        className="grid grid-cols-3 gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 md:gap-4" data-testid="route-summary-stats">
         <Stat
           icon={<TrainFront aria-hidden="true" className="size-5 md:size-6" />}
           value={persianDigits(stationCount, lang)}
@@ -472,9 +472,9 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
           value={
             waitMinutes > 0 ? (
               <span className="whitespace-nowrap">
-                <span className="text-xl font-semibold text-foreground/70 md:text-2xl">{persianDigits(waitMinutes, lang)}</span>
-                <span className="text-base text-muted-foreground md:text-xl"> + </span>
-                <span className="text-xl md:text-2xl">{persianDigits(travelMinutes, lang)}</span>
+                <span className="text-[clamp(0.875rem,3.5vw,1.125rem)] font-semibold text-foreground/80 md:text-2xl">{persianDigits(waitMinutes, lang)}</span>
+                <span className="text-xs text-muted-foreground md:text-xl"> + </span>
+                <span className="text-[clamp(1rem,4vw,1.25rem)] md:text-2xl">{persianDigits(travelMinutes, lang)}</span>
               </span>
             ) : (
               persianDigits(waitMinutes + travelMinutes, lang)
@@ -518,7 +518,7 @@ export function PathRoutePanel({ lang, stationCount, legs, name, stationNote, sh
       </span>
     </div>}
     <ol className="flex flex-col gap-3">{legs.map((leg, index) => <li key={index} className="flex flex-col gap-2">
-      {index > 0 && <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+      {index > 0 && <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground" style={{ borderInlineStartColor: leg.color, borderInlineStartWidth: 2 }}>
         <Footprints aria-hidden="true" className="size-4 shrink-0" />
         <span>{t.transferTo} {persianDigits(leg.line, lang)} {t.via} {name(leg.stations[0])}</span>
       </div>}
@@ -541,9 +541,9 @@ function Stat({
   tooltip?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border border-border bg-card px-2 py-3 md:px-5 md:py-4">
-      <span aria-hidden="true" className="text-muted-foreground">{icon}</span>
-      <span className="tnum max-w-full whitespace-nowrap text-2xl font-bold leading-none md:text-3xl" title={tooltip}>{value}</span>
+    <div className="flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-2 py-3 md:px-4 md:py-4">
+      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground md:size-9">{icon}</span>
+      <span className="tnum max-w-full whitespace-nowrap text-[clamp(1.125rem,4.8vw,1.5rem)] font-extrabold leading-tight md:text-3xl" title={tooltip}>{value}</span>
       <span className="whitespace-nowrap text-xs text-muted-foreground md:text-base">{label}</span>
     </div>
   );
@@ -611,19 +611,19 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
   const stopsId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
+    <div data-testid="route-segment-card" className="overflow-hidden rounded-xl border border-border bg-card" style={{ borderColor: `color-mix(in srgb, ${color} 22%, var(--color-border))` }}>
       {/* Prominent next train callout - only for first segment */}
       {showNextTrain && (
         <div
-          className="flex items-center gap-3 px-4 py-3 md:gap-4 md:px-5 md:py-4"
-          style={{ backgroundColor: `${color}11` }}
+          className="flex items-center gap-3 border-b px-4 py-3 md:gap-4 md:px-5 md:py-4"
+          style={{ backgroundColor: `color-mix(in srgb, ${color} 8%, var(--color-card))`, borderColor: `color-mix(in srgb, ${color} 18%, var(--color-border))` }}
         >
-          <div aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold md:size-12 md:text-base" style={{ backgroundColor: color, color: onColor }}>
+          <div aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold tabular-nums md:size-12 md:text-xl" style={{ backgroundColor: `color-mix(in srgb, ${color} 18%, var(--color-card))`, color: `color-mix(in srgb, ${color} 30%, var(--color-foreground))` }}>
             {persianDigits(line, lang)}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="tnum text-2xl font-bold leading-none text-foreground md:text-3xl">
+              <span className="tnum text-2xl font-extrabold leading-tight text-foreground md:text-3xl">
                 {persianDigits(trip ? trip.departTime : (publishedTrip?.departure ?? next?.time ?? "—"), lang)}
               </span>
               {(trip?.train.isExpress || next?.isExpress) && (
@@ -633,7 +633,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
                 </span>
               )}
             </div>
-            <p className="mt-0.5 break-words text-xs text-foreground/70">
+            <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
               {isFa ? "به سمت" : "→"} {name(terminal)}
               {trip ? (
                 <>
@@ -700,16 +700,17 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
         <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span
-              className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold md:px-3 md:py-1.5 md:text-sm"
-              style={{ backgroundColor: color, color: onColor }}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold md:px-3 md:py-1.5 md:text-sm"
+              style={{ backgroundColor: `color-mix(in srgb, ${color} 14%, var(--color-card))`, color: `color-mix(in srgb, ${color} 30%, var(--color-foreground))` }}
             >
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
               {t.line} {persianDigits(line, lang)}
             </span>
             <span
               className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-foreground md:px-3 md:py-2 md:text-sm"
-              style={{ backgroundColor: `${color}22` }}
+              style={{ backgroundColor: `color-mix(in srgb, ${color} 9%, var(--color-card))` }}
             >
-              <Compass aria-hidden="true" className="size-4 shrink-0" style={{ color }} />
+              <Compass aria-hidden="true" className="size-4 shrink-0" style={{ color: `color-mix(in srgb, ${color} 45%, var(--color-foreground))` }} />
               <span className="shrink-0">{t.towards}</span>
               <span className="min-w-0 flex-1 truncate font-bold" title={name(terminal)}>{name(terminal)}</span>
             </span>
@@ -722,7 +723,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
             </span>
             <div aria-hidden="true" className="relative h-2 min-w-8 flex-1 md:h-3">
               <div
-                className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2"
+                className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full"
                 style={{ backgroundColor: `${color}55` }}
               />
               {stations.length <= 1 ? null : stations.length <= 6 ? (
@@ -730,8 +731,8 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
                   {stations.map((id) => (
                     <span
                       key={id}
-                      className="size-2 shrink-0 rounded-full ring-2 ring-offset-2 ring-offset-card md:size-3"
-                      style={{ backgroundColor: color }}
+                      className="size-2.5 shrink-0 rounded-full border-2 bg-card md:size-3"
+                      style={{ borderColor: color }}
                     />
                   ))}
                 </div>
@@ -766,7 +767,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
                 <ChevronDown
                   aria-hidden="true"
                   className={cn(
-                    "size-4 transition-transform",
+                    "size-4 transition-transform motion-reduce:transition-none",
                     open && "rotate-180",
                   )}
                 />
