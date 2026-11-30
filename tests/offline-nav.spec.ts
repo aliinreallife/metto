@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { networkSafeTest as test } from "./helpers/walking";
 
+// Query the accessible Nearby heading, not hidden copies of prerendered HTML.
 // Offline bottom-navigation: tapping static tabs while offline must open
 // them via full-document navigation (served from precache), because
 // client-side RSC fetches cannot succeed offline. Uses the mobile
@@ -147,7 +148,7 @@ test.describe("Offline bottom navigation", () => {
       "/nearby",
     );
     await expect(
-      page.getByText("موقعیت شما", { exact: true }),
+      page.getByRole("heading", { name: "موقعیت شما", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
     await expectOfflineReadyWithoutIncompleteFlash(page);
 
@@ -308,7 +309,7 @@ test.describe("Offline bottom navigation", () => {
       "tehran-sadeghiyeh",
     );
     await expect(
-      page.getByText("موقعیت شما", { exact: true }),
+      page.getByRole("heading", { name: "موقعیت شما", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
 
     // Route with query → Route HTML.
@@ -323,7 +324,7 @@ test.describe("Offline bottom navigation", () => {
       { waitUntil: "domcontentloaded" },
     );
     await expect(
-      page.getByText("موقعیت شما", { exact: true }),
+      page.getByRole("heading", { name: "موقعیت شما", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
     expect(page.url()).toContain("x=1");
 
@@ -335,7 +336,7 @@ test.describe("Offline bottom navigation", () => {
     await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
     await page.getByRole("option", { name: "تهران", exact: true }).click();
     await expect(page).toHaveURL(/\/tehran\/nearby\?lang=fa/);
-    await expect(page.getByText("موقعیت شما", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "موقعیت شما", exact: true })).toBeVisible();
 
     await page.waitForTimeout(1000);
     expect(failedDocs).toEqual([]);
