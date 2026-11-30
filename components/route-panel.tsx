@@ -611,19 +611,19 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
   const stopsId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   return (
-    <div data-testid="route-segment-card" className="overflow-hidden rounded-xl border border-border bg-card" style={{ borderColor: `color-mix(in srgb, ${color} 22%, var(--color-border))` }}>
+    <div data-testid="route-segment-card" className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Prominent next train callout - only for first segment */}
       {showNextTrain && (
         <div
-          className="flex items-center gap-3 border-b px-4 py-3 md:gap-4 md:px-5 md:py-4"
-          style={{ backgroundColor: `color-mix(in srgb, ${color} 8%, var(--color-card))`, borderColor: `color-mix(in srgb, ${color} 18%, var(--color-border))` }}
+          className="flex items-center gap-3 px-4 py-3 md:gap-4 md:px-5 md:py-4"
+          style={{ backgroundColor: `${color}11` }}
         >
-          <div aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold tabular-nums md:size-12 md:text-xl" style={{ backgroundColor: `color-mix(in srgb, ${color} 18%, var(--color-card))`, color: `color-mix(in srgb, ${color} 30%, var(--color-foreground))` }}>
+          <div aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold md:size-12 md:text-base" style={{ backgroundColor: color, color: onColor }}>
             {persianDigits(line, lang)}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="tnum text-2xl font-extrabold leading-tight text-foreground md:text-3xl">
+              <span className="tnum text-2xl font-bold leading-none text-foreground md:text-3xl">
                 {persianDigits(trip ? trip.departTime : (publishedTrip?.departure ?? next?.time ?? "—"), lang)}
               </span>
               {(trip?.train.isExpress || next?.isExpress) && (
@@ -633,7 +633,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
                 </span>
               )}
             </div>
-            <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-0.5 break-words text-xs text-foreground/70">
               {isFa ? "به سمت" : "→"} {name(terminal)}
               {trip ? (
                 <>
@@ -700,17 +700,16 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
         <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold md:px-3 md:py-1.5 md:text-sm"
-              style={{ backgroundColor: `color-mix(in srgb, ${color} 14%, var(--color-card))`, color: `color-mix(in srgb, ${color} 30%, var(--color-foreground))` }}
+              className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold md:px-3 md:py-1.5 md:text-sm"
+              style={{ backgroundColor: color, color: onColor }}
             >
-              <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
               {t.line} {persianDigits(line, lang)}
             </span>
             <span
               className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-foreground md:px-3 md:py-2 md:text-sm"
-              style={{ backgroundColor: `color-mix(in srgb, ${color} 9%, var(--color-card))` }}
+              style={{ backgroundColor: `${color}22` }}
             >
-              <Compass aria-hidden="true" className="size-4 shrink-0" style={{ color: `color-mix(in srgb, ${color} 45%, var(--color-foreground))` }} />
+              <Compass aria-hidden="true" className="size-4 shrink-0" style={{ color }} />
               <span className="shrink-0">{t.towards}</span>
               <span className="min-w-0 flex-1 truncate font-bold" title={name(terminal)}>{name(terminal)}</span>
             </span>
@@ -723,7 +722,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
             </span>
             <div aria-hidden="true" className="relative h-2 min-w-8 flex-1 md:h-3">
               <div
-                className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full"
+                className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2"
                 style={{ backgroundColor: `${color}55` }}
               />
               {stations.length <= 1 ? null : stations.length <= 6 ? (
@@ -731,8 +730,8 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
                   {stations.map((id) => (
                     <span
                       key={id}
-                      className="size-2.5 shrink-0 rounded-full border-2 bg-card md:size-3"
-                      style={{ borderColor: color }}
+                      className="size-2 shrink-0 rounded-full ring-2 ring-offset-2 ring-offset-card md:size-3"
+                      style={{ backgroundColor: color }}
                     />
                   ))}
                 </div>
@@ -767,7 +766,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
                 <ChevronDown
                   aria-hidden="true"
                   className={cn(
-                    "size-4 transition-transform motion-reduce:transition-none",
+                    "size-4 transition-transform",
                     open && "rotate-180",
                   )}
                 />

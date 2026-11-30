@@ -417,7 +417,8 @@ test("route polish preserves journey controls and responsive cards", async ({ pa
     await expect(main.getByTestId("route-summary-stats")).toBeVisible({ timeout: 30_000 });
     const card = main.getByTestId("route-segment-card").first();
     await expect(card).toBeVisible();
-    expect(await card.evaluate(el => el.style.borderColor)).toContain("color-mix");
+    // Keep the original solid line badge, direction tint and station diagram.
+    expect(await card.evaluate(el => el.style.borderColor)).toBe("");
     expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const toggle = main.getByTestId("travel-time-card").locator("button[aria-controls=travel-time-panel]");
     await toggle.click();
