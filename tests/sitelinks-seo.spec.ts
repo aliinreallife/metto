@@ -163,9 +163,10 @@ test("line hub provides functional shortcuts and responsive content", async ({ p
   await expect(page).toHaveURL(/#line-timetable$/);
   await page.getByLabel("Select station").selectOption("tehran:station:karaj");
   await expect(page.getByRole("link", { name: "View station timetable" })).toHaveAttribute("href", "/tehran/stations/karaj?lang=en#station-timetable");
-  await actions.getByRole("link", { name: "Line diagram" }).click();
-  await expect(page).toHaveURL(/#line-map$/);
-  await expect(page.getByRole("link", { name: "Open station on city map" })).toHaveAttribute("href", /^\/map\?station=/);
+  await expect(actions.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", /^\/map\?station=/);
+  await expect(page.locator("#line-map")).toHaveCount(0);
+  await expect(page.getByTestId("line-station-timeline")).toHaveCount(1);
+  await expect(page.getByTestId("line-hub-header").locator("svg")).toHaveCount(0);
   await actions.getByRole("link", { name: "Stations" }).click();
   await expect(page).toHaveURL(/#line-stations$/);
   await expect(actions.getByRole("link", { name: "Find route" })).toHaveAttribute("href", "/route?lang=en");
