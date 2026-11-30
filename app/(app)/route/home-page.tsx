@@ -647,7 +647,7 @@ function RouteView({
             />
           )}
             onSwap={swap} />
-          <div ref={timeCardRef} className="scroll-mt-4">
+          <div ref={timeCardRef} className="mt-2 scroll-mt-4 md:mt-3">
             <TravelTimeCard
               lang={lang}
               timeMode={timeMode}

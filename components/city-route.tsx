@@ -261,7 +261,7 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
           {!invalidLink && !!route && (
             <Link href={`/${city}/map?${mapParams}`} className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary md:py-2.5 md:text-base"><MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />{t.viewOnMap}</Link>
           )}
-          {hasTimetable && <div ref={timeCardRef} className="scroll-mt-4"><TravelTimeCard lang={lang} timeMode={timeMode} planAtMs={planAtMs} nowMs={nowMs}
+          {hasTimetable && <div ref={timeCardRef} className="mt-2 scroll-mt-4 md:mt-3"><TravelTimeCard lang={lang} timeMode={timeMode} planAtMs={planAtMs} nowMs={nowMs}
             expanded={timeExpanded} onToggle={() => setTimeExpanded(value => !value)} onModeChange={selectTimeMode} onPlanAtMs={setPlanAtMs} /></div>}
           {isPastTime && <PastTimeNotice lang={lang} mode={timeMode === "depart" ? "depart" : "arrive"}
             onUseNow={() => { setTimeMode("now"); setPlanAtMs(null); }} onEditTime={expandTimeCard} />}
