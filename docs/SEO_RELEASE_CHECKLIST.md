@@ -45,3 +45,24 @@ what only a human with Search Console access can verify.
   Judge the landing on this number, not anecdotes: regulars skip it
   (returning-visitor fast-path + installed start URLs), so the audience
   is first-timers, search traffic, and bare-domain shares.
+
+## 5. Search visibility and app compatibility
+
+- On the production preview, inspect /route, /map and each public city's route and map with JavaScript disabled. Confirm useful fallback navigation, one H1 and canonical metadata.
+- Check the public city landing links from the home page; every eligible station guide in the sitemap should be reachable from its city's station list.
+- Check the root and Tehran alias tab titles/canonicals and preserve all existing route, time, place and language query parameters.
+- Compare mobile and desktop hydration against main (including loading state); run offline and marketplace readiness tests before merging.
+- Do not request indexing for previews or unsupported timetable pages. Inspect affected public URLs after production deploy, and compare clicks, impressions, CTR and position over equivalent settled periods.
+
+## 6. Metro line guides
+
+- Check each sitemap line guide is linked from its public city landing.
+- Verify each guide has a unique canonical, visible station list, and working station/map/route links without JavaScript.
+- Keep route branches separate and never claim a direct train or live service from infrastructure topology alone. Mashhad links to map stations, not unsupported station timetable pages.
+- Invalid or inactive line IDs must return 404.
+
+- Check the line hub at 320px, 390px and desktop widths in FA/EN: a line-colored header, one station timeline, no duplicate navigation toolbar or timetable panel, readable interchange badges, and working station links. Timetables remain on station detail pages.
+
+- Verify station header line badges are crawlable links to published line guides, retain English navigation, and leave station filters unchanged.
+
+- Network explorer: verify each city station directory links all published lines, station search hides the line cards and still finds individual stations, station list links exist without JS, and offline line-card taps use the existing line filter instead of attempting an uncached document.

@@ -16,11 +16,14 @@ import type { AmenityKey } from "@/lib/geo";
 import { StationCardView } from "./station-card";
 import { IsfahanStationDepartures, IsfahanStationTimesheet } from "./isfahan-station-timetable";
 import { isfahanServiceDay } from "@/lib/isfahan-timetable";
+import { regionalServicePatterns, regionalStationDepartures } from "@/lib/regional-station-schedules";
 import { tabrizServiceDay } from "@/lib/tabriz-timetable";
 import { TabrizStationDepartures, TabrizStationTimesheet } from "./tabriz-station-timetable";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
 import { useRouteClock } from "@/lib/use-route-clock";
 import { FilterChip } from "./stations-tab";
+import { NetworkLineGrid } from "./network-line-grid";
+import type { NetworkLineSummary } from "@/lib/line-seo";
 import { NearbyLocation } from "./nearby-tab";
 import { CityStationPicker } from "./city-station-picker";
 import { cityStationSeoPath } from "@/lib/station-seo";
@@ -28,11 +31,11 @@ import { useConnectivity } from "@/lib/offline/use-connectivity";
 import { getCurrentPositionTolerant, classifyGeoError, type GeoErrorKind } from "@/lib/geolocation";
 import { LocationErrorActions } from "./location-error";
 
-export function CityExplorer({ city, view }: { city: CityId | "all"; view: "map" | "stations" | "nearby" }) {
-  return view === "map" ? <CityMap key={city} city={city} /> : <CityDirectory key={city} city={city} view={view} />;
+export function CityExplorer({ city, view, networkLines }: { city: CityId | "all"; view: "map" | "stations" | "nearby"; networkLines?: NetworkLineSummary[] }) {
+  return view === "map" ? <CityMap key={city} city={city} /> : <CityDirectory key={city} city={city} view={view} networkLines={networkLines} />;
 }
 
-function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" | "nearby" }) {
+function CityDirectory({ city, view, networkLines }: { city: CityId | "all"; view: "stations" | "nearby"; networkLines?: NetworkLineSummary[] }) {
   const { lang, cityIds } = useMetro(); const t = STRINGS[lang]; const router = useRouter();
   const { state: connectivity } = useConnectivity();
   const [query, setQuery] = useState(""); const [lineFilter, setLineFilter] = useState<string | null>(null); const [cityFilter, setCityFilter] = useState<CityId | "all">("all");
@@ -73,6 +76,11 @@ function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" 
     return () => { window.removeEventListener("keydown", onKey); prevFocusRef.current?.focus(); };
   }, [timetableStation]);
   const stations = useMemo(() => catalogStations(cityIds, city), [cityIds, city]);
+  const timedStationIds = useMemo(() => new Set(stations.filter(s => {
+    if ((s.cityId !== "isfahan" && s.cityId !== "tabriz") || s.status !== "operational" || !s.operationalLineIds.length) return false;
+    const timedCity = s.cityId;
+    return regionalServicePatterns(timedCity).some(pattern => regionalStationDepartures(timedCity, s.id, pattern.id).length > 0);
+  }).map(s => s.id)), [stations]);
   const effectiveCity = city === "all" && view === "stations" ? cityFilter : city;
   const filtered = useMemo(() => {
     const lineCity = CITIES.find(c => lineFilter?.startsWith(`${c.slug}:`));
@@ -103,8 +111,9 @@ function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" 
       })}
     </div>
   </section>;
-  const renderRows = (items: typeof stations) => (<ul className="flex flex-col gap-3">{items.map(s => <li key={s.id} data-city={s.cityId} data-station-id={s.id}>
+  const renderRows = (items: typeof stations) => (<ul className={networkLines?.length && view === "stations" ? "grid grid-cols-1 gap-3 lg:grid-cols-2" : "flex flex-col gap-3"}>{items.map(s => <li key={s.id} data-city={s.cityId} data-station-id={s.id}>
           <StationCardView station={{ id: s.id, name: s.names, location: s.location, status: s.status, amenities: s.amenities }} lang={lang}
+            equalHeight={Boolean(networkLines?.length && view === "stations")}
             reportedAmenities={s.reportedAmenities}
             secondaryName={city === "all" ? CITIES.find(c => c.slug === s.cityId)!.name[lang] : undefined}
             lines={s.lineIds.map(id => ({ id, label: id.split(":").at(-1)!, color: CITY_LINES.find(l => l.id === id)!.color,
@@ -113,7 +122,7 @@ function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" 
             departures={s.cityId === "isfahan" ? <IsfahanStationDepartures stationId={s.id} lang={lang} nowMs={clientReady ? nowMs : null} holidays={dataset} />
               : s.cityId === "tabriz" ? <TabrizStationDepartures stationId={s.id} lang={lang} nowMs={clientReady ? nowMs : null} holidays={dataset} />
               : undefined}
-            onShowTimetable={s.cityId === "isfahan" || s.cityId === "tabriz" ? () => setTimetableStation(s) : undefined}
+            onShowTimetable={timedStationIds.has(s.id) ? () => setTimetableStation(s) : undefined}
             distance={location ? haversineKm(location.lat, location.lng, s.location.lat, s.location.lng) : undefined}
             onSetDest={() => router.push(stationRouteHref(s, "to", lang))}
             detailHref={connectivity !== "offline" && CITIES.some(city => city.slug === s.cityId && city.timing && city.release === "public") && s.status === "operational" && s.operationalLineIds.length > 0 ? cityStationSeoPath(s.cityId, s.localId) : undefined} />
@@ -121,7 +130,7 @@ function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" 
         </li>)}</ul>);
   return <div className="flex min-h-0 flex-1 flex-col" dir={lang === "fa" ? "rtl" : "ltr"} data-testid="city-explorer">
     <header className="shrink-0 border-b border-border px-4 py-3">
-      <div className="mx-auto w-full max-w-xl">
+      <div className={networkLines?.length ? "mx-auto w-full max-w-6xl" : "mx-auto w-full max-w-xl"}>
         <h1 className="text-base font-bold md:text-lg">{title} · {t[view === "nearby" ? "tabNearby" : "tabStations"]}</h1>
         <p className="mt-0.5 text-xs text-muted-foreground md:text-sm">{persianDigits(count.stations, lang)} {t.stops} · {persianDigits(count.lines, lang)} {t.cityLines}</p>
       </div>
@@ -137,7 +146,7 @@ function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" 
           : <>{amenitiesFilter}<p className="text-xs text-muted-foreground">{t.cityStraightDistance}</p>{renderRows(filtered.filter(s => s.status === "operational" || s.status.startsWith("review_")).slice(0, 15))}</>}
       </div>
     </div> : <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-      <div className="mx-auto max-w-xl">
+      <div className={networkLines?.length ? "mx-auto max-w-6xl" : "mx-auto max-w-xl"}>
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input id="city-catalog-search" aria-label={t.searchStations} placeholder={t.searchStations} type="search" className="ios-no-zoom-input w-full rounded-xl border border-border bg-card py-3 ps-9 pe-3 text-sm outline-none ring-primary/30 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background" value={query} onChange={e => setQuery(e.target.value)} />
@@ -150,7 +159,12 @@ function CityDirectory({ city, view }: { city: CityId | "all"; view: "stations" 
           </div>
         </fieldset>}
         {city === "all" && <CityPreviewNotice city={effectiveCity} />}
-        <div className="mt-4">
+        {city !== "all" && networkLines && !query.trim() && lineFilter === null && !amenityFilter.length && <div className="mt-4">
+          <NetworkLineGrid lines={networkLines} lang={lang} offline={connectivity === "offline"}
+            onOfflineLine={number => setLineFilter(`${city}:line:${number}`)} />
+        </div>}
+        <div className={networkLines?.length ? "mt-4 border-t border-border pt-4" : "mt-4"}>
+          {networkLines?.length ? <h2 className="mb-3 text-base font-extrabold sm:text-lg">{t.networkAllStations}</h2> : null}
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.filterLine}</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip active={lineFilter === null} onClick={() => setLineFilter(null)}>{t.all}</FilterChip>

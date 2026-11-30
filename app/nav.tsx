@@ -149,9 +149,19 @@ function FooterLink({
 }
 
 export function AppNav() {
+  const searchParams = useSearchParams();
+  return <AppNavContent searchParams={searchParams} />;
+}
+
+// Static prerender must expose the same visible navigation as hydration.
+// The fallback deliberately uses bare canonical links rather than stale trip state.
+export function AppNavFallback() {
+  return <AppNavContent searchParams={null} />;
+}
+
+function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null }) {
   const { lang, setLang, originId, destId, originPlace, destPlace } = useMetro();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const t = STRINGS[lang];
   // One shared subscription for every tab link below.
   const { state: connectivity } = useConnectivity();
@@ -161,11 +171,13 @@ export function AppNav() {
   const currentView = viewFromPath(currentPath);
   const isMainTab = currentView === "route" && city !== "all";
 
+  const hasLiveSearchParams = searchParams !== null;
+
   // Hidden QA sequence for the installed app. Session-only and harmless if
   // storage is unavailable; no UI or persistent rating state is touched here.
   useEffect(() => {
-    noteRatingQaNavigation(currentPath);
-  }, [currentPath]);
+    if (hasLiveSearchParams) noteRatingQaNavigation(currentPath);
+  }, [currentPath, hasLiveSearchParams]);
 
   function getHref(base: string) {
     const view = viewFromPath(base);
@@ -173,6 +185,7 @@ export function AppNav() {
     // From station guides and /tehran/* aliases link consistently to those
     // originals; keep all other cities on their own city-specific paths.
     const destination = cityHref(city, view, city === "tehran" || !getCityMeta(currentPath.split("/")[1]));
+    if (searchParams === null) return destination;
     if (city !== "tehran") {
       const params = new URLSearchParams({ lang });
       for (const key of ["from", "to"]) {

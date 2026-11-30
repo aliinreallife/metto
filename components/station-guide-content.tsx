@@ -20,11 +20,13 @@ export function StationGuideContent({
   model,
   tehranSummary,
   regionalSummaries,
+  lineGuideLinks,
 }: {
   station: CityStation;
   model: GuideModel;
   tehranSummary?: StationTimetableSummary | null;
   regionalSummaries?: Record<string, StationServiceDaySummary>;
+  lineGuideLinks: Record<string, string>;
 }) {
   const { lang } = useMetro();
   const isFa = lang === "fa";
@@ -73,16 +75,32 @@ export function StationGuideContent({
               {isFa ? station.names.en : station.names.fa}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-            {model.lines.map(line => (
-              <span key={line.id}
-                aria-label={`${isFa ? "خط" : "Line"} ${persianDigits(line.number, lang)}`}
-                className="inline-flex min-h-9 items-center justify-center rounded-lg px-3 text-xs font-extrabold"
-                style={{ backgroundColor: line.color, color: line.onColor }}>
-                {isFa ? "خط " : "Line "}{persianDigits(line.number, lang)}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2" aria-label={isFa ? "خطوط مترو" : "Metro lines"} data-testid="station-line-badges">
+          {model.lines.map(line => {
+            const label = (isFa ? "خط " : "Line ") + persianDigits(line.number, lang);
+            const href = lineGuideLinks[line.id];
+            const className = "inline-flex min-h-11 items-center rounded-lg";
+            // Keep the actual line color in the dot; mix the label with the
+            // theme foreground so light/yellow lines remain readable in both themes.
+            const style = {
+              backgroundColor: `color-mix(in srgb, ${line.color} 14%, var(--color-card))`,
+              color: `color-mix(in srgb, ${line.color} 30%, var(--color-foreground))`,
+            };
+            const badge = (
+              <span data-testid="station-line-chip" className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold leading-5 transition-colors group-hover:underline underline-offset-2" style={style}>
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: line.color }} />
+                {label}
               </span>
-            ))}
-          </div>
+            );
+            return href ? (
+              <Link key={line.id} href={href + (isFa ? "" : "?lang=en")} prefetch={false}
+                className={className + " group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
+                aria-label={isFa ? `مشاهده ${label}` : `View ${label}`}>
+                {badge}
+              </Link>
+            ) : <span key={line.id} className={className}>{badge}</span>;
+          })}
         </div>
         {amenities.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3" aria-label={isFa ? "امکانات ثبت‌شده" : "Recorded amenities"}>

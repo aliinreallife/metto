@@ -22,6 +22,7 @@ import { LINE_COLORS, lineOnColor } from "@/lib/metro/lines";
 import { canBoardAtStation } from "@/lib/metro/selectors";
 import { STATION_MAP, type RouteResult } from "@/lib/route";
 import { getEramAvoidanceReason } from "@/lib/route-explanations";
+import { passengerDirectionTerminal } from "@/lib/passenger-direction";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { formatTehranClock } from "@/lib/tehran-time";
 import { formatCountdown } from "@/lib/route-planning";
@@ -341,7 +342,7 @@ export function RoutePanel({
             <SegmentCard
               line={seg.line}
               stations={seg.stations}
-              terminal={seg.terminal}
+              terminal={passengerDirectionTerminal({ line: seg.line, routeId: seg.routeId, stations: seg.stations, physicalTerminal: seg.terminal, trainTerminal: route.trips[i]?.train.stops.at(-1)?.stationId })}
               name={name}
               lang={lang}
               showNextTrain={i === 0}

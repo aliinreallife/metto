@@ -1,11 +1,17 @@
 import type { MetadataRoute } from "next";
-import { availableCities } from "@/lib/city-availability";
+import { buildLineGuides, lineSeoPath } from "@/lib/line-seo";
+import { availableCities, availableCityIds } from "@/lib/city-availability";
 import { SEO_CITY_STATIONS, cityStationSeoPath } from "@/lib/station-seo";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = "https://metto.ir";
 
   return [
+    ...buildLineGuides(availableCityIds()).map(guide => ({
+      url: `${baseUrl}${lineSeoPath(guide.city, guide.number)}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
     ...SEO_CITY_STATIONS.map(station => ({
       url: `${baseUrl}${cityStationSeoPath(station.cityId, station.localId)}`,
       changeFrequency: "monthly" as const,
