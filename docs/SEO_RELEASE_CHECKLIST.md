@@ -60,3 +60,5 @@ what only a human with Search Console access can verify.
 - Verify each guide has a unique canonical, visible station list, and working station/map/route links without JavaScript.
 - Keep route branches separate and never claim a direct train or live service from infrastructure topology alone. Mashhad links to map stations, not unsupported station timetable pages.
 - Invalid or inactive line IDs must return 404.
+
+- Check the line hub at mobile and desktop widths: line-colored header contrast, quick links, station timetable selection for timed cities, no timetable action in untimed cities, and links to the existing planner and city map. The line diagram is schematic, not a geographic track map.
