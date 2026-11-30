@@ -1,5 +1,7 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { StationsTab } from "@/components/stations-tab";
@@ -11,10 +13,8 @@ export function StationsPage() {
   const isFa = lang === "fa";
 
   useEffect(() => {
-    document.title = isFa
-      ? "ایستگاه‌های مترو تهران | امکانات و خطوط | متو"
-      : "Tehran Metro Stations | Amenities & Lines | metto";
-  }, [isFa]);
+    document.title = viewDocumentTitle("tehran", "stations", lang);
+  }, [lang]);
 
   return (
     <div className="flex size-full flex-col bg-background text-foreground">

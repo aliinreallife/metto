@@ -1,5 +1,7 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -201,12 +203,8 @@ export function HomePage() {
   }, [isFa]);
 
   useEffect(() => {
-    // Match the server-rendered Tehran planner title; replacing it with
-    // a generic "مسیریابی مترو" weakens distinct Google sitelink labels.
-    const title = isFa ? "مسیریاب مترو تهران | زمان رسیدن و قطار بعدی" : "Tehran Metro Route Planner | Arrival Time & Next Train";
-    const suffix = isFa ? " | متو" : " | metto";
-    document.title = title + suffix;
-  }, [isFa]);
+    document.title = viewDocumentTitle("tehran", "route", lang);
+  }, [lang]);
 
   useEffect(() => {
     const params = new URLSearchParams();

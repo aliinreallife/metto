@@ -1,5 +1,7 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect, useMemo, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -69,11 +71,8 @@ export function MapPage() {
   const isFa = lang === "fa";
 
   useEffect(() => {
-    // Preserve the city-specific title from route metadata after hydration.
-    const title = isFa ? "نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها" : "Tehran Metro Map | Lines & Stations";
-    const suffix = isFa ? " | متو" : " | metto";
-    document.title = title + suffix;
-  }, [isFa]);
+    document.title = viewDocumentTitle("tehran", "map", lang);
+  }, [lang]);
 
   // Map-local clear gate: after an explicit clear, context place pins must
   // not resurrect as ghost pins. Context itself is never nulled here — that

@@ -39,25 +39,26 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const city = getCityMeta(station.cityId)!;
   const lines = station.operationalLineIds.map(line => `خط ${persianDigits(line.split(":").at(-1)!, "fa")}`);
   const lineLabel = lines.join(" و ");
-  const title = `ایستگاه مترو ${station.names.fa} ${city.name.fa} | ${lineLabel} و برنامه حرکت`;
+  const stationLabel = station.cityId === "tehran" && station.localId === "karaj" ? "کرج" : `${station.names.fa} ${city.name.fa}`;
+  const title = `ایستگاه مترو ${stationLabel} | ${lineLabel} و ساعت حرکت`;
   const sourceStatus = station.cityId === "tabriz"
     ? " زمان‌بندی منتشرشده تبریز در حال بررسی و تأیید است."
     : station.cityId === "isfahan"
       ? " برنامه جمعه و تعطیلات موقت است."
       : "";
-  const description = `ایستگاه مترو ${station.names.fa} در ${city.name.fa}، ${lineLabel}؛ برنامه حرکت قطارها، ایستگاه‌های مجاور و مسیریابی در متو.${sourceStatus}`;
+  const description = `ایستگاه مترو ${stationLabel}، ${lineLabel}؛ برنامه حرکت قطارها، موقعیت روی نقشه، ایستگاه‌های مجاور و مسیریابی در متو.${sourceStatus}`;
   const url = absoluteSeoUrl(cityStationSeoPath(city.slug, station.localId));
   return {
     title,
     description,
     alternates: { canonical: url },
     openGraph: {
-      title: `ایستگاه مترو ${station.names.fa} ${city.name.fa} | متو`,
+      title: `ایستگاه مترو ${stationLabel} | متو`,
       description, url, type: "website",
     },
     twitter: {
       card: "summary_large_image",
-      title: `ایستگاه مترو ${station.names.fa} ${city.name.fa} | متو`,
+      title: `ایستگاه مترو ${stationLabel} | متو`,
       description,
       images: ["/socialprev.png"],
     },

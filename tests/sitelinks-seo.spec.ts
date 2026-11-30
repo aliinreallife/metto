@@ -24,6 +24,9 @@ test.describe("descriptive site links", () => {
         await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
           "href", `https://metto.ir${path}`,
         );
+        for (const tab of ["/route", "/map", "/stations", "/nearby"]) {
+          await expect(page.locator(`nav a[href="${tab}"]`).first()).toBeAttached();
+        }
         await page.close();
       }
     } finally {
@@ -59,7 +62,7 @@ test.describe("descriptive site links", () => {
 
   test("planner and map titles remain informative after client hydration", async ({ page }) => {
     await page.goto("/route", { waitUntil: "load" });
-    await expect(page).toHaveTitle("مسیریاب مترو تهران | زمان رسیدن و قطار بعدی | متو");
+    await expect(page).toHaveTitle("مسیریاب مترو تهران | محاسبه زمان سفر و قطار بعدی | متو");
     await expect(page.locator("header h1")).toHaveCount(0);
     await page.goto("/map", { waitUntil: "load" });
     await expect(page).toHaveTitle("نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو");

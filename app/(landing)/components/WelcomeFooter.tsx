@@ -6,6 +6,7 @@ import { useMetro } from "@/app/providers";
 import { WELCOME_CONTENT, WELCOME_NAV } from "../content";
 import { persianDigits } from "@/lib/i18n";
 import { CITIES, type CityId } from "@/lib/cities";
+import { canonicalViewPath } from "@/lib/seo-metadata";
 import { cityDataCredit } from "@/lib/data-credit";
 import { cityCounts } from "@/lib/city-catalog";
 
@@ -53,7 +54,7 @@ export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <Link
-                href={cityId ? `/${cityId}/route?lang=${lang}` : `/cities?lang=${lang}`}
+                href={cityId ? `${canonicalViewPath(cityId, "route")}?lang=${lang}` : `/cities?lang=${lang}`}
                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:brightness-110 active:scale-[0.98] sm:w-auto"
               >
                 {heroCta}
@@ -119,7 +120,7 @@ export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
               <li className="tabular-nums">
                 {persianDigits(`${stations} ایستگاه · ${lines} خط`, lang)}
               </li>
-              <li>{CITIES.filter(c => cityIds.includes(c.slug) && (!cityId || c.slug === cityId)).map(c => c.name[lang]).join(" · ")}</li>
+              <li>{CITIES.filter(c => cityIds.includes(c.slug) && (!cityId || c.slug === cityId)).map((c, i) => <span key={c.slug}>{i > 0 && " · "}<Link href={`/${c.slug}${lang === "en" ? "?lang=en" : ""}`} className="underline decoration-border underline-offset-2 hover:text-primary">{c.name[lang]}</Link></span>)}</li>
               <li>{t.rights}</li>
             </ul>
           </div>
@@ -127,7 +128,7 @@ export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
 
         <div className="mt-12 flex flex-col-reverse items-start justify-between gap-3 border-t border-border pt-6 text-[11px] text-muted-foreground sm:flex-row sm:items-center">
           <p>© {persianDigits(new Date().getFullYear(), lang)} metto.ir</p>
-          <Link href="/route" className="inline-flex items-center gap-1.5 font-bold transition-colors hover:text-primary">
+          <Link href={canonicalViewPath(cityId ?? "tehran", "route")} className="inline-flex items-center gap-1.5 font-bold transition-colors hover:text-primary">
             {heroCta}
             {isFa ? <ArrowLeft className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
           </Link>

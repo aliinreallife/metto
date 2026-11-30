@@ -1,5 +1,7 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { NearbyTab } from "@/components/nearby-tab";
@@ -11,10 +13,8 @@ export function NearbyPage() {
   const isFa = lang === "fa";
 
   useEffect(() => {
-    document.title = isFa
-      ? "نزدیک‌ترین ایستگاه مترو به من | متو"
-      : "Nearest Metro Station | metto";
-  }, [isFa]);
+    document.title = viewDocumentTitle("tehran", "nearby", lang);
+  }, [lang]);
 
   return (
     <div className="flex size-full flex-col bg-background text-foreground">
