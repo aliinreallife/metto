@@ -305,7 +305,7 @@ export function RoutePanel({
         {route.segments.map((seg, i) => (
           <li key={i} className="flex flex-col gap-2">
             {i > 0 && seg.changeFromPrevious.type === "line_transfer" && (
-              <div className="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground" style={{ borderInlineStartColor: LINE_COLORS[seg.line], borderInlineStartWidth: 2 }}>
+              <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <Footprints aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0">
@@ -518,7 +518,7 @@ export function PathRoutePanel({ lang, stationCount, legs, name, stationNote, sh
       </span>
     </div>}
     <ol className="flex flex-col gap-3">{legs.map((leg, index) => <li key={index} className="flex flex-col gap-2">
-      {index > 0 && <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground" style={{ borderInlineStartColor: leg.color, borderInlineStartWidth: 2 }}>
+      {index > 0 && <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
         <Footprints aria-hidden="true" className="size-4 shrink-0" />
         <span>{t.transferTo} {persianDigits(leg.line, lang)} {t.via} {name(leg.stations[0])}</span>
       </div>}
