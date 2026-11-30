@@ -305,7 +305,7 @@ export function RoutePanel({
         {route.segments.map((seg, i) => (
           <li key={i} className="flex flex-col gap-2">
             {i > 0 && seg.changeFromPrevious.type === "line_transfer" && (
-              <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+              <div className="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground" style={{ borderInlineStartColor: LINE_COLORS[seg.line], borderInlineStartWidth: 2 }}>
                 <div className="flex items-center gap-2">
                   <Footprints aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0">
@@ -461,7 +461,7 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
   const t = STRINGS[lang]; const isFa = lang === "fa";
   return (
       <div role="group" aria-label={t.routeSummary} tabIndex={-1} data-route-start={departedAtMs}
-        className="grid grid-cols-3 gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:gap-4" data-testid="route-summary-stats">
+        className="grid grid-cols-3 gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 md:gap-4" data-testid="route-summary-stats">
         <Stat
           icon={<TrainFront aria-hidden="true" className="size-5 md:size-6" />}
           value={persianDigits(stationCount, lang)}
@@ -472,9 +472,9 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
           value={
             waitMinutes > 0 ? (
               <span className="whitespace-nowrap">
-                <span className="text-xl font-semibold text-foreground/70 md:text-2xl">{persianDigits(waitMinutes, lang)}</span>
-                <span className="text-base text-muted-foreground md:text-xl"> + </span>
-                <span className="text-xl md:text-2xl">{persianDigits(travelMinutes, lang)}</span>
+                <span className="text-[clamp(0.875rem,3.5vw,1.125rem)] font-semibold text-foreground/80 md:text-2xl">{persianDigits(waitMinutes, lang)}</span>
+                <span className="text-xs text-muted-foreground md:text-xl"> + </span>
+                <span className="text-[clamp(1rem,4vw,1.25rem)] md:text-2xl">{persianDigits(travelMinutes, lang)}</span>
               </span>
             ) : (
               persianDigits(waitMinutes + travelMinutes, lang)
@@ -518,7 +518,7 @@ export function PathRoutePanel({ lang, stationCount, legs, name, stationNote, sh
       </span>
     </div>}
     <ol className="flex flex-col gap-3">{legs.map((leg, index) => <li key={index} className="flex flex-col gap-2">
-      {index > 0 && <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+      {index > 0 && <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground" style={{ borderInlineStartColor: leg.color, borderInlineStartWidth: 2 }}>
         <Footprints aria-hidden="true" className="size-4 shrink-0" />
         <span>{t.transferTo} {persianDigits(leg.line, lang)} {t.via} {name(leg.stations[0])}</span>
       </div>}
@@ -541,9 +541,9 @@ function Stat({
   tooltip?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border border-border bg-card px-2 py-3 md:px-5 md:py-4">
-      <span aria-hidden="true" className="text-muted-foreground">{icon}</span>
-      <span className="tnum max-w-full whitespace-nowrap text-2xl font-bold leading-none md:text-3xl" title={tooltip}>{value}</span>
+    <div className="flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-2 py-3 md:px-4 md:py-4">
+      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground md:size-9">{icon}</span>
+      <span className="tnum max-w-full whitespace-nowrap text-[clamp(1.125rem,4.8vw,1.5rem)] font-extrabold leading-tight md:text-3xl" title={tooltip}>{value}</span>
       <span className="whitespace-nowrap text-xs text-muted-foreground md:text-base">{label}</span>
     </div>
   );
@@ -611,7 +611,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
   const stopsId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
+    <div data-testid="route-segment-card" className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Prominent next train callout - only for first segment */}
       {showNextTrain && (
         <div
