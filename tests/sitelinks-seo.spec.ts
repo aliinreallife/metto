@@ -113,3 +113,42 @@ test("regional route and map HTML has a unique heading, descriptive title and ca
     }
   } finally { await context.close(); }
 });
+
+test("line guides are discoverable, useful without JavaScript and correctly canonicalized", async ({ browser, request }) => {
+  const xml = await (await request.get("/sitemap.xml")).text();
+  const paths = [...xml.matchAll(/<loc>https:\/\/metto\.ir(\/[^/]+\/lines\/\d+)<\/loc>/g)].map(match => match[1]);
+  expect(paths).toContain("/tehran/lines/5");
+  expect(paths).toContain("/isfahan/lines/1");
+  expect(paths).toContain("/tabriz/lines/1");
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const city of [...new Set(paths.map(path => path.split("/")[1]))]) {
+      await page.goto("/" + city, { waitUntil: "domcontentloaded" });
+      for (const path of paths.filter(path => path.startsWith("/" + city + "/"))) {
+        await expect(page.locator(`footer a[href="${path}"]`)).toBeAttached();
+      }
+    }
+    for (const path of paths) {
+      const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://metto.ir" + path);
+      expect(await page.locator("main ol li").count()).toBeGreaterThan(1);
+      if (path.startsWith("/mashhad/")) {
+        await expect(page.locator('main a[href*="/mashhad/stations/"]')).toHaveCount(0);
+      } else {
+        await expect(page.locator('main ol a[href*="/stations/"]').first()).toBeAttached();
+      }
+    }
+    expect((await request.get("/tehran/lines/999")).status()).toBe(404);
+  } finally { await context.close(); }
+});
+
+test("line 5 guide preserves English navigation to the existing station detail", async ({ page }) => {
+  await page.goto("/tehran/lines/5?lang=en");
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 5" })).toBeVisible();
+  await expect(page).toHaveTitle("Tehran Metro Line 5 | Route & Stations | metto");
+  await page.locator('main ol a[href="/tehran/stations/karaj?lang=en"]').first().click();
+  await expect(page.getByRole("heading", { name: "Karaj Metro Station" })).toBeVisible();
+});

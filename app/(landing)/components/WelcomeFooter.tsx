@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Heart, Star, TrainFront } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { WELCOME_CONTENT, WELCOME_NAV } from "../content";
-import { persianDigits } from "@/lib/i18n";
+import { buildLineGuides, lineSeoPath } from "@/lib/line-seo";
+import { persianDigits, STRINGS } from "@/lib/i18n";
 import { CITIES, type CityId } from "@/lib/cities";
 import { canonicalViewPath } from "@/lib/seo-metadata";
 import { cityDataCredit } from "@/lib/data-credit";
@@ -22,6 +23,7 @@ export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
   const counts = cityCounts(cityIds, cityId);
   const stations = counts.stations;
   const lines = counts.lines;
+  const lineGuides = buildLineGuides([cityId ?? "tehran"].filter(id => cityIds.includes(id)));
   const cityName = CITIES.find(city => city.slug === (cityId ?? "tehran"))?.name[lang]
     ?? (isFa ? "تهران" : "Tehran");
   // Text visible on the landing page is a useful signal for Google sitelinks.
@@ -92,6 +94,12 @@ export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
                   </Link>
                 </li>
               ))}
+              {lineGuides.length > 0 && <li>
+                <span className="text-xs font-semibold text-muted-foreground">{STRINGS[lang].lineGuideLinks}</span>
+                <ul className="mt-1 flex flex-wrap gap-1">
+                  {lineGuides.map(guide => <li key={guide.number}><Link href={lineSeoPath(guide.city, guide.number) + (isFa ? "" : "?lang=en")} className="inline-flex min-h-11 items-center rounded-md border border-border px-2 text-xs font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{STRINGS[lang].line} {persianDigits(guide.number, lang)}</Link></li>)}
+                </ul>
+              </li>}
               <li>
                 <a href="#donate" className="text-sm font-medium transition-colors hover:text-primary">
                   {donateCta}

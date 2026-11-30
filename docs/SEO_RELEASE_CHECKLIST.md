@@ -53,3 +53,10 @@ what only a human with Search Console access can verify.
 - Check the root and Tehran alias tab titles/canonicals and preserve all existing route, time, place and language query parameters.
 - Compare mobile and desktop hydration against main (including loading state); run offline and marketplace readiness tests before merging.
 - Do not request indexing for previews or unsupported timetable pages. Inspect affected public URLs after production deploy, and compare clicks, impressions, CTR and position over equivalent settled periods.
+
+## 6. Metro line guides
+
+- Check each sitemap line guide is linked from its public city landing.
+- Verify each guide has a unique canonical, visible station list, and working station/map/route links without JavaScript.
+- Keep route branches separate and never claim a direct train or live service from infrastructure topology alone. Mashhad links to map stations, not unsupported station timetable pages.
+- Invalid or inactive line IDs must return 404.
