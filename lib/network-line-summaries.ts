@@ -4,10 +4,7 @@
 import { buildLineGuides, networkLineSummaries as physicalSummaries, type NetworkLineSummary } from "./line-seo";
 import type { CityId } from "./cities";
 
-const TEHRAN_MAIN_SERVICE_TERMINALS: Record<string, readonly [string, string]> = {
-  "5": ["tehran-sadeghiyeh", "golshahr"],
-  "6": ["kouhsar", "shohada-ye-dowlat-abad"],
-};
+import { TEHRAN_MAIN_SERVICE_TERMINALS } from "./passenger-direction";
 
 export function networkLineSummaries(city: CityId): NetworkLineSummary[] {
   const summaries = physicalSummaries(city);
