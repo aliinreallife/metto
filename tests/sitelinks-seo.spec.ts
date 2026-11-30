@@ -153,34 +153,52 @@ test("line 5 guide preserves English navigation to the existing station detail",
   await expect(page.getByRole("heading", { name: "Karaj Metro Station" })).toBeVisible();
 });
 
-test("line hub provides functional shortcuts and responsive content", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/tehran/lines/5?lang=en");
-  await expect(page.getByTestId("line-hub-header")).toBeVisible();
-  const actions = page.getByTestId("line-hub-actions");
-  await expect(actions.getByRole("link")).toHaveCount(4);
-  await actions.getByRole("link", { name: "Train times" }).click();
-  await expect(page).toHaveURL(/#line-timetable$/);
+test("line hub avoids duplicate navigation and adapts to mobile and desktop", async ({ page }) => {
+  for (const viewport of [{ width: 320, height: 720 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/tehran/lines/5?lang=en");
+    await expect(page.getByTestId("line-hub-header")).toBeVisible();
+    await expect(page.getByTestId("line-hub-actions")).toHaveCount(0);
+    await expect(page.getByTestId("line-station-timeline")).toHaveCount(1);
+    await expect(page.locator("#line-map")).toHaveCount(0);
+    await expect(page.getByTestId("line-hub-header").locator("svg")).toHaveCount(0);
+    await expect(page.getByLabel("Select station")).toBeVisible();
+    const timeline = await page.getByTestId("line-station-timeline").boundingBox();
+    const service = await page.getByTestId("line-hub-service").boundingBox();
+    expect(timeline).not.toBeNull();
+    expect(service).not.toBeNull();
+    if (viewport.width >= 1024) {
+      expect(service!.x).toBeGreaterThan(timeline!.x + timeline!.width - 1);
+      expect(Math.abs(service!.y - timeline!.y)).toBeLessThan(10);
+      expect(timeline!.width + service!.width).toBeGreaterThan(700);
+    } else {
+      expect(timeline!.y).toBeGreaterThan(service!.y);
+      expect(Math.abs(service!.width - timeline!.width)).toBeLessThan(3);
+    }
+    expect(await page.getByTestId("line-hub").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   await page.getByLabel("Select station").selectOption("tehran:station:karaj");
   await expect(page.getByRole("link", { name: "View station timetable" })).toHaveAttribute("href", "/tehran/stations/karaj?lang=en#station-timetable");
-  await expect(actions.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", /^\/map\?station=/);
-  await expect(page.locator("#line-map")).toHaveCount(0);
-  await expect(page.getByTestId("line-station-timeline")).toHaveCount(1);
-  await expect(page.getByTestId("line-hub-header").locator("svg")).toHaveCount(0);
-  await actions.getByRole("link", { name: "Stations" }).click();
-  await expect(page).toHaveURL(/#line-stations$/);
-  await expect(actions.getByRole("link", { name: "Find route" })).toHaveAttribute("href", "/route?lang=en");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("link", { name: "View station timetable" }).click();
   await expect(page).toHaveURL(/\/tehran\/stations\/karaj\?lang=en#station-timetable$/);
   await expect(page.locator("#station-timetable")).toBeVisible();
+});
+
+test("line hub desktop layout mirrors in Persian", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/tehran/lines/5?lang=fa");
+  const hub = page.getByTestId("line-hub");
+  await expect(hub).toHaveAttribute("dir", "rtl");
+  const timeline = await page.getByTestId("line-station-timeline").boundingBox();
+  const service = await page.getByTestId("line-hub-service").boundingBox();
+  expect(timeline!.x).toBeGreaterThan(service!.x + service!.width - 1);
 });
 
 test("untimed line hub never advertises timetable actions", async ({ page, request }) => {
   const response = await request.get("/mashhad/lines/1");
   test.skip(response.status() === 404, "Mashhad is not enabled in this deployment");
   await page.goto("/mashhad/lines/1?lang=en");
-  await expect(page.getByTestId("line-hub-actions").getByRole("link")).toHaveCount(3);
+  await expect(page.getByTestId("line-hub-actions")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Train times" })).toHaveCount(0);
   await expect(page.locator("#line-timetable")).toHaveCount(0);
   await expect(page.getByText("Train timetables are not available in Metto for this city yet.")).toBeVisible();
