@@ -72,6 +72,9 @@ jobs:
       - name: Test station pages, sitelinks and offline fallback
         run: pnpm exec playwright test tests/station-seo.spec.ts tests/sitelinks-seo.spec.ts
 
+      - name: Regression checks for app shell, accessibility, city switching and offline navigation
+        run: pnpm exec playwright test tests/landing.spec.ts tests/multi-city.spec.ts tests/a11y.spec.ts tests/bazaar-readiness.spec.ts tests/offline-nav.spec.ts
+
       - name: Attach browser traces on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
