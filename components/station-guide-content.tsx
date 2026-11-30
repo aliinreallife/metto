@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ExternalLink, Map as MapIcon, MapPin, Route as RouteIcon, TrainFront } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Map as MapIcon, MapPin, Route as RouteIcon, TrainFront } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { StationGuideSchedule } from "@/components/station-guide-schedule";
 import { RegionalStationGuideSchedule } from "@/components/regional-station-guide-schedule";
@@ -20,11 +20,13 @@ export function StationGuideContent({
   model,
   tehranSummary,
   regionalSummaries,
+  lineGuideLinks,
 }: {
   station: CityStation;
   model: GuideModel;
   tehranSummary?: StationTimetableSummary | null;
   regionalSummaries?: Record<string, StationServiceDaySummary>;
+  lineGuideLinks: Record<string, string>;
 }) {
   const { lang } = useMetro();
   const isFa = lang === "fa";
@@ -73,16 +75,22 @@ export function StationGuideContent({
               {isFa ? station.names.en : station.names.fa}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-            {model.lines.map(line => (
-              <span key={line.id}
-                aria-label={`${isFa ? "خط" : "Line"} ${persianDigits(line.number, lang)}`}
-                className="inline-flex min-h-9 items-center justify-center rounded-lg px-3 text-xs font-extrabold"
-                style={{ backgroundColor: line.color, color: line.onColor }}>
-                {isFa ? "خط " : "Line "}{persianDigits(line.number, lang)}
-              </span>
-            ))}
-          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={isFa ? "خطوط مترو" : "Metro lines"} data-testid="station-line-badges">
+          {model.lines.map(line => {
+            const label = (isFa ? "خط " : "Line ") + persianDigits(line.number, lang);
+            const href = lineGuideLinks[line.id];
+            const className = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-extrabold";
+            const style = { backgroundColor: line.color, color: line.onColor };
+            const Chevron = isFa ? ChevronLeft : ChevronRight;
+            return href ? (
+              <Link key={line.id} href={href + (isFa ? "" : "?lang=en")} prefetch={false}
+                className={className + " transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
+                style={style} aria-label={isFa ? `مشاهده ${label}` : `View ${label}`}>
+                {label}<Chevron aria-hidden="true" className="size-4 shrink-0" />
+              </Link>
+            ) : <span key={line.id} className={className} style={style}>{label}</span>;
+          })}
         </div>
         {amenities.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3" aria-label={isFa ? "امکانات ثبت‌شده" : "Recorded amenities"}>

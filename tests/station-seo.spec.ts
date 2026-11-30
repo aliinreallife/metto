@@ -206,3 +206,32 @@ test.describe("station details within the app", () => {
     await expect(page.getByRole("dialog", { name: "تجریش" })).toHaveCount(0);
   });
 });
+
+test("station header line badges link to published line hubs in both languages", async ({ page }) => {
+  await page.goto("/tehran/stations/tehran-sadeghiyeh?lang=en");
+  const badges = page.getByTestId("station-line-badges");
+  await expect(badges.getByRole("link", { name: "View Line 2", exact: true })).toHaveAttribute("href", "/tehran/lines/2?lang=en");
+  await expect(badges.getByRole("link", { name: "View Line 5", exact: true })).toHaveAttribute("href", "/tehran/lines/5?lang=en");
+  await badges.getByRole("link", { name: "View Line 5", exact: true }).click();
+  await expect(page).toHaveURL(/\/tehran\/lines\/5\?lang=en$/);
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 5" })).toBeVisible();
+  await page.goto("/tehran/stations/karaj?lang=fa");
+  await expect(badges.getByRole("link", { name: "مشاهده خط ۵" })).toHaveAttribute("href", "/tehran/lines/5");
+});
+
+test("station header line links are crawlable and only point to published pages", async ({ browser, request }) => {
+  const xml = await (await request.get("/sitemap.xml")).text();
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const station of ["/tehran/stations/tehran-sadeghiyeh", "/isfahan/stations/qods", "/tabriz/stations/el-goli"]) {
+      await page.goto(station, { waitUntil: "domcontentloaded" });
+      const links = await page.getByTestId("station-line-badges").getByRole("link").evaluateAll(elements => elements.map(element => element.getAttribute("href")!));
+      expect(links.length).toBeGreaterThan(0);
+      for (const href of links) {
+        expect(xml).toContain("https://metto.ir" + href);
+        expect((await request.get(href)).status()).toBe(200);
+      }
+    }
+  } finally { await context.close(); }
+});

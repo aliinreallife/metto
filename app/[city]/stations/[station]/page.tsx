@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import AppLayout from "@/app/(app)/layout";
 import { StationGuideContent } from "@/components/station-guide-content";
 import { buildStationGuideModel } from "@/lib/station-guide-model";
+import { buildLineGuides, lineSeoPath } from "@/lib/line-seo";
+import { availableCityIds } from "@/lib/city-availability";
 import {
   getStationTimetableSummarySync, getRegionalStationTimetableSummarySync,
 } from "@/lib/station-seo-timetable";
@@ -18,6 +20,10 @@ import {
 type Props = { params: Promise<{ city: string; station: string }> };
 
 export const dynamicParams = false;
+
+// Use the exact same eligibility rules as the generated line pages. Do not
+// link to an unpublished line, and keep the planner/network model unchanged.
+const publishedLines = buildLineGuides(availableCityIds());
 
 /** All published, timed and boardable city stations share this route. */
 export function generateStaticParams() {
@@ -73,6 +79,9 @@ export default function StationGuide({ params }: Props) {
   if (!station) notFound();
 
   const model = buildStationGuideModel(station);
+  const lineGuideLinks = Object.fromEntries(publishedLines
+    .filter(guide => guide.city === station.cityId && model.lines.some(line => line.number === guide.number))
+    .map(guide => [`${guide.city}:line:${guide.number}`, lineSeoPath(guide.city, guide.number)]));
   const tehranSummary = station.cityId === "tehran"
     ? getStationTimetableSummarySync(station.localId) : null;
   const regionalSummaries = station.cityId === "isfahan" || station.cityId === "tabriz"
@@ -88,7 +97,7 @@ export default function StationGuide({ params }: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-background text-foreground">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
         <StationGuideContent station={station} model={model}
-          tehranSummary={tehranSummary} regionalSummaries={regionalSummaries} />
+          tehranSummary={tehranSummary} regionalSummaries={regionalSummaries} lineGuideLinks={lineGuideLinks} />
       </div>
     </AppLayout>
   );
