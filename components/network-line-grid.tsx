@@ -60,7 +60,6 @@ export function NetworkLineGrid({ lines, lang, offline, onOfflineLine }: {
                     <span>{line.first[lang]}</span><span>{line.last[lang]}</span>
                   </span>
                 </div>
-                {line.serviceNote && <p className="mt-1 text-[11px] font-medium leading-4">{line.serviceNote[lang]}</p>}
                 <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 border-t border-current/30 pt-2 text-[11px] font-medium leading-4">
                   <span>{persianDigits(line.count, lang)} {t.stops}</span>
                   {line.sections > 1 && <span>· {persianDigits(line.sections, lang)} {t.lineGuideBranches}</span>}

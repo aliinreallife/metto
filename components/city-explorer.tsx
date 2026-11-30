@@ -16,6 +16,7 @@ import type { AmenityKey } from "@/lib/geo";
 import { StationCardView } from "./station-card";
 import { IsfahanStationDepartures, IsfahanStationTimesheet } from "./isfahan-station-timetable";
 import { isfahanServiceDay } from "@/lib/isfahan-timetable";
+import { regionalServicePatterns, regionalStationDepartures } from "@/lib/regional-station-schedules";
 import { tabrizServiceDay } from "@/lib/tabriz-timetable";
 import { TabrizStationDepartures, TabrizStationTimesheet } from "./tabriz-station-timetable";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
@@ -75,6 +76,11 @@ function CityDirectory({ city, view, networkLines }: { city: CityId | "all"; vie
     return () => { window.removeEventListener("keydown", onKey); prevFocusRef.current?.focus(); };
   }, [timetableStation]);
   const stations = useMemo(() => catalogStations(cityIds, city), [cityIds, city]);
+  const timedStationIds = useMemo(() => new Set(stations.filter(s => {
+    if ((s.cityId !== "isfahan" && s.cityId !== "tabriz") || s.status !== "operational" || !s.operationalLineIds.length) return false;
+    const timedCity = s.cityId;
+    return regionalServicePatterns(timedCity).some(pattern => regionalStationDepartures(timedCity, s.id, pattern.id).length > 0);
+  }).map(s => s.id)), [stations]);
   const effectiveCity = city === "all" && view === "stations" ? cityFilter : city;
   const filtered = useMemo(() => {
     const lineCity = CITIES.find(c => lineFilter?.startsWith(`${c.slug}:`));
@@ -116,7 +122,7 @@ function CityDirectory({ city, view, networkLines }: { city: CityId | "all"; vie
             departures={s.cityId === "isfahan" ? <IsfahanStationDepartures stationId={s.id} lang={lang} nowMs={clientReady ? nowMs : null} holidays={dataset} />
               : s.cityId === "tabriz" ? <TabrizStationDepartures stationId={s.id} lang={lang} nowMs={clientReady ? nowMs : null} holidays={dataset} />
               : undefined}
-            onShowTimetable={(s.cityId === "isfahan" || s.cityId === "tabriz") && s.status === "operational" && s.operationalLineIds.length > 0 && (view !== "stations" || !networkLines?.length || connectivity === "offline") ? () => setTimetableStation(s) : undefined}
+            onShowTimetable={timedStationIds.has(s.id) ? () => setTimetableStation(s) : undefined}
             distance={location ? haversineKm(location.lat, location.lng, s.location.lat, s.location.lng) : undefined}
             onSetDest={() => router.push(stationRouteHref(s, "to", lang))}
             detailHref={connectivity !== "offline" && CITIES.some(city => city.slug === s.cityId && city.timing && city.release === "public") && s.status === "operational" && s.operationalLineIds.length > 0 ? cityStationSeoPath(s.cityId, s.localId) : undefined} />

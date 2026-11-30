@@ -90,7 +90,6 @@ export type NetworkLineSummary = {
   sections: number;
   first: CityStation["names"];
   last: CityStation["names"];
-  serviceNote?: CityStation["names"];
 };
 
 function contrastInk(color: string, fallback: string) {

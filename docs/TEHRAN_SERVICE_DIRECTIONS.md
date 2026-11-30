@@ -1,12 +1,9 @@
 # Passenger direction labels (2026-11-30)
 
-Physical infrastructure endpoints and advertised train destinations are distinct. Do not alter route topology or train destination IDs.
+Physical infrastructure endpoints, service terminals and platform sign wording are distinct. Directory overrides change only the two displayed station names; preserve full station lists, train destinations and graph.
 
-- Line 5: Tehran (Sadeghiyeh) ↔ Golshahr is the main service; the Hashtgerd extension starts from Golshahr. Use Golshahr on the directory card; retain the extension in the line page and planner.
-- Other Tehran lines: select the widest reciprocally scheduled pair in the longest operational section from the bundled timetable. If no such pair exists, the card remains a physical overview, not a direct service claim.
-- Station guides already use actual train destinations and next-stop geometry. Never replace a train's actual short-turn destination with a generic line endpoint.
-- Exact platform sign wording remains unverified across the network.
-
-Evidence: operator announcement on Sadeghiyeh–Golshahr service: https://www.tasnimnews.ir/fa/news/1400/12/03/2669080/
-Separate Hashtgerd service announcement: https://www.didbaniran.ir/ (article 277275).
-Bundled public/schedule-data.json: existing validated station direction adapter.
+- Line 5: Tehran (Sadeghiyeh) ↔ Golshahr. Operator's new service announcement: https://www.chn.ir/transportation-economics/319650/
+- Line 6: Kouhsar ↔ Shohada-ye Dowlat Abad. Bundled timetable corroborates both directions. Southern extension still described as a future opening in October/November 2026 reports: https://www.tasnimnews.ir/fa/news/1405/07/15/3717388/ and https://s4.soumashop.ir/news/6996447/
+- Line 4: Allameh Ja'fari is already the correct western terminal; photograph of the actual updated sign and operator clarification: https://khabarfarsi.com/u/150651193
+- Other lines: retain existing main-section labels; no verified reason to change them. Exact current platform signage across all stations has not been independently photographed. Branches and occasional short turns are not automatically used as the main line label.
+- Timetable controls remain on station cards where the actual data contains departures; untimed cities and stations without departures do not show the action.

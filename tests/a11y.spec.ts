@@ -289,8 +289,10 @@ test.describe("a11y quick wins", () => {
     await expect(allChip).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("station detail timetable day selector exposes pressed state", async ({ page }) => {
-    await page.goto("/tehran/stations/azadegan", { waitUntil: "domcontentloaded" });
+  test("/stations timetable day selector exposes pressed state", async ({ page }) => {
+    await page.goto("/stations", { waitUntil: "domcontentloaded" });
+    await page.getByLabel(/جستجوی ایستگاه|Search stations/).fill("آزادگان");
+    await page.getByTestId("station-card-actions").getByRole("button", { name: /^(برنامه|Timetable)$/ }).first().click();
     const satWed = page.getByRole("button", { name: /شنبه تا چهارشنبه|Sat/ });
     const thursday = page.getByRole("button", { name: /پنجشنبه|Thursday/ });
     await expect(satWed.first()).toHaveAttribute("aria-pressed");

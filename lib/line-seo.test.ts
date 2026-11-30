@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLineGuides, lineSeoPath } from "./line-seo";
+import { buildLineGuides, lineSeoPath, networkLineSummaries as physicalSummaries } from "./line-seo";
 import { CITY_STATIONS } from "./city-catalog";
 import { getSeoCityStation } from "./station-seo";
 import sitemap from "../app/sitemap";
@@ -46,8 +46,21 @@ describe("network explorer service destinations", () => {
     const card = networkLineSummaries("tehran").find(s => s.number === "5")!;
     const line = buildLineGuides(["tehran"]).find(g => g.number === "5")!;
     expect(card.last.fa).toBe("گلشهر");
-    expect(card.serviceNote?.fa).toContain("هشتگرد");
     expect(line.groups.flatMap(group => group.stations).some(s => s.localId === "shahid-sepahbod-qasem-soleimani")).toBe(true);
     expect(getTehranStationDirectionsSync("tehran-sadeghiyeh").some(d => d.line === 5 && d.destinationId === "golshahr")).toBe(true);
   });
+});
+
+ it("only overrides verified main-service terminal labels for Tehran lines 5 and 6", () => {
+  const actual = networkLineSummaries("tehran");
+  const baseline = physicalSummaries("tehran");
+  for (const line of actual) {
+    const original = baseline.find(s => s.number === line.number)!;
+    if (line.number !== "5" && line.number !== "6") expect(line).toEqual(original);
+    expect(line.count).toBe(original.count);
+    expect(line.sections).toBe(original.sections);
+  }
+  const six = actual.find(s => s.number === "6")!;
+  expect(six.last).toEqual(CITY_STATIONS.find(s => s.id === "tehran:station:shohada-ye-dowlat-abad")!.names);
+  expect(getTehranStationDirectionsSync("kouhsar").some(d => d.line === 6 && d.destinationId === "shohada-ye-dowlat-abad")).toBe(true);
 });

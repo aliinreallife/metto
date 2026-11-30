@@ -281,10 +281,30 @@ test("line 5 explorer identifies Golshahr service rather than the physical exten
   await page.goto("/stations?lang=en");
   const card = page.getByTestId("network-line-grid").locator('a[href="/tehran/lines/5?lang=en"]');
   await expect(card).toContainText("Golshahr");
-  await expect(card).toContainText("Hashtgerd extension from Golshahr");
+  await expect(card).not.toContainText("Hashtgerd extension from Golshahr");
   await expect(card).not.toContainText("Qasem Soleimani");
-  await expect(page.getByTestId("station-card-actions").getByRole("button", { name: "Timetable", exact: true })).toHaveCount(0);
   await page.getByLabel(/Search stations/).fill("Karaj");
+  const station = page.getByTestId("station-card").filter({ has: page.getByRole("link", { name: "Station details: Karaj", exact: true }) });
+  await expect(station.getByRole("button", { name: "Timetable", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Station details: Karaj", exact: true }).click();
   await expect(page.locator("#station-timetable")).toBeVisible();
+});
+
+
+test("directory keeps usable timetables and omits unsupported ones", async ({ page, request }) => {
+  await page.goto("/stations?lang=en");
+  const search = page.getByLabel(/Search stations/);
+  await search.fill("Vavan");
+  await expect(page.getByTestId("station-card").first()).toBeVisible();
+  await expect(page.getByTestId("station-card-actions").getByRole("button", { name: "Timetable", exact: true })).toHaveCount(0);
+  await search.fill("Azadegan");
+  await page.getByTestId("station-card-actions").getByRole("button", { name: "Timetable", exact: true }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  for (const city of ["isfahan", "tabriz", "mashhad"]) {
+    if ((await request.get(`/${city}/stations`)).status() !== 200) continue;
+    await page.goto(`/${city}/stations?lang=en`);
+    const actions = page.getByTestId("station-card-actions").getByRole("button", { name: "Timetable", exact: true });
+    if (city === "mashhad") await expect(actions).toHaveCount(0);
+    else await expect(actions.first()).toBeVisible();
+  }
 });

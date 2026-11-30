@@ -42,8 +42,10 @@ export function StationCard({ station, lang, distance, onSetDest, onShowTimetabl
     return grouped.filter((g) => g.departures.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- linesKey stands in for the lines array and `loaded` retriggers after the async timetable finishes loading; neither is read inside.
   }, [station.id, linesKey, loaded, isHolidayDate]);
-  const hasTimetable = Boolean(onShowTimetable && loaded && boardableLines.some(line =>
-    (["saturday_wednesday", "thursday", "friday"] as const).some(day => getAllDepartures(station.id, line, day).length > 0)));
+  const canShowTimetable = Boolean(onShowTimetable);
+  const hasTimetable = useMemo(() => canShowTimetable && loaded && linesKey.split(",").filter(Boolean).map(Number).some(line =>
+    (["saturday_wednesday", "thursday", "friday"] as const).some(day => getAllDepartures(station.id, line, day).length > 0)),
+    [canShowTimetable, loaded, linesKey, station.id]);
   return <StationCardView {...{ station, lang, distance, onSetDest, detailHref, detailOfflineFallback, detailIsOffline, equalHeight }}
     onShowTimetable={hasTimetable ? onShowTimetable : undefined}
     lines={getStationLines(station.id).map(line => ({ id: String(line), label: line, color: LINE_COLORS[line], onColor: lineOnColor(line) }))}
