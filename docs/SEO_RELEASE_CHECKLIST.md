@@ -61,4 +61,4 @@ what only a human with Search Console access can verify.
 - Keep route branches separate and never claim a direct train or live service from infrastructure topology alone. Mashhad links to map stations, not unsupported station timetable pages.
 - Invalid or inactive line IDs must return 404.
 
-- Check the line hub at 320px, 390px and desktop widths in FA/EN: one station timeline, no duplicate navigation toolbar, readable interchange badges, station timetable selection for timed cities and no timetable action in untimed cities. Desktop uses a timeline and service sidebar; mobile stacks them.
+- Check the line hub at 320px, 390px and desktop widths in FA/EN: a line-colored header, one station timeline, no duplicate navigation toolbar or timetable panel, readable interchange badges, and working station links. Timetables remain on station detail pages.
