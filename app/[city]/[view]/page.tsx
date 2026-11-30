@@ -13,6 +13,7 @@ import { viewMetadata } from "@/lib/seo-metadata";
 import { RegionalViewTitle, ViewFallback } from "@/components/seo-view-shell";
 import { CityExplorer } from "@/components/city-explorer";
 import { availableCities } from "@/lib/city-availability";
+import { networkLineSummaries } from "@/lib/line-seo";
 const views = ["route", "map", "stations", "nearby"] as const;
 export const dynamicParams = false;
 export function generateStaticParams() { return availableCities().flatMap(c => views.map(view => ({ city: c.slug, view }))); }
@@ -25,11 +26,11 @@ export default async function CityApp({ params }: { params: Promise<{ city: stri
   const { city, view } = await params;
   if (!availableCities().some(c => c.slug === city) || !views.some(v => v === view)) notFound();
   let content;
-  if (city === "tehran") content = view === "route" ? <HomePage /> : view === "map" ? <MapPage /> : view === "stations" ? <StationsPage /> : <NearbyPage />;
+  if (city === "tehran") content = view === "route" ? <HomePage /> : view === "map" ? <MapPage /> : view === "stations" ? <StationsPage networkLines={networkLineSummaries("tehran")} /> : <NearbyPage />;
   else {
     const meta = getCityMeta(city)!;
     if (meta.slug === "tehran") notFound();
-    content = view === "route" ? <CityRoute key={city} city={meta.slug} embedded /> : <CityExplorer city={meta.slug} view={view as "map" | "stations" | "nearby"} />;
+    content = view === "route" ? <CityRoute key={city} city={meta.slug} embedded /> : <CityExplorer city={meta.slug} view={view as "map" | "stations" | "nearby"} networkLines={view === "stations" ? networkLineSummaries(meta.slug) : undefined} />;
   }
   const meta = getCityMeta(city)!;
   const typedView = view as CityView;

@@ -64,3 +64,5 @@ what only a human with Search Console access can verify.
 - Check the line hub at 320px, 390px and desktop widths in FA/EN: a line-colored header, one station timeline, no duplicate navigation toolbar or timetable panel, readable interchange badges, and working station links. Timetables remain on station detail pages.
 
 - Verify station header line badges are crawlable links to published line guides, retain English navigation, and leave station filters unchanged.
+
+- Network explorer: verify each city station directory links all published lines, station search hides the line cards and still finds individual stations, station list links exist without JS, and offline line-card taps use the existing line filter instead of attempting an uncached document.

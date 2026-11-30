@@ -200,3 +200,48 @@ test("untimed line hub never advertises timetable actions", async ({ page, reque
   await expect(page.getByTestId("line-station-timeline")).toBeVisible();
   await expect(page.getByTestId("line-hub-service")).toHaveCount(0);
 });
+
+test("network explorer links every published city line without JavaScript", async ({ browser, request }) => {
+  const xml = await (await request.get("/sitemap.xml")).text();
+  const paths = [...xml.matchAll(/<loc>https:\/\/metto\.ir(\/[^/]+\/lines\/\d+)<\/loc>/g)].map(match => match[1]);
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const city of [...new Set(paths.map(path => path.split("/")[1]))]) {
+      await page.goto(city === "tehran" ? "/stations" : `/${city}/stations`);
+      const grid = page.getByTestId("network-line-grid");
+      const expected = paths.filter(path => path.startsWith(`/${city}/`));
+      await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
+      for (const path of expected) await expect(grid.locator(`a[href="${path}"]`)).toBeAttached();
+    }
+  } finally { await context.close(); }
+});
+
+test("network explorer preserves station search and adapts to mobile and desktop", async ({ page }) => {
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/stations?lang=en");
+    const cards = page.getByTestId("network-line-card");
+    await expect(cards).toHaveCount(7);
+    const first = await cards.nth(0).boundingBox();
+    const second = await cards.nth(1).boundingBox();
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(Math.abs(first!.y - second!.y)).toBeLessThan(2);
+    if (width === 1440) {
+      const fourth = await cards.nth(3).boundingBox();
+      expect(Math.abs(first!.y - fourth!.y)).toBeLessThan(2);
+    }
+    expect(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  const search = page.getByLabel(/Search stations/);
+  await search.fill("Karaj");
+  await expect(page.getByTestId("network-line-grid")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Station details: Karaj", exact: true })).toBeVisible();
+  await search.fill("");
+  const card = page.getByTestId("network-line-grid").locator('a[href="/tehran/lines/5?lang=en"]');
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page).toHaveURL(/\/tehran\/lines\/5\?lang=en$/);
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 5" })).toBeVisible();
+});

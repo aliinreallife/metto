@@ -78,3 +78,40 @@ export function buildLineGuides(cityIds: readonly CityId[]): LineGuide[] {
     return [{ city: line.cityId, number, color: line.color, onColor: line.onColor, timing: meta.timing, groups }];
   });
 }
+
+/** Small serializable projection for the directory. Use the same eligibility
+ * and branch boundaries as the published line pages, not the planned network. */
+export type NetworkLineSummary = {
+  number: string;
+  href: string;
+  color: string;
+  onColor: string;
+  count: number;
+  sections: number;
+  first: CityStation["names"];
+  last: CityStation["names"];
+};
+
+function contrastInk(color: string, fallback: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return fallback;
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const x = parseInt(color.slice(i, i + 2), 16) / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+}
+
+export function networkLineSummaries(city: CityId): NetworkLineSummary[] {
+  return buildLineGuides([city]).map(guide => {
+    // The card identifies the longest published section and indicates other
+    // sections separately; it never joins disconnected endpoints.
+    const main = guide.groups.reduce((a, b) => a.stations.length >= b.stations.length ? a : b);
+    return {
+      number: guide.number, href: lineSeoPath(city, guide.number),
+      color: guide.color, onColor: contrastInk(guide.color, guide.onColor),
+      count: new Set(guide.groups.flatMap(group => group.stations.map(station => station.id))).size,
+      sections: guide.groups.length,
+      first: main.stations[0].name, last: main.stations.at(-1)!.name,
+    };
+  }).sort((a, b) => Number(a.number) - Number(b.number));
+}
