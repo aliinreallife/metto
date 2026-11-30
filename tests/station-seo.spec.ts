@@ -235,3 +235,16 @@ test("station header line links are crawlable and only point to published pages"
     }
   } finally { await context.close(); }
 });
+
+
+test("station line badges use a compact tint and a separate color marker", async ({ page }) => {
+  await page.goto("/tehran/stations/tehran-sadeghiyeh");
+  const badges = page.getByTestId("station-line-badges");
+  await expect(badges.getByTestId("station-line-chip")).toHaveCount(2);
+  for (const chip of await badges.getByTestId("station-line-chip").all()) {
+    await expect(chip.locator("[aria-hidden=true]")).toHaveCount(1);
+    expect(await chip.evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(36);
+    expect(await chip.evaluate(el => el.style.backgroundColor)).toContain("color-mix");
+    expect(await chip.locator("..").evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  }
+});

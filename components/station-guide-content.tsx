@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Map as MapIcon, MapPin, Route as RouteIcon, TrainFront } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, Map as MapIcon, MapPin, Route as RouteIcon, TrainFront } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { StationGuideSchedule } from "@/components/station-guide-schedule";
 import { RegionalStationGuideSchedule } from "@/components/regional-station-guide-schedule";
@@ -76,20 +76,30 @@ export function StationGuideContent({
             </p>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={isFa ? "خطوط مترو" : "Metro lines"} data-testid="station-line-badges">
+        <div className="mt-2 flex flex-wrap items-center gap-2" aria-label={isFa ? "خطوط مترو" : "Metro lines"} data-testid="station-line-badges">
           {model.lines.map(line => {
             const label = (isFa ? "خط " : "Line ") + persianDigits(line.number, lang);
             const href = lineGuideLinks[line.id];
-            const className = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-extrabold";
-            const style = { backgroundColor: line.color, color: line.onColor };
-            const Chevron = isFa ? ChevronLeft : ChevronRight;
+            const className = "inline-flex min-h-11 items-center rounded-lg";
+            // Keep the actual line color in the dot; mix the label with the
+            // theme foreground so light/yellow lines remain readable in both themes.
+            const style = {
+              backgroundColor: `color-mix(in srgb, ${line.color} 14%, var(--color-card))`,
+              color: `color-mix(in srgb, ${line.color} 30%, var(--color-foreground))`,
+            };
+            const badge = (
+              <span data-testid="station-line-chip" className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold leading-5 transition-colors group-hover:underline underline-offset-2" style={style}>
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: line.color }} />
+                {label}
+              </span>
+            );
             return href ? (
               <Link key={line.id} href={href + (isFa ? "" : "?lang=en")} prefetch={false}
-                className={className + " transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
-                style={style} aria-label={isFa ? `مشاهده ${label}` : `View ${label}`}>
-                {label}<Chevron aria-hidden="true" className="size-4 shrink-0" />
+                className={className + " group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
+                aria-label={isFa ? `مشاهده ${label}` : `View ${label}`}>
+                {badge}
               </Link>
-            ) : <span key={line.id} className={className} style={style}>{label}</span>;
+            ) : <span key={line.id} className={className}>{badge}</span>;
           })}
         </div>
         {amenities.length > 0 && (
