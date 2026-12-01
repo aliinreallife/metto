@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
-import { loadScheduleData, refreshScheduleData } from "@/lib/schedule-utils";
+import { loadScheduleData } from "@/lib/schedule-utils";
+import { queueBackgroundScheduleRefresh } from "@/lib/schedule/background-refresh";
 import { isAndroidTwa } from "@/lib/twa";
 import { WebMcpRegistrar } from "@/components/web-mcp";
 import { usePathname } from "next/navigation";
@@ -85,7 +86,7 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
     window.setTimeout(() => {
       void loadScheduleData().then(
         () => {
-          void refreshScheduleData();
+          queueBackgroundScheduleRefresh();
         },
         () => {
           if (attempt + 1 < delays.length) prime(attempt + 1);
@@ -127,7 +128,7 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
       // validated timetable in the background without blocking first paint.
       .then(
         () => {
-          void refreshScheduleData();
+          queueBackgroundScheduleRefresh();
         },
         () => {
           // First attempt failed (offline boot before the SW takes over,
@@ -143,7 +144,7 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
       // loadScheduleData dedupes concurrent attempts internally.
       void loadScheduleData().then(
         () => {
-          void refreshScheduleData();
+          queueBackgroundScheduleRefresh();
         },
         () => {
           primeScheduleWithRetry(0);

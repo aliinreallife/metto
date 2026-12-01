@@ -4,7 +4,9 @@ import { isGuideDocumentPath, isLocalAppDocumentPath } from "./document-fallback
 /** A waiting worker may have downloaded a new guide while the old worker
  * still controls this tab. Only the active controller can confirm support. */
 export async function hasActiveLocalDocument(href: string): Promise<boolean> {
-  const pathname = new URL(href, window.location.origin).pathname;
+  const url = new URL(href, window.location.origin);
+  if (url.origin !== window.location.origin) return false;
+  const pathname = url.pathname;
   if ((!isGuideDocumentPath(pathname) && !isLocalAppDocumentPath(pathname)) || !navigator.serviceWorker?.controller) return false;
   return new Promise(resolve => {
     const channel = new MessageChannel();
@@ -32,16 +34,23 @@ export function guideDirectoryFallback(href: string): string {
  * the active worker confirms the exact local document. Preserve native
  * browser semantics at the caller for modifier clicks and new tabs. */
 export function navigateLocalFirst(href: string, push: (href: string) => void, offlineFallback?: () => void): void {
-  const offline = () => navigator.onLine === false || getConnectivitySnapshot().state !== "online";
-  const fallback = () => offlineFallback ? offlineFallback() : window.location.assign(href);
+  const navigateUncached = () => {
+    const state = getConnectivitySnapshot().state;
+    if (navigator.onLine === false || state === "offline") {
+      if (offlineFallback) offlineFallback();
+      else window.location.assign(href);
+    } else if (state === "checking") {
+      // An unverified connection is not an offline failure. Allow the
+      // browser to navigate to the actual requested page on a first visit.
+      window.location.assign(href);
+    } else push(href);
+  };
   if (!navigator.serviceWorker?.controller) {
-    if (offline()) fallback();
-    else push(href);
+    navigateUncached();
     return;
   }
   void hasActiveLocalDocument(href).then(ready => {
     if (ready) window.location.assign(href);
-    else if (offline()) fallback();
-    else push(href);
+    else navigateUncached();
   });
 }

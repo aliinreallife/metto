@@ -305,3 +305,30 @@ test("installed guide navigation uses local HTML even when the browser has conne
   await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
 });
+
+test("installed guides remain usable with a slow connected browser", async ({ page, context }) => {
+  await page.goto("/stations?lang=en");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await page.getByLabel(/Search stations/).fill("Tajrish");
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  // Throttle only after offline preparation: this is a warm installed app,
+  // not a claim that a first download can work at zero throughput.
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false, latency: 1500,
+    downloadThroughput: 50 * 1024, uploadThroughput: 20 * 1024,
+    connectionType: "cellular3g",
+  });
+  try {
+    const response = page.waitForResponse(res => res.request().resourceType() === "document" &&
+      new URL(res.url()).pathname === "/tehran/stations/tajrish");
+    await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
+    expect((await response).fromServiceWorker()).toBe(true);
+    await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+    await expect(page.locator("#station-timetable")).toBeVisible();
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  } finally {
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await cdp.detach();
+  }
+});
