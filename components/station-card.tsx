@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo } from "react";
+import { GuideLink } from "@/components/guide-link";
 import { MapPin, Flag, Clock, Zap, Calendar, Ban, Info } from "lucide-react";
 import { LINE_COLORS, lineOnColor } from "@/lib/metro/lines";
 import type { MetroStation } from "@/lib/metro/types";
@@ -69,7 +70,7 @@ function StationDepartures({ departures, lang }: { departures: { line: number; d
 }
 
 /** Shared station presentation. Source-specific wrappers own timetable hooks. */
-export function StationCardView({ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, detailIsOffline, lines, boardableCount, scheduleLoading = false, departures, secondaryName, reportedAmenities, equalHeight }: Omit<Props, "station"> & {
+export function StationCardView({ station, lang, distance, onSetDest, onShowTimetable, detailHref, detailOfflineFallback, lines, boardableCount, scheduleLoading = false, departures, secondaryName, reportedAmenities, equalHeight }: Omit<Props, "station"> & {
   station: Pick<MetroStation, "id" | "name" | "location"> & { status: string; amenities: Partial<MetroStation["amenities"]> };
   lines: { id: string; label: number | string; color: string; onColor: string }[];
   boardableCount: number;
@@ -103,36 +104,7 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
         <div className="min-w-0 flex-1">
           {detailHref ? (
             <h3>
-              <a
-                href={detailHref}
-                onClick={(event) => {
-                  if (!detailOfflineFallback || event.button !== 0 || event.ctrlKey ||
-                    event.metaKey || event.shiftKey || event.altKey) return;
-                  // SEO guide HTML is deliberately not precached. Never strand an
-                  // offline commuter in a failed full-page navigation.
-                  const href = event.currentTarget.href;
-                  if (navigator.onLine === false) {
-                    event.preventDefault();
-                    detailOfflineFallback();
-                  } else if (detailIsOffline) {
-                    event.preventDefault();
-                    // A weak connectivity probe may flag an otherwise reachable
-                    // site as offline. Try a real document GET before opening
-                    // the already-cached station detail sheet.
-                    const controller = new AbortController();
-                    const timer = window.setTimeout(() => controller.abort(), 1800);
-                    void fetch(href, {
-                      method: "GET", cache: "no-store", signal: controller.signal,
-                    }).then(response => {
-                      if (response.ok) window.location.assign(href);
-                      else detailOfflineFallback();
-                    }).catch(() => detailOfflineFallback())
-                      .finally(() => window.clearTimeout(timer));
-                  }
-                  // Reachable links use native full-document navigation.
-                  // This also works before React hydration and keeps the
-                  // station URL discoverable to search crawlers.
-                }}
+              <GuideLink href={detailHref} onOfflineFallback={detailOfflineFallback}
                 aria-label={isFa ? `جزئیات ایستگاه ${station.name.fa}` : `Station details: ${station.name.en}`}
                 className="group flex min-h-11 items-center justify-between gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
@@ -148,7 +120,7 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
                   <Info aria-hidden="true" className="size-3.5" />
                   {isFa ? "جزئیات" : "Details"}
                 </span>
-              </a>
+              </GuideLink>
             </h3>
           ) : (
             <>

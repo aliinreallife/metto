@@ -48,6 +48,8 @@ import {
 import {
   CANONICAL_STATIC_DOCS,
   canonicalDocFallbackFor,
+  guidePathsFromManifest,
+  guideDocFallbackFor,
 } from "../lib/offline/document-fallback";
 
 declare global {
@@ -92,6 +94,9 @@ registerQuotaErrorCallback(async () => {
     // Best-effort.
   }
 });
+
+// The generated manifest is the authority for the published offline guides.
+const guidePaths = new Set(guidePathsFromManifest(self.__SW_MANIFEST ?? [], self.location.origin));
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -306,26 +311,40 @@ const serwist = new Serwist({
     // browser URL is never touched). Never `/` for other pages, never a
     // fallback for unknown routes, and never HTML for RSC (non-navigate
     // requests match no entry and fail normally).
-    entries: CANONICAL_STATIC_DOCS.map((pathname) => ({
+    entries: [...CANONICAL_STATIC_DOCS, ...guidePaths].map((pathname) => ({
       url: pathname,
       matcher: ({ request }: { request: Request }) =>
-        canonicalDocFallbackFor(
-          pathname as `/${string}`,
-          {
-            mode: request.mode,
-            destination: (request as Request).destination,
-            url: request.url,
-            origin: self.location.origin,
-          },
-        ) !== null,
+        (guidePaths.has(pathname) ? guideDocFallbackFor(pathname, {
+          mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin,
+        }, guidePaths) : canonicalDocFallbackFor(pathname as `/${string}`, {
+          mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin,
+        })) !== null,
     })),
   },
 });
 
 // User-controlled update: only skip waiting on explicit page request.
 self.addEventListener("message", (event) => {
-  const data = event.data as { type?: string } | null;
+  const data = event.data as { type?: string; pathname?: string } | null;
   if (data?.type === "SKIP_WAITING") void self.skipWaiting();
+  if (data?.type === "METTO_GUIDE_READY" && event.ports[0]) {
+    // Ask the ACTIVE controller, not a waiting worker's cache. Old workers
+    // do not answer, so older installations retain the previous fallback.
+    const port = event.ports[0];
+    const pathname = data.pathname ?? "";
+    event.waitUntil((async () => {
+      let ready = false;
+      try {
+        if (guidePaths.has(pathname)) {
+          const cached = await caches.match(new URL(pathname, self.location.origin).href, { ignoreSearch: true });
+          ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
+        }
+      } catch { /* storage may have been evicted */ }
+      port.postMessage({ ready });
+    })());
+  }
 });
 
 // One-time migration: remove the legacy hand-written worker's caches so a

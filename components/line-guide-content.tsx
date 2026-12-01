@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { ArrowLeft, ArrowRight, TrainFront, ArrowLeftRight } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { getCityMeta } from "@/lib/cities";
@@ -58,7 +58,7 @@ export function LineGuideContent({ guide }: { guide: LineGuide }) {
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border-2 border-current text-3xl font-extrabold tabular-nums sm:size-[72px] sm:text-4xl" aria-hidden="true">{persianDigits(guide.number, lang)}</div>
             <div className="min-w-0">
-              <Link href={`/${guide.city}${suffix}`} className="inline-flex min-h-8 items-center text-xs font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-current">{fa ? `شبکه مترو ${city.name.fa}` : `${city.name.en} metro network`}</Link>
+              <GuideLink href={`/${guide.city}${suffix}`} className="inline-flex min-h-8 items-center text-xs font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-current">{fa ? `شبکه مترو ${city.name.fa}` : `${city.name.en} metro network`}</GuideLink>
               <h1 className="text-xl font-extrabold leading-snug sm:text-3xl">{title}</h1>
             </div>
           </div>
@@ -92,7 +92,7 @@ export function LineGuideContent({ guide }: { guide: LineGuide }) {
                 <span className={`relative mt-[19px] size-3.5 rounded-full border-[3px] bg-card ${station.transfers.length ? "ring-2 ring-border ring-offset-2 ring-offset-card" : ""}`} style={{ borderColor: guide.color }} />
               </div>
               <div className="min-w-0 flex-1 border-b border-border/60 group-last:border-0">
-                <Link className="flex min-h-[52px] items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary" href={station.href ? station.href + suffix : stationMapHref(station.localId)}>
+                <GuideLink className="flex min-h-[52px] items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary" href={station.href ? station.href + suffix : stationMapHref(station.localId)}>
                   <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
                     <span className="leading-relaxed">{station.name[lang]}</span>
                     {station.transfers.length > 0 && <span className="inline-flex flex-wrap items-center gap-1" aria-label={t.interchange}>
@@ -105,7 +105,7 @@ export function LineGuideContent({ guide }: { guide: LineGuide }) {
                     </span>}
                   </span>
                   <Arrow aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                </Link>
+                </GuideLink>
               </div>
             </li>)}
           </ol>

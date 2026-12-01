@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { ArrowLeft, ArrowRight, ExternalLink, Map as MapIcon, MapPin, Route as RouteIcon, TrainFront } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { StationGuideSchedule } from "@/components/station-guide-schedule";
@@ -44,11 +44,11 @@ export function StationGuideContent({
     <div dir={isFa ? "rtl" : "ltr"}
       className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pb-7 pt-3 sm:gap-4 sm:py-6">
       <nav aria-label={isFa ? "مسیر صفحه" : "Breadcrumb"} className="flex items-center">
-        <Link href={`${listPath}?lang=${lang}`} prefetch={false}
+        <GuideLink href={`${listPath}?lang=${lang}`}
           className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
           <BackIcon aria-hidden="true" className="size-4" />
           {isFa ? "بازگشت به ایستگاه‌ها" : "Back to stations"}
-        </Link>
+        </GuideLink>
       </nav>
 
       <header className="rounded-xl border border-border bg-card p-4">
@@ -56,27 +56,27 @@ export function StationGuideContent({
           <div className="min-w-0 flex-1">
             <div data-testid="station-line-breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
               <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-              <Link href={`/${city.slug}?lang=${lang}`} prefetch={false}
+              <GuideLink href={`/${city.slug}?lang=${lang}`}
                 aria-label={isFa ? `مترو ${city.name.fa}` : `${city.name.en} Metro`}
                 className="rounded-sm underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
                 {isFa ? `مترو ${city.name.fa}` : `${city.name.en} Metro`}
-              </Link>
+              </GuideLink>
               <span aria-hidden="true">/</span>
               {model.lines.some(line => lineGuideLinks[line.id]) ? (
                 model.lines.filter(line => lineGuideLinks[line.id]).map((line, index) => (
                   <span key={line.id} className="inline-flex items-center gap-1.5">
                     {index > 0 && <span aria-hidden="true">·</span>}
-                    <Link href={lineGuideLinks[line.id] + (isFa ? "" : "?lang=en")} prefetch={false}
+                    <GuideLink href={lineGuideLinks[line.id] + (isFa ? "" : "?lang=en")}
                       className="rounded-sm underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
                       {isFa ? "خط " : "Line "}{persianDigits(line.number, lang)}
-                    </Link>
+                    </GuideLink>
                   </span>
                 ))
               ) : (
-                <Link href={`${listPath}?lang=${lang}`} prefetch={false}
+                <GuideLink href={`${listPath}?lang=${lang}`}
                   className="rounded-sm underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
                   {isFa ? "ایستگاه‌ها" : "Stations"}
-                </Link>
+                </GuideLink>
               )}
             </div>
             <h1 className="text-xl font-extrabold leading-relaxed sm:text-2xl">
@@ -106,11 +106,11 @@ export function StationGuideContent({
               </span>
             );
             return href ? (
-              <Link key={line.id} href={href + (isFa ? "" : "?lang=en")} prefetch={false}
+              <GuideLink key={line.id} href={href + (isFa ? "" : "?lang=en")}
                 className={className + " group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
                 aria-label={isFa ? `مشاهده ${label}` : `View ${label}`}>
                 {badge}
-              </Link>
+              </GuideLink>
             ) : <span key={line.id} className={className}>{badge}</span>;
           })}
         </div>
@@ -204,10 +204,10 @@ export function StationGuideContent({
                             }} />
                           {current
                             ? <span aria-current="location" className="line-clamp-2 text-xs font-bold">{node.name[lang]}</span>
-                            : <Link href={`${cityStationSeoPath(city.slug, node.id)}?lang=${lang}`} prefetch={false}
+                            : <GuideLink href={`${cityStationSeoPath(city.slug, node.id)}?lang=${lang}`}
                                 className="line-clamp-2 min-h-9 text-xs font-semibold text-muted-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
                                 {node.name[lang]}
-                              </Link>}
+                              </GuideLink>}
                         </li>
                       );
                     })}
@@ -232,16 +232,16 @@ export function StationGuideContent({
 
       <nav aria-label={isFa ? "مسیریابی و نقشه" : "Route and map"}
         className="grid grid-cols-2 gap-2 pt-1">
-        <Link href={`${city.slug === "tehran" ? "" : `/${city.slug}`}/route?to=${encodeURIComponent(station.localId)}&lang=${lang}`} prefetch={false}
+        <GuideLink href={`${city.slug === "tehran" ? "" : `/${city.slug}`}/route?to=${encodeURIComponent(station.localId)}&lang=${lang}`}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-2 py-3 text-center text-xs font-bold leading-5 text-primary-foreground transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-primary sm:text-sm">
           <RouteIcon aria-hidden="true" className="size-4 shrink-0" />
           {isFa ? "مسیریابی به این ایستگاه" : "Route to this station"}
-        </Link>
-        <Link href={`${city.slug === "tehran" ? "" : `/${city.slug}`}/map?station=${encodeURIComponent(station.localId)}&lang=${lang}`} prefetch={false}
+        </GuideLink>
+        <GuideLink href={`${city.slug === "tehran" ? "" : `/${city.slug}`}/map?station=${encodeURIComponent(station.localId)}&lang=${lang}`}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-2 py-3 text-center text-xs font-semibold leading-5 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary sm:text-sm">
           <MapIcon aria-hidden="true" className="size-4 shrink-0" />
           {isFa ? "نمایش روی نقشهٔ متو" : "Show on Metto map"}
-        </Link>
+        </GuideLink>
       </nav>
 
       <a href={geoUrl(station.location, isFa ? station.names.fa : station.names.en)}

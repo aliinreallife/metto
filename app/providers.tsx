@@ -6,6 +6,7 @@ import { loadScheduleData, refreshScheduleData } from "@/lib/schedule-utils";
 import { isAndroidTwa } from "@/lib/twa";
 import { WebMcpRegistrar } from "@/components/web-mcp";
 import { usePathname } from "next/navigation";
+import { watchForAppUpdates } from "@/lib/offline/check-for-update";
 import { CITIES, cityFromPath, type CityId } from "@/lib/cities";
 
 type PlacePin = {
@@ -151,6 +152,8 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
       window.removeEventListener("online", onOnline);
     };
   }, [primeScheduleWithRetry, tehranScope]);
+
+  useEffect(() => watchForAppUpdates(), []);
 
   // Keep <html lang/dir> in sync with app language on every app route.
   // This is the shared boundary, so /stations, /nearby, and /map get it

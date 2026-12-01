@@ -3,6 +3,8 @@ import {
   CANONICAL_STATIC_DOCS,
   canonicalDocFallbackFor,
   isCanonicalStaticDoc,
+  guidePathsFromManifest,
+  guideDocFallbackFor,
 } from "./document-fallback";
 
 const ORIGIN = "https://metto.ir";
@@ -104,5 +106,21 @@ describe("canonicalDocFallbackFor", () => {
     expect(
       canonicalDocFallbackFor("/map", nav("::not-a-url::")),
     ).toBeNull();
+  });
+});
+
+describe("published offline guides", () => {
+  it("uses only actual same-origin generated guide documents", () => {
+    const list = guidePathsFromManifest([
+      {url:"/tehran/stations/tajrish"}, "/tehran/lines/1", "/isfahan/stations/qods",
+      "/tehran/stations/directory", "/tehran/stations", "/api/route",
+      "/tehran/lines/9.rsc", "https://example.com/tehran/lines/2",
+    ], ORIGIN);
+    expect(list).toEqual(["/isfahan/stations/qods", "/tehran/lines/1", "/tehran/stations/tajrish"]);
+    const published = new Set(list);
+    expect(guideDocFallbackFor("/tehran/lines/1", nav(ORIGIN+"/tehran/lines/1?lang=en"), published)).toBe("/tehran/lines/1");
+    expect(guideDocFallbackFor("/tehran/lines/9", nav(ORIGIN+"/tehran/lines/9"), published)).toBeNull();
+    expect(guideDocFallbackFor("/tehran/lines/1", nav(ORIGIN+"/tehran/lines/1", "cors", ""), published)).toBeNull();
+    expect(guideDocFallbackFor("/tehran/lines/1", nav("https://example.com/tehran/lines/1"), published)).toBeNull();
   });
 });
