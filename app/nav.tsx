@@ -40,7 +40,7 @@ const NAV_ITEMS = [
 
 /**
  * Top-level tab link. When effectively online it uses normal Next client
- * navigation and its normal prefetch behavior for responsive tab switches.
+ * navigation without speculative tab prefetch.
  * Otherwise (offline, or still checking — the safe default since destinations
  * are precached), plain primary clicks on the four precached static tabs use a
  * native full-document navigation instead: client-side RSC fetches cannot
@@ -74,6 +74,7 @@ export function TabLink({
   return (
     <Link
       href={href}
+      prefetch={false}
       className={className}
       aria-current={ariaCurrent}
       aria-label={ariaLabel}

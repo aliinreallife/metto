@@ -318,7 +318,7 @@ test("station directory renders progressively but searches the full catalog", as
   await page.goto("/stations?lang=en");
   const cards = page.getByTestId("station-card");
   await expect(cards).toHaveCount(24);
-  await page.getByRole("button", { name: "Show more stations" }).click();
+  await cards.last().scrollIntoViewIfNeeded();
   await expect.poll(() => cards.count()).toBeGreaterThan(24);
   await page.getByLabel(/Search stations/).fill("Tajrish");
   await expect(page.getByRole("link", { name: "Station details: Tajrish" })).toBeVisible();

@@ -286,17 +286,22 @@ test("station header breadcrumb links the actual published lines", async ({ page
 });
 
 
-test("station navigation keeps the loaded app alive online", async ({ page }) => {
+test("installed guide navigation uses local HTML even when the browser has connectivity", async ({ page, context }) => {
   await page.goto("/stations?lang=en");
   await page.getByLabel(/Search stations/).fill("Tajrish");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __mettoOffline?: { connectivity?: string } }).__mettoOffline?.connectivity)).toBe("online");
-  await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "retained"; });
+  // Simulate an unusable uplink which still reports navigator.onLine=true.
+  // Keep the real worker and cache: no network mock of the guide response.
+  await context.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await context.setOffline(true);
   const started = Date.now();
   await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
-  const headingMs = Date.now() - started;
-  await expect(page.locator("html")).toHaveAttribute("data-navigation-probe", "retained");
-  console.info(`[station navigation] warm directory click to heading: ${headingMs}ms; document retained`);
+  console.info(`[station navigation] local guide click to heading: ${Date.now() - started}ms; uplink unavailable`);
   await expect(page.locator("#station-timetable")).toBeVisible();
+  await page.goto("/tehran/lines/1?lang=en");
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
 });

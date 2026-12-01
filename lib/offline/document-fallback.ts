@@ -97,3 +97,18 @@ export function guideDocFallbackFor(pathname: string, req: DocumentFallbackReque
     return url.origin === req.origin && url.pathname === pathname ? pathname : null;
   } catch { return null; }
 }
+
+/** Versioned HTML is safe to reuse immediately for app tabs and published
+ * guides. Never normalize a Flight/API request, landing redirect, unknown
+ * page, or cross-origin request to an HTML document. */
+export function localFirstDocumentPath(req: DocumentFallbackRequestShape, published: ReadonlySet<string>): string | null {
+  if (req.mode !== "navigate" || (req.destination !== "" && req.destination !== "document")) return null;
+  try {
+    const url = new URL(req.url, req.origin);
+    if (url.origin !== req.origin) return null;
+    const path = url.pathname;
+    if (published.has(path)) return path;
+    // Only application tabs; retain the server's legacy landing redirects.
+    return isCanonicalStaticDoc(path) && /\/(route|map|stations|nearby)$/.test(path) ? path : null;
+  } catch { return null; }
+}

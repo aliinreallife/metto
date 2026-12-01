@@ -12,7 +12,7 @@ export async function hasActiveGuideDocument(href: string): Promise<boolean> {
       channel.port1.close();
       resolve(ready);
     };
-    const timer = window.setTimeout(() => finish(false), 500);
+    const timer = window.setTimeout(() => finish(false), 250);
     channel.port1.onmessage = event => finish(event.data?.ready === true);
     try {
       navigator.serviceWorker.controller!.postMessage({ type: "METTO_GUIDE_READY", pathname }, [channel.port2]);

@@ -50,6 +50,7 @@ import {
   canonicalDocFallbackFor,
   guidePathsFromManifest,
   guideDocFallbackFor,
+  localFirstDocumentPath,
 } from "../lib/offline/document-fallback";
 
 declare global {
@@ -107,7 +108,8 @@ const serwist = new Serwist({
   // recovery flows — no user-facing update UI may depend on it.
   skipWaiting: false,
   clientsClaim: true,
-  navigationPreload: true,
+  // A ready cache must not start a speculative network navigation in parallel.
+  navigationPreload: false,
   runtimeCaching: [
     {
       // Opportunistic CARTO raster tiles the user actually viewed (Leaflet
@@ -267,6 +269,21 @@ const serwist = new Serwist({
       handler: new NetworkOnly(),
     },
     {
+      // A query-bearing app document can miss the ordinary precache route.
+      // Use the ACTIVE worker's exact version, never an arbitrary older
+      // response or the waiting worker's cache. Request URL stays intact.
+      matcher: ({ request, sameOrigin }) => sameOrigin && request.method === "GET" &&
+        localFirstDocumentPath({ mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin }, guidePaths) !== null,
+      handler: async ({ request }: { request: Request }): Promise<Response> => {
+        const path = new URL(request.url).pathname;
+        const cached = await serwist.matchPrecache(path);
+        if (cached?.ok && cached.headers.get("content-type")?.includes("text/html")) return cached;
+        // No matching installed version (eviction/incomplete install).
+        return fetch(request);
+      },
+    },
+    {
       // Same-origin navigations + App Router RSC. NetworkFirst keeps
       // deployments fresh. Offline, failed navigations resolve through the
       // pathname-aware fallback entries below (canonical precached
@@ -338,7 +355,7 @@ self.addEventListener("message", (event) => {
       let ready = false;
       try {
         if (guidePaths.has(pathname)) {
-          const cached = await caches.match(new URL(pathname, self.location.origin).href, { ignoreSearch: true });
+          const cached = await serwist.matchPrecache(pathname);
           ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
         }
       } catch { /* storage may have been evicted */ }
