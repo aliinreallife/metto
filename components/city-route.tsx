@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMetro } from "@/app/providers";
 import { getCityPreview, getUntimedCityPlanner } from "@/lib/city-previews";
@@ -259,7 +259,7 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
             <WalkingRouteInfo lang={lang} loading={walking.access.loading || walking.egress.loading || walking.direct.loading} hasPath={!!(walking.access.route || walking.egress.route || walking.direct.route)} saved={walking.access.saved || walking.egress.saved || walking.direct.saved} />
           )}
           {!invalidLink && !!route && (
-            <Link href={`/${city}/map?${mapParams}`} className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary md:py-2.5 md:text-base"><MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />{t.viewOnMap}</Link>
+            <GuideLink href={`/${city}/map?${mapParams}`} className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary md:py-2.5 md:text-base"><MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />{t.viewOnMap}</GuideLink>
           )}
           {hasTimetable && <div ref={timeCardRef} className="mt-2 scroll-mt-4 md:mt-3"><TravelTimeCard lang={lang} timeMode={timeMode} planAtMs={planAtMs} nowMs={nowMs}
             expanded={timeExpanded} onToggle={() => setTimeExpanded(value => !value)} onModeChange={selectTimeMode} onPlanAtMs={setPlanAtMs} /></div>}
@@ -320,7 +320,7 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
         <span className="font-semibold text-foreground">{cityDataCredit(city).name}</span>
         <span className="sr-only"> ({t.opensInNewTab})</span>
       </a>
-      <Link href="/#donate" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground">{t.supportLink}</Link>
+      <a href="/#donate" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground">{t.supportLink}</a>
     </footer>}
     </div>
   </>;

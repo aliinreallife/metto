@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { Download, Share, X } from "lucide-react";
 import { IosInstallGuide } from "@/components/ios-install-guide";
 import type { Lang } from "@/lib/i18n";
@@ -111,10 +110,10 @@ export function InstallNavButton({
 
   if (resolveInstallHeaderAction(platform === "ios") === "landing-install") {
     return (
-      <Link href="/#install" className={buttonClass} aria-label={label}>
+      <a href="/#install" className={buttonClass} aria-label={label}>
         <Download className="size-4 shrink-0 md:size-5" />
         <span className="hidden leading-none sm:inline">{label}</span>
-      </Link>
+      </a>
     );
   }
 
