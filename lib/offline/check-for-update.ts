@@ -2,7 +2,7 @@ let lastCheck = 0;
 const CHECK_KEY = "metto.worker.lastCheck";
 
 /** Silent, throttled update checks after returning from an offline session.
- * Never skip waiting or reload: close old clients before activation. */
+ * The worker handles safe activation; this watcher never reloads a page. */
 export function watchForAppUpdates(): () => void {
   if (!("serviceWorker" in navigator)) return () => {};
   const check = () => {

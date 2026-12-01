@@ -54,6 +54,8 @@ import {
   isLocalAppDocumentPath,
 } from "../lib/offline/document-fallback";
 
+import { preservePreviousStatic, UPDATE_STATIC_CACHE } from "../lib/offline/update-compat";
+
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
@@ -100,13 +102,19 @@ registerQuotaErrorCallback(async () => {
 // The generated manifest is the authority for the published offline guides.
 const guidePaths = new Set(guidePathsFromManifest(self.__SW_MANIFEST ?? [], self.location.origin));
 
+const staticStrategy = new CacheFirst({
+  cacheName: "metto-next-static",
+  plugins: [
+    new CacheableResponsePlugin({ statuses: [200] }),
+    new ExpirationPlugin({ maxEntries: 128, maxAgeSeconds: 30 * 24 * 60 * 60, maxAgeFrom: "last-used" }),
+  ],
+});
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
-  // Safe updates: a waiting worker NEVER takes over mid-session on its own
-  // (skipWaiting: false) and the app NEVER reloads for updates: the waiting
-  // worker activates naturally once old clients are gone. The SKIP_WAITING
-  // handler below exists only for development/testing and explicit future
-  // recovery flows — no user-facing update UI may depend on it.
+  // The install listener below requests early activation only after
+  // retaining older immutable assets. A failed install never activates.
+  // No page is automatically reloaded, even for legacy clients.
   skipWaiting: false,
   clientsClaim: true,
   // A ready cache must not start a speculative network navigation in parallel.
@@ -162,17 +170,15 @@ const serwist = new Serwist({
       // reach runtime caching, and only 200/basic responses are stored.
       matcher: ({ url, sameOrigin }) =>
         sameOrigin && url.pathname.startsWith("/_next/static/"),
-      handler: new CacheFirst({
-        cacheName: "metto-next-static",
-        plugins: [
-          new CacheableResponsePlugin({ statuses: [200] }),
-          new ExpirationPlugin({
-            maxEntries: 128,
-            maxAgeSeconds: 30 * 24 * 60 * 60,
-            maxAgeFrom: "last-used",
-          }),
-        ],
-      }),
+      handler: async ({ request, event }) => {
+        // The active precache handles current hashed assets first. Older
+        // pages may still need exact old chunks after an update activates.
+        try {
+          const retained = await (await caches.open(UPDATE_STATIC_CACHE)).match(request);
+          if (retained?.ok) return retained;
+        } catch { /* ordinary immutable-asset strategy remains available */ }
+        return (await staticStrategy.handle({ request, event })) ?? Response.error();
+      },
     },
     {
       // Holiday version pointer: tiny, polled at startup, must revalidate
@@ -343,10 +349,25 @@ const serwist = new Serwist({
   },
 });
 
-// User-controlled update: only skip waiting on explicit page request.
+// This migration runs in the NEW worker, even if the old cached application
+// knows nothing about updates. skipWaiting during install cannot activate a
+// worker whose Serwist precache install fails. If retention fails, keep the
+// previous controller and let normal lifecycle activation take over.
+self.addEventListener("install", (event) => {
+  if (!self.registration.active) return;
+  event.waitUntil((async () => {
+    if (await preservePreviousStatic(caches, self.location.origin, serwist.getPrecachedUrls())) {
+      await self.skipWaiting();
+    }
+  })());
+});
+
+// Version and guide diagnostics, always answered by the queried worker.
 self.addEventListener("message", (event) => {
   const data = event.data as { type?: string; pathname?: string } | null;
-  if (data?.type === "SKIP_WAITING") void self.skipWaiting();
+  if (data?.type === "METTO_APP_VERSION" && event.ports[0]) {
+    event.ports[0].postMessage({ revision: serwist.getPrecacheKeyForUrl("/stations") ?? null });
+  }
   if (data?.type === "METTO_GUIDE_READY" && event.ports[0]) {
     // Ask the ACTIVE controller, not a waiting worker's cache. Old workers
     // do not answer, so older installations retain the previous fallback.
