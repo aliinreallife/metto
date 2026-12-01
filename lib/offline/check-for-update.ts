@@ -16,10 +16,15 @@ export function watchForAppUpdates(): () => void {
       if (reg?.active && !reg.installing && !reg.waiting) return reg.update();
     }).catch(() => {});
   };
+  // A hydrated PWA can mount after pageshow has already fired. Check on
+  // launch too, without competing with initial rendering or activating a
+  // waiting worker. The session throttle also applies across tab switches.
+  const startup = window.setTimeout(check, 2000);
   window.addEventListener("online", check);
   document.addEventListener("visibilitychange", check);
   window.addEventListener("pageshow", check);
   return () => {
+    window.clearTimeout(startup);
     window.removeEventListener("online", check);
     document.removeEventListener("visibilitychange", check);
     window.removeEventListener("pageshow", check);
