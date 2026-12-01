@@ -7,7 +7,8 @@ import { useConnectivity } from "@/lib/offline/use-connectivity";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
 import { ensurePersistentStorage } from "@/lib/offline/storage";
 import { scheduleRegistrationDiagnostic } from "@/lib/offline/sw-registration-diagnostic";
-import type { Lang } from "@/lib/i18n";
+import { STRINGS, type Lang } from "@/lib/i18n";
+import type { useAppUpdate } from "@/lib/offline/use-app-update";
 import { cn } from "@/lib/utils";
 
 declare global {
@@ -26,11 +27,10 @@ declare global {
  * - offline with core data missing (one online visit needed);
  * - a genuinely new holiday dataset was just installed (one-time notice).
  *
- * Service-worker updates are fully silent: a waiting worker never shows UI
- * and never reloads the session; it activates naturally once old clients
- * are gone. Update transitions are console-only (see useOfflineReadiness).
+ * A new controller never reloads an existing document automatically.
+ * Offer a small optional refresh action only once the update is active.
  */
-export function OfflineStatus({ lang }: { lang: Lang }) {
+export function OfflineStatus({ lang, update }: { lang: Lang; update: ReturnType<typeof useAppUpdate> }) {
   const isFa = lang === "fa";
   const readiness = useOfflineReadiness();
   const { justUpdated, dismissUpdateNotice } = useHolidayData();
@@ -47,6 +47,7 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
     phase,
     online,
     swControlling,
+    swWaiting,
     scheduleLoaded,
     holidayLoaded,
     precacheReady,
@@ -95,6 +96,9 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
       readinessVerified,
       coreReady,
       serviceWorkerControlled: swControlling,
+      serviceWorkerWaiting: swWaiting,
+      activeWorkerRevision: update.revision,
+      updateAvailable: update.available,
       precacheReady,
       scheduleReady: scheduleLoaded,
       holidaysReady: holidayLoaded,
@@ -109,13 +113,14 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
     } catch {
       // Diagnostics must never break the app.
     }
-  }, [phase, connectivity, navigatorOnline, reachabilityVerified, readinessVerified, coreReady, swControlling, precacheReady, scheduleLoaded, holidayLoaded, online]);
+  }, [phase, connectivity, navigatorOnline, reachabilityVerified, readinessVerified, coreReady, swControlling, precacheReady, scheduleLoaded, holidayLoaded, online, swWaiting, update.revision, update.available]);
 
   return (
     <div
       aria-live="polite"
       data-testid="offline-status"
       data-phase={phase}
+      data-update-available={update.available ? "true" : "false"}
       className="z-10 flex flex-col items-stretch gap-1 px-4 pt-1 md:px-6"
     >
       {phase === "offline-incomplete" && warningArmed && (
@@ -128,6 +133,8 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
           </span>
         </StatusRow>
       )}
+
+      <AppUpdateNotice lang={lang} available={update.available} />
 
       {justUpdated && (
         <StatusRow tone="ready">
@@ -148,6 +155,21 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
         </StatusRow>
       )}
     </div>
+  );
+}
+
+export function AppUpdateNotice({ lang, available }: { lang: Lang; available: boolean }) {
+  if (!available) return null;
+  const t = STRINGS[lang];
+  return (
+    <StatusRow tone="ready">
+      <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1">{t.appUpdateReady}</span>
+      <button type="button" onClick={() => window.location.reload()}
+        className="min-h-11 shrink-0 rounded-md px-2 font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-current">
+        {t.appUpdateRefresh}
+      </button>
+    </StatusRow>
   );
 }
 

@@ -14,7 +14,8 @@ import {
   Database,
 } from "lucide-react";
 import { InstallNavButton } from "@/components/install-nav-button";
-import { OfflineStatus } from "@/components/offline-status";
+import { AppUpdateNotice, OfflineStatus } from "@/components/offline-status";
+import { useAppUpdate } from "@/lib/offline/use-app-update";
 import { useMetro } from "./providers";
 import { cityDataCredit } from "@/lib/data-credit";
 import { STRINGS } from "@/lib/i18n";
@@ -140,6 +141,7 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
   const { lang, setLang, originId, destId, originPlace, destPlace } = useMetro();
   const pathname = usePathname();
   const t = STRINGS[lang];
+  const update = useAppUpdate();
   // One shared subscription for every tab link below.
   const { state: connectivity } = useConnectivity();
 
@@ -266,7 +268,11 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
       </header>
 
       {/* Readiness currently certifies Tehran timetable/holiday data only. */}
-      {city === "tehran" && <OfflineStatus lang={lang} />}
+      {city === "tehran" ? <OfflineStatus lang={lang} update={update} /> : (
+        <div aria-live="polite" className={update.available ? "z-10 px-4 pt-1 md:px-6" : ""}>
+          <AppUpdateNotice lang={lang} available={update.available} />
+        </div>
+      )}
 
       {/* mobile bottom tab bar - fixed to viewport bottom; credits sit
           directly on top with zero gap, main tab only. Single line, no

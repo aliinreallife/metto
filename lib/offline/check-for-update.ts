@@ -2,7 +2,7 @@ let lastCheck = 0;
 const CHECK_KEY = "metto.worker.lastCheck";
 
 /** Silent, throttled update checks after returning from an offline session.
- * Never skip waiting or reload: close old clients before activation. */
+ * The worker handles safe activation; this watcher never reloads a page. */
 export function watchForAppUpdates(): () => void {
   if (!("serviceWorker" in navigator)) return () => {};
   const check = () => {
@@ -13,7 +13,8 @@ export function watchForAppUpdates(): () => void {
     lastCheck = now;
     try { sessionStorage.setItem(CHECK_KEY, String(now)); } catch { /* optional storage */ }
     void navigator.serviceWorker.getRegistration().then(reg => {
-      if (reg?.active && !reg.installing && !reg.waiting) return reg.update();
+      // A waiting version can itself be obsolete after another deployment.
+      if (reg?.active && !reg.installing) return reg.update();
     }).catch(() => {});
   };
   // A hydrated PWA can mount after pageshow has already fired. Check on
