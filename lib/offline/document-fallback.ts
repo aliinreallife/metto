@@ -98,10 +98,12 @@ export function guideDocFallbackFor(pathname: string, req: DocumentFallbackReque
   } catch { return null; }
 }
 
-/** App views whose state is restored from the URL/local storage. Landing URLs
- * are deliberately excluded to preserve their redirect semantics. */
+/** City landing pages are real static destinations used by the guide
+ * breadcrumbs. Only the root landing retains special redirect semantics. */
 export function isLocalAppDocumentPath(path: string): boolean {
-  return isCanonicalStaticDoc(path) && (path === "/cities" || /\/(route|map|stations|nearby)$/.test(path));
+  return isCanonicalStaticDoc(path) && (path === "/cities" ||
+    CITIES.some(city => city.release === "public" && path === `/${city.slug}`) ||
+    /\/(route|map|stations|nearby)$/.test(path));
 }
 
 /** Versioned HTML is safe to reuse immediately for app tabs and published
@@ -114,7 +116,7 @@ export function localFirstDocumentPath(req: DocumentFallbackRequestShape, publis
     if (url.origin !== req.origin) return null;
     const path = url.pathname;
     if (published.has(path)) return path;
-    // Only application tabs; retain the server's legacy landing redirects.
+    // App tabs and public city landing pages; retain root legacy redirects.
     return isLocalAppDocumentPath(path) ? path : null;
   } catch { return null; }
 }

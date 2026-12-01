@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { Globe } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { WELCOME_CONTENT } from "../content";
@@ -239,12 +239,12 @@ function RoutePanel() {
             {clock.weekday}
             {clock.date ? ` · ${clock.date}` : ""}
           </span>
-          <Link
+          <GuideLink
             href="/stations"
             className="group inline-flex items-center gap-1 font-bold text-foreground transition-colors hover:text-primary"
           >
             {t.note}
-          </Link>
+          </GuideLink>
         </div>
       </div>
     </div>
@@ -272,7 +272,7 @@ function UntimedRoutePanel({ city }: { city: Exclude<CityId, "tehran"> }) {
         <div className="rounded-lg bg-muted/50 px-3 py-3"><p className="text-xs font-semibold">{persianDigits(route.stops,lang)} {t.stops} · {t.routeDirect}</p><p className="mt-2 text-[11px] leading-6 text-muted-foreground">{[intermediate[6],intermediate[12],intermediate[17]].filter(Boolean).map(station=>station.names[lang]).join(" · ")}</p></div>
       </div>
       <div className="flex items-center gap-3"><span aria-hidden className="size-3.5 shrink-0 rounded-full border-[3px]" style={{borderColor:line.color,backgroundColor:line.color}}/><strong className="text-[15px]">{to.names[lang]}</strong></div>
-      <Link href={`/${city}/route?${params}`} className="mt-5 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-accent"><span>{t.findRoute}</span><ArrowIcon aria-hidden className="size-4 rtl:rotate-180"/></Link>
+      <GuideLink href={`/${city}/route?${params}`} className="mt-5 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-accent"><span>{t.findRoute}</span><ArrowIcon aria-hidden className="size-4 rtl:rotate-180"/></GuideLink>
     </div>
   </div>;
 }
@@ -417,20 +417,20 @@ export function Hero({ cityId }: { cityId?: CityId }) {
 
             <Reveal delay={210}>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
-                <Link
+                <GuideLink
                   href={`${canonicalViewPath(cityId ?? "tehran", "route")}?lang=${lang}`}
                   className="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-primary-foreground shadow-[0_10px_28px_-14px_var(--primary)] transition-all duration-200 hover:brightness-110 active:scale-[0.98]"
                 >
                   {t.ctaPrimary}
                   <ArrowIcon className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
-                </Link>
-                <Link
+                </GuideLink>
+                <GuideLink
                   href={`${canonicalViewPath(cityId ?? "tehran", "map")}?lang=${lang}`}
                   className="group inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 text-sm font-bold transition-all duration-200 hover:border-foreground hover:bg-muted active:scale-[0.98]"
                 >
                   <MapIcon className="h-4 w-4 text-primary transition-transform duration-300 group-hover:scale-110" />
                   {t.ctaSecondary}
-                </Link>
+                </GuideLink>
                 <button
                   type="button"
                   onClick={() => setLang(lang === "en" ? "fa" : "en")}
@@ -444,8 +444,8 @@ export function Hero({ cityId }: { cityId?: CityId }) {
             </Reveal>
 
             <nav aria-label={strings.chooseCity} data-testid="landing-city-links" className="mt-3 flex flex-wrap gap-x-4 text-xs font-medium text-muted-foreground">
-              {CITIES.filter(c => cityIds.includes(c.slug)).map(c => <Link key={c.slug} href={`${canonicalViewPath(c.slug, "route")}?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{c.name[lang]}{c.release === "preview" && <span className="ms-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground/80">{strings.cityPreviewLabel}</span>}</Link>)}
-              <Link href={`/cities?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{strings.allCities}</Link>
+              {CITIES.filter(c => cityIds.includes(c.slug)).map(c => <GuideLink key={c.slug} href={`${canonicalViewPath(c.slug, "route")}?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{c.name[lang]}{c.release === "preview" && <span className="ms-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground/80">{strings.cityPreviewLabel}</span>}</GuideLink>)}
+              <GuideLink href={`/cities?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{strings.allCities}</GuideLink>
             </nav>
 
             <Reveal delay={270}>

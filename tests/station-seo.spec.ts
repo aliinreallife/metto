@@ -332,3 +332,66 @@ test("installed guides remain usable with a slow connected browser", async ({ pa
     await cdp.detach();
   }
 });
+
+
+test("offline guide navigation and timetable interactions remain usable after a worker wakes slowly", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
+  await page.goto("/stations?lang=en");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await page.getByLabel(/Search stations/).fill("Tajrish");
+  // Emulate an Android service worker waking slowly. Delay only the cache
+  // capability message, not the response or native document request.
+  await page.evaluate(() => {
+    const send = ServiceWorker.prototype.postMessage;
+    ServiceWorker.prototype.postMessage = function(message: unknown, transfer?: Transferable[] | StructuredSerializeOptions) {
+      if ((message as { type?: string })?.type === "METTO_GUIDE_READY") {
+        const worker = this;
+        window.setTimeout(() => Reflect.apply(send, worker, [message, transfer]), 600);
+      } else Reflect.apply(send, this, [message, transfer]);
+    };
+  });
+  await context.setOffline(true);
+  await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station", exact: true })).toBeVisible();
+  // Actual timetable controls and rows, rather than the SSR heading alone.
+  const timetable = page.locator("section[aria-labelledby=station-timetable]");
+  await timetable.getByRole("button", { name: "Sat–Wed", exact: true }).click();
+  const expand = timetable.locator('button[aria-controls="station-guide-full-timetable"]');
+  await expect(expand).toBeVisible();
+  await expand.click();
+  await expect(expand).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#station-guide-full-timetable li").first()).toBeVisible();
+  await timetable.getByRole("button", { name: "Thursday", exact: true }).click();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expand.click();
+  await expect(page.locator("#station-guide-full-timetable li").first()).toBeVisible();
+  // Neighbor link -> line badge -> station on the timeline -> breadcrumb.
+  const neighbor = page.locator("section[aria-labelledby=station-line-context] ol a").first();
+  const neighborPath = await neighbor.getAttribute("href");
+  expect(neighborPath).toMatch(/\/tehran\/stations\//);
+  await neighbor.click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe(neighborPath!.split("?")[0]);
+  await page.getByTestId("station-line-badges").getByRole("link", { name: "View Line 1", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+  await page.getByTestId("line-station-timeline").locator('a[href="/tehran/stations/tajrish?lang=en"]').click();
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  await page.getByRole("link", { name: "Route to this station", exact: true }).click();
+  await expect(page).toHaveURL(/\/route\?to=tajrish&lang=en/);
+  await expect(page.locator("#dest-combobox")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  await page.getByRole("link", { name: "Show on Metto map", exact: true }).click();
+  await expect(page).toHaveURL(/\/map\?station=tajrish&lang=en/);
+  await expect(page.locator('[aria-label="Metro on real map"]')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  await page.getByTestId("station-line-breadcrumb").getByRole("link", { name: "Tehran Metro", exact: true }).click();
+  await expect(page).toHaveURL(/\/tehran\?lang=en$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // City landing footer can return to its line pages without a server Flight fetch.
+  await page.locator('a[href="/tehran/lines/1?lang=en"]').first().click();
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+});
