@@ -15,7 +15,10 @@ export async function hasActiveLocalDocument(href: string): Promise<boolean> {
       channel.port1.close();
       resolve(ready);
     };
-    const timer = window.setTimeout(() => finish(false), 250);
+    // A suspended Android worker may need time to wake. A slow response
+    // is not proof that the guide is absent. Only the timeout path waits;
+    // a responsive worker still returns immediately.
+    const timer = window.setTimeout(() => finish(false), 1500);
     channel.port1.onmessage = event => finish(event.data?.ready === true);
     try {
       navigator.serviceWorker.controller!.postMessage({ type: "METTO_GUIDE_READY", pathname }, [channel.port2]);
