@@ -12,7 +12,6 @@ import {
   TOOL_DESCRIPTIONS,
   TOOL_INPUT_SCHEMAS,
 } from "@/lib/mcp/tool-defs";
-import { executeWebMcpTool } from "@/lib/mcp/client-executors";
 import {
   getModelContext,
   type WebMCPRegistration,
@@ -45,8 +44,10 @@ export function WebMcpRegistrar(): null {
           description: TOOL_DESCRIPTIONS[name],
           inputSchema: TOOL_INPUT_SCHEMAS[name] as unknown as Record<string, unknown>,
           annotations: { ...METRO_TOOL_ANNOTATIONS },
-          execute: (args, context) =>
-            executeWebMcpTool(name, args, { signal: context?.signal }),
+          execute: async (args, context) => {
+            const { executeWebMcpTool } = await import("@/lib/mcp/client-executors");
+            return executeWebMcpTool(name, args, { signal: context?.signal });
+          },
         });
       } catch {
         // Unsupported shape or denied registration — skip this tool only.

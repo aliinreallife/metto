@@ -105,7 +105,10 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
     void isAndroidTwa();
     const saved = localStorage.getItem("lang");
     const requested = new URLSearchParams(window.location.search).get("lang");
-    if (requested === "en" || requested === "fa") setLangState(requested);
+    if (requested === "en" || requested === "fa") {
+      setLangState(requested);
+      localStorage.setItem("lang", requested);
+    }
     else if (saved === "en" || saved === "fa") setLangState(saved);
     const savedMode = localStorage.getItem("mapMode");
     if (savedMode === "satellite" || savedMode === "minimalist") setMapModeState(savedMode);

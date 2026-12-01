@@ -308,3 +308,18 @@ test("directory keeps usable timetables and omits unsupported ones", async ({ pa
     else await expect(actions.first()).toBeVisible();
   }
 });
+
+test("station directory renders progressively but searches the full catalog", async ({ page, request }) => {
+  const html = await (await request.get("/stations")).text();
+  // The old full-directory response was 841789 decoded bytes in the supplied
+  // Lighthouse capture. Guard against regrowing the full card DOM in HTML.
+  expect(new TextEncoder().encode(html).length).toBeLessThan(450_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/stations?lang=en");
+  const cards = page.getByTestId("station-card");
+  await expect(cards).toHaveCount(24);
+  await page.getByRole("button", { name: "Show more stations" }).click();
+  await expect.poll(() => cards.count()).toBeGreaterThan(24);
+  await page.getByLabel(/Search stations/).fill("Tajrish");
+  await expect(page.getByRole("link", { name: "Station details: Tajrish" })).toBeVisible();
+});

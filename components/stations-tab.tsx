@@ -17,6 +17,8 @@ import { StationTimesheet } from "@/components/station-timesheet";
 import { StationDetail } from "@/components/station-detail";
 import { useConnectivity } from "@/lib/offline/use-connectivity";
 
+const STATION_BATCH = 24;
+
 const LINE_NUMBERS = Object.keys(LINE_COLORS)
   .map(Number)
   .sort((a, b) => a - b);
@@ -31,6 +33,8 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
   const t = STRINGS[lang];
   const isFa = lang === "fa";
   const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(STATION_BATCH);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [lineFilter, setLineFilter] = useState<number | null>(null);
   const [branchIndex, setBranchIndex] = useState(0);
   const [timetableStation, setTimetableStation] = useState<MetroStation | null>(null);
@@ -117,6 +121,23 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
     });
   }, [query, lineFilter, isFa, branchIndex, isForked, lineOrder]);
 
+  // Render a small initial batch instead of hydrating the entire city.
+  // Searches/line filters always operate on the full data, not the batch.
+  const limited = !query.trim() && lineFilter === null;
+  const visibleResults = limited ? results.slice(0, visibleCount) : results;
+  const hasMore = limited && visibleResults.length < results.length;
+  useEffect(() => {
+    const node = moreRef.current;
+    if (!node || !hasMore || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleCount(count => count + STATION_BATCH);
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, visibleCount]);
+
   return (
     <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-4 overflow-x-hidden px-3 py-4 sm:px-6 lg:py-6">
       <h1 className="text-xl font-extrabold sm:text-2xl">{isFa ? "ایستگاه‌های مترو تهران" : "Tehran metro stations"}</h1>
@@ -192,7 +213,7 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
             {t.noResults}
           </li>
         )}
-        {results.map((s) => (
+        {visibleResults.map((s) => (
           <li key={s.id}>
             <StationCard
               station={s}
@@ -207,6 +228,27 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
           </li>
         ))}
       </ul>
+      {hasMore && (
+        <div ref={moreRef} className="flex justify-center">
+          <button type="button" onClick={() => setVisibleCount(count => count + STATION_BATCH)}
+            className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">
+            {t.loadMoreStations}
+          </button>
+        </div>
+      )}
+      {/* No-JS readers and crawlers can still reach the complete directory
+          without requiring scrolling, hydration or a remote API. */}
+      <noscript>
+        <ul className="grid gap-2 text-sm">
+          {results.slice(STATION_BATCH).filter(station =>
+            station.status === "operational" && getOperationalStationLines(station.id).length > 0
+          ).map(station => (
+            <li key={station.id}>
+              <a className="underline" href={stationSeoPath(station.id)}>{station.name[lang]}</a>
+            </li>
+          ))}
+        </ul>
+      </noscript>
 
       {detailStation && (
         <div

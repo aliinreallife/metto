@@ -220,7 +220,7 @@ test.describe("station details within the app", () => {
     await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
     await page.goto("/isfahan/stations/qods?lang=en");
     await expect(page.locator("#station-timetable")).toBeVisible();
-    await page.goto("/tabriz/stations/el-goli?lang=fa");
+    await page.goto("/tabriz/stations/sahand?lang=fa");
     await expect(page.locator("#station-timetable")).toBeVisible();
     await page.goto("/mashhad/lines/1?lang=en");
     await expect(page.getByTestId("line-station-timeline")).toBeVisible();
