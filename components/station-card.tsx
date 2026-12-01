@@ -11,7 +11,7 @@ import { AMENITY_LABELS, STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { geoUrl, formatDistance } from "@/lib/geo";
 import {
   getNextDepartures,
-  getAllDepartures,
+  hasStationTimetable,
   getCurrentDayType,
 } from "@/lib/schedule-utils";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
@@ -45,7 +45,7 @@ export function StationCard({ station, lang, distance, onSetDest, onShowTimetabl
   }, [station.id, linesKey, loaded, isHolidayDate]);
   const canShowTimetable = Boolean(onShowTimetable);
   const hasTimetable = useMemo(() => canShowTimetable && loaded && linesKey.split(",").filter(Boolean).map(Number).some(line =>
-    (["saturday_wednesday", "thursday", "friday"] as const).some(day => getAllDepartures(station.id, line, day).length > 0)),
+    hasStationTimetable(station.id, line)),
     [canShowTimetable, loaded, linesKey, station.id]);
   return <StationCardView {...{ station, lang, distance, onSetDest, detailHref, detailOfflineFallback, detailIsOffline, equalHeight }}
     onShowTimetable={hasTimetable ? onShowTimetable : undefined}

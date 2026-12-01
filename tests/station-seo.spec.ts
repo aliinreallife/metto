@@ -290,9 +290,13 @@ test("station navigation keeps the loaded app alive online", async ({ page }) =>
   await page.goto("/stations?lang=en");
   await page.getByLabel(/Search stations/).fill("Tajrish");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __mettoOffline?: { connectivity?: string } }).__mettoOffline?.connectivity)).toBe("online");
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "retained"; });
+  const started = Date.now();
   await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  const headingMs = Date.now() - started;
   await expect(page.locator("html")).toHaveAttribute("data-navigation-probe", "retained");
+  console.info(`[station navigation] warm directory click to heading: ${headingMs}ms; document retained`);
   await expect(page.locator("#station-timetable")).toBeVisible();
 });

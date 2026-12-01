@@ -33,6 +33,9 @@ let _listeners: Array<() => void> = [];
 // instead of blindly redownloading the ~5MB monolith.
 let _activeScheduleVersion = BUNDLED_SCHEDULE_VERSION;
 let _refreshPromise: Promise<boolean> | null = null;
+// Compact per-line/day stop references; rebuild lazily after data activation.
+const departureIndexes = new Map<string, Map<string, IndexedDeparture[]>>();
+let timetablePresence: Set<string> | null = null;
 
 function notifyListeners() {
   for (const fn of _listeners) fn();
@@ -42,6 +45,8 @@ function notifyListeners() {
 /** Single activation point: normalize IDs, record version, wake listeners. */
 function activateScheduleData(data: LineScheduleData[], version: string): void {
   _scheduleData = remapScheduleIds(data);
+  departureIndexes.clear();
+  timetablePresence = null;
   _activeScheduleVersion = version;
   notifyListeners();
 }
@@ -100,6 +105,8 @@ export function __setScheduleDataForTests(
 ): void {
   if (data === null) {
     _scheduleData = null;
+    departureIndexes.clear();
+    timetablePresence = null;
     _schedulePromise = null;
     _refreshPromise = null;
     _activeScheduleVersion = BUNDLED_SCHEDULE_VERSION;
@@ -184,6 +191,76 @@ function timeToMinutes(time: string): number {
   return h * 60 + m;
 }
 
+type IndexedDeparture = { train: TrainSchedule; stopIndex: number; minute: number };
+
+/** Previously each card scanned all trains for its line. Build a single
+ * index per line/service day, sharing stop references rather than copying
+ * the entire timetable for every station. Keep at most two days per line
+ * worth of indexes across the app. Ordering and terminal exclusion match
+ * the original selectors exactly. */
+function departuresByStation(line: number, day: DayType) {
+  const key = `${line}:${day}`;
+  const cached = departureIndexes.get(key);
+  if (cached) {
+    departureIndexes.delete(key);
+    departureIndexes.set(key, cached);
+    return cached;
+  }
+  const index = new Map<string, IndexedDeparture[]>();
+  for (const group of getSchedules()) {
+    if (group.line !== line) continue;
+    for (const train of group.trains) {
+      if (train.dayType !== day || !train.stops.length) continue;
+      const terminal = train.stops[train.stops.length - 1].stationId;
+      const seen = new Set<string>();
+      for (const [stopIndex, stop] of train.stops.entries()) {
+        if (stop.stationId === terminal || seen.has(stop.stationId)) continue;
+        seen.add(stop.stationId);
+        const entries = index.get(stop.stationId) ?? [];
+        entries.push({ train, stopIndex, minute: timeToMinutes(stop.time) });
+        index.set(stop.stationId, entries);
+      }
+    }
+  }
+  for (const entries of index.values()) entries.sort((a, b) => a.minute - b.minute);
+  departureIndexes.set(key, index);
+  while (departureIndexes.size > 14) departureIndexes.delete(departureIndexes.keys().next().value!);
+  return index;
+}
+
+function materializeDeparture(row: IndexedDeparture, nowMinutes = 0): Departure {
+  const { train, stopIndex, minute } = row;
+  const directionId = train.stops[train.stops.length - 1].stationId;
+  return {
+    time: train.stops[stopIndex].time,
+    direction: directionId,
+    directionName: getStation(directionId)?.name.fa ?? directionId,
+    isExpress: train.isExpress,
+    line: train.line,
+    minutesUntil: minute - nowMinutes,
+  };
+}
+
+/** A cheap availability query for the directory's timetable button.
+ * Do not build three full daily schedules for every rendered station. */
+export function hasStationTimetable(stationIdInput: string, line: number): boolean {
+  const stationId = normId(stationIdInput);
+  if (!canBoardAtStation(stationId, line)) return false;
+  if (!timetablePresence) {
+    timetablePresence = new Set();
+    for (const group of getSchedules()) {
+      for (const train of group.trains) {
+        if (!["saturday_wednesday", "thursday", "friday"].includes(train.dayType) || !train.stops.length) continue;
+        const terminal = train.stops[train.stops.length - 1].stationId;
+        for (const stop of train.stops) {
+          if (stop.stationId !== terminal) timetablePresence.add(`${group.line}:${stop.stationId}`);
+        }
+      }
+    }
+  }
+  return timetablePresence.has(`${line}:${stationId}`);
+}
+
 export function getNextDepartures(
   stationIdInput: string,
   line: number,
@@ -194,41 +271,11 @@ export function getNextDepartures(
   const stationId = normId(stationIdInput);
   if (!canBoardAtStation(stationId, line)) return [];
   const dt = dayType ?? getCurrentDayType();
-  // Tehran wall clock — never the device timezone. Timetable service times
-  // are Tehran-local, and so is the dayType above; mixing in device-local
-  // getHours() shifted "next departures" by the host offset.
+  // Tehran wall clock; never use the device timezone for departure filtering.
   const nowMinutes = tehranParts((at ?? new Date()).getTime()).minuteOfDay;
-  const results: Departure[] = [];
-
-  for (const ls of getSchedules()) {
-    if (ls.line !== line) continue;
-    for (const train of ls.trains) {
-      if (train.dayType !== dt) continue;
-      const stopIdx = train.stops.findIndex((s) => s.stationId === stationId);
-      if (stopIdx === -1) continue;
-      const lastStop = train.stops[train.stops.length - 1];
-      if (lastStop.stationId === stationId) continue;
-
-      const stopTime = train.stops[stopIdx].time;
-      const stopMinutes = timeToMinutes(stopTime);
-      if (stopMinutes < nowMinutes) continue;
-
-      const directionId = lastStop.stationId;
-      const directionStation = getStation(directionId);
-
-      results.push({
-        time: stopTime,
-        direction: directionId,
-        directionName: directionStation ? directionStation.name.fa : directionId,
-        isExpress: train.isExpress,
-        line: train.line,
-        minutesUntil: stopMinutes - nowMinutes,
-      });
-    }
-  }
-
-  results.sort((a, b) => a.minutesUntil - b.minutesUntil);
-  return results.slice(0, maxResults);
+  const rows = departuresByStation(line, dt).get(stationId) ?? [];
+  return rows.filter(row => !(row.minute < nowMinutes)).slice(0, maxResults)
+    .map(row => materializeDeparture(row, nowMinutes));
 }
 
 export function getStationDepartures(
@@ -252,36 +299,8 @@ export function getAllDepartures(
 ): Departure[] {
   const stationId = normId(stationIdInput);
   if (!canBoardAtStation(stationId, line)) return [];
-  const dt = dayType ?? getCurrentDayType();
-  const results: Departure[] = [];
-
-  for (const ls of getSchedules()) {
-    if (ls.line !== line) continue;
-    for (const train of ls.trains) {
-      if (train.dayType !== dt) continue;
-      const stopIdx = train.stops.findIndex((s) => s.stationId === stationId);
-      if (stopIdx === -1) continue;
-      const lastStop = train.stops[train.stops.length - 1];
-      if (lastStop.stationId === stationId) continue;
-
-      const stopTime = train.stops[stopIdx].time;
-      const stopMinutes = timeToMinutes(stopTime);
-      const directionId = lastStop.stationId;
-      const directionStation = getStation(directionId);
-
-      results.push({
-        time: stopTime,
-        direction: directionId,
-        directionName: directionStation ? directionStation.name.fa : directionId,
-        isExpress: train.isExpress,
-        line: train.line,
-        minutesUntil: stopMinutes,
-      });
-    }
-  }
-
-  results.sort((a, b) => a.minutesUntil - b.minutesUntil);
-  return results;
+  const rows = departuresByStation(line, dayType ?? getCurrentDayType()).get(stationId) ?? [];
+  return rows.map(row => materializeDeparture(row));
 }
 
 export function getScheduleTravelTime(
