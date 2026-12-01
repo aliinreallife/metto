@@ -189,21 +189,45 @@ test.describe("station details within the app", () => {
     expect(response.status()).toBe(404);
   });
 
-  test("offline commuters get the existing details sheet, not a failed page", async ({ page, context }) => {
-    await page.goto("/stations", { waitUntil: "load" });
-    // Wait for the real interactive station search to hydrate before
-    // disabling the network. Otherwise a pre-hydration native link click
-    // bypasses the existing offline sheet even though the app is correct.
-    await page.locator("main input").first().fill("تجریش");
-    await expect(page.getByRole("link", { name: "جزئیات ایستگاه آزادگان" })).toHaveCount(0);
-    const details = page.getByRole("link", { name: "جزئیات ایستگاه تجریش" });
-    await expect(details).toBeVisible();
+  test("fresh offline installation opens unvisited station and line pages", async ({ page, context }) => {
+    await page.goto("/stations?lang=en", { waitUntil: "load" });
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 120_000 }).toBe(true);
+    await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+    // No guide was visited while online. The active worker must have downloaded
+    // every published guide, not just the last few visited documents.
+    const paths = await page.evaluate(async () => {
+      const xml = await (await fetch("/sitemap.xml")).text();
+      return [...xml.matchAll(/<loc>https:\/\/metto\.ir(\/[^/]+\/(?:stations|lines)\/[^<]+)<\/loc>/g)].map(m => m[1]);
+    });
+    expect(paths.length).toBeGreaterThan(100);
+    const missing = await page.evaluate(async urls => {
+      const result: string[] = [];
+      for (const url of urls) {
+        const cached = await caches.match(url, { ignoreSearch: true });
+        if (!cached?.ok || !cached.headers.get("content-type")?.includes("text/html")) result.push(url);
+      }
+      return result;
+    }, paths);
+    expect(missing).toEqual([]);
+    await page.getByLabel(/Search stations/).fill("Tajrish");
     await context.setOffline(true);
-    await details.click();
-    await expect(page.getByRole("dialog", { name: "تجریش" })).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/stations");
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "تجریش" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
+    await expect(page).toHaveURL(/\/tehran\/stations\/tajrish$/);
+    await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+    await expect(page.locator("#station-timetable")).toBeVisible();
+    await page.getByTestId("station-line-badges").getByRole("link", { name: "View Line 1", exact: true }).click();
+    await expect(page).toHaveURL(/\/tehran\/lines\/1\?lang=en$/);
+    await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+    await page.goto("/isfahan/stations/qods?lang=en");
+    await expect(page.locator("#station-timetable")).toBeVisible();
+    await page.goto("/tabriz/stations/sahand?lang=fa");
+    await expect(page.locator("#station-timetable")).toBeVisible();
+    await page.goto("/mashhad/lines/1?lang=en");
+    await expect(page.getByTestId("line-station-timeline")).toBeVisible();
+    await page.goto("/stations?lang=en");
+    await page.getByTestId("network-line-grid").locator('a[href="/tehran/lines/5?lang=en"]').click();
+    await expect(page.getByRole("heading", { name: "Tehran Metro Line 5" })).toBeVisible();
+
   });
 });
 
@@ -259,4 +283,52 @@ test("station header breadcrumb links the actual published lines", async ({ page
   await expect(breadcrumb.getByRole("link", { name: "Line 5", exact: true })).toHaveAttribute("href", "/tehran/lines/5?lang=en");
   await breadcrumb.getByRole("link", { name: "Line 5", exact: true }).click();
   await expect(page).toHaveURL(/\/tehran\/lines\/5\?lang=en$/);
+});
+
+
+test("installed guide navigation uses local HTML even when the browser has connectivity", async ({ page, context }) => {
+  await page.goto("/stations?lang=en");
+  await page.getByLabel(/Search stations/).fill("Tajrish");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __mettoOffline?: { connectivity?: string } }).__mettoOffline?.connectivity)).toBe("online");
+  // Simulate an unusable uplink which still reports navigator.onLine=true.
+  // Keep the real worker and cache: no network mock of the guide response.
+  await context.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await context.setOffline(true);
+  const started = Date.now();
+  await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  console.info(`[station navigation] local guide click to heading: ${Date.now() - started}ms; uplink unavailable`);
+  await expect(page.locator("#station-timetable")).toBeVisible();
+  await page.goto("/tehran/lines/1?lang=en");
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
+});
+
+test("installed guides remain usable with a slow connected browser", async ({ page, context }) => {
+  await page.goto("/stations?lang=en");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await page.getByLabel(/Search stations/).fill("Tajrish");
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  // Throttle only after offline preparation: this is a warm installed app,
+  // not a claim that a first download can work at zero throughput.
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false, latency: 1500,
+    downloadThroughput: 50 * 1024, uploadThroughput: 20 * 1024,
+    connectionType: "cellular3g",
+  });
+  try {
+    const response = page.waitForResponse(res => res.request().resourceType() === "document" &&
+      new URL(res.url()).pathname === "/tehran/stations/tajrish");
+    await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
+    expect((await response).fromServiceWorker()).toBe(true);
+    await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+    await expect(page.locator("#station-timetable")).toBeVisible();
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  } finally {
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await cdp.detach();
+  }
 });

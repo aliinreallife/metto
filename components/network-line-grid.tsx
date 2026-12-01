@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import type { MouseEvent } from "react";
+import { GuideLink } from "@/components/guide-link";
 import type { NetworkLineSummary } from "@/lib/line-seo";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 
-export function NetworkLineGrid({ lines, lang, offline, onOfflineLine }: {
+export function NetworkLineGrid({ lines, lang, onOfflineLine }: {
   lines: NetworkLineSummary[];
   lang: Lang;
   offline: boolean;
@@ -14,16 +14,6 @@ export function NetworkLineGrid({ lines, lang, offline, onOfflineLine }: {
   const t = STRINGS[lang];
   const Arrow = lang === "fa" ? ArrowLeft : ArrowRight;
   if (!lines.length) return null;
-
-  function handleClick(event: MouseEvent<HTMLAnchorElement>, number: string) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    // Line hubs are not in the service worker precache. Keep offline users
-    // on the existing station directory, filtered to the selected line.
-    if (offline || navigator.onLine === false) {
-      event.preventDefault();
-      onOfflineLine(number);
-    }
-  }
 
   return (
     <section aria-labelledby="network-lines-heading" data-testid="network-line-grid">
@@ -35,8 +25,8 @@ export function NetworkLineGrid({ lines, lang, offline, onOfflineLine }: {
         {lines.map(line => {
           const label = t.line + " " + persianDigits(line.number, lang);
           return (
-            <a key={line.number} href={line.href + (lang === "en" ? "?lang=en" : "")}
-              onClick={event => handleClick(event, line.number)}
+            <GuideLink key={line.number} href={line.href + (lang === "en" ? "?lang=en" : "")}
+              onOfflineFallback={() => onOfflineLine(line.number)}
               aria-label={label + " · " + line.first[lang] + " — " + line.last[lang]}
               data-testid="network-line-card"
               className="group relative isolate flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-3 text-start transition-transform hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-4"
@@ -65,7 +55,7 @@ export function NetworkLineGrid({ lines, lang, offline, onOfflineLine }: {
                   {line.sections > 1 && <span>· {persianDigits(line.sections, lang)} {t.lineGuideBranches}</span>}
                 </div>
               </div>
-            </a>
+            </GuideLink>
           );
         })}
       </div>

@@ -70,3 +70,51 @@ export function canonicalDocFallbackFor(
   if (url.pathname !== pathname) return null;
   return isCanonicalStaticDoc(pathname) ? pathname : null;
 }
+
+/** Only actual emitted, published guide paths may enter the offline document
+ * table. Derive these from the build manifest, not guessed station slugs. */
+export function isGuideDocumentPath(pathname: string): boolean {
+  const match = /^\/([^/]+)\/(stations|lines)\/([a-z0-9-]+)$/.exec(pathname);
+  if (!match || !CITIES.some(city => city.slug === match[1] && city.release === "public")) return false;
+  return match[2] === "lines" ? /^\d+$/.test(match[3]) : match[3] !== "directory";
+}
+
+export function guidePathsFromManifest(entries: readonly (string | { url: string })[], origin: string): string[] {
+  const paths = new Set<string>();
+  for (const entry of entries) {
+    try {
+      const url = new URL(typeof entry === "string" ? entry : entry.url, origin);
+      if (url.origin === origin && isGuideDocumentPath(url.pathname) && !url.search && !url.hash) paths.add(url.pathname);
+    } catch { /* ignore invalid manifest entry */ }
+  }
+  return [...paths].sort();
+}
+
+export function guideDocFallbackFor(pathname: string, req: DocumentFallbackRequestShape, published: ReadonlySet<string>): string | null {
+  if (!published.has(pathname) || req.mode !== "navigate" || (req.destination !== "" && req.destination !== "document")) return null;
+  try {
+    const url = new URL(req.url, req.origin);
+    return url.origin === req.origin && url.pathname === pathname ? pathname : null;
+  } catch { return null; }
+}
+
+/** App views whose state is restored from the URL/local storage. Landing URLs
+ * are deliberately excluded to preserve their redirect semantics. */
+export function isLocalAppDocumentPath(path: string): boolean {
+  return isCanonicalStaticDoc(path) && (path === "/cities" || /\/(route|map|stations|nearby)$/.test(path));
+}
+
+/** Versioned HTML is safe to reuse immediately for app tabs and published
+ * guides. Never normalize a Flight/API request, landing redirect, unknown
+ * page, or cross-origin request to an HTML document. */
+export function localFirstDocumentPath(req: DocumentFallbackRequestShape, published: ReadonlySet<string>): string | null {
+  if (req.mode !== "navigate" || (req.destination !== "" && req.destination !== "document")) return null;
+  try {
+    const url = new URL(req.url, req.origin);
+    if (url.origin !== req.origin) return null;
+    const path = url.pathname;
+    if (published.has(path)) return path;
+    // Only application tabs; retain the server's legacy landing redirects.
+    return isLocalAppDocumentPath(path) ? path : null;
+  } catch { return null; }
+}

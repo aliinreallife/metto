@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { NearbyTab } from "@/components/nearby-tab";
 import { useMetro } from "@/app/providers";
+import { navigateLocalFirst } from "@/lib/offline/guide-navigation";
 
 export function NearbyPage() {
   const router = useRouter();
@@ -24,7 +25,7 @@ export function NearbyPage() {
       <div className="relative min-h-0 flex-1">
         <NearbyTab
           lang={lang}
-          onSetDest={(id) => router.push(`/?to=${id}`)}
+          onSetDest={(id) => navigateLocalFirst(`/route?${new URLSearchParams({ to: id, lang })}`, target => router.push(target))}
         />
       </div>
     </div>

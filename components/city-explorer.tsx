@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { navigateLocalFirst } from "@/lib/offline/guide-navigation";
 import { useMetro } from "@/app/providers";
 import { CITIES, type CityId } from "@/lib/cities";
 import { CITY_LINES, catalogStations, cityCounts, normalizeCitySearch, stationRouteHref, type CityStation } from "@/lib/city-catalog";
@@ -124,8 +125,8 @@ function CityDirectory({ city, view, networkLines }: { city: CityId | "all"; vie
               : undefined}
             onShowTimetable={timedStationIds.has(s.id) ? () => setTimetableStation(s) : undefined}
             distance={location ? haversineKm(location.lat, location.lng, s.location.lat, s.location.lng) : undefined}
-            onSetDest={() => router.push(stationRouteHref(s, "to", lang))}
-            detailHref={connectivity !== "offline" && CITIES.some(city => city.slug === s.cityId && city.timing && city.release === "public") && s.status === "operational" && s.operationalLineIds.length > 0 ? cityStationSeoPath(s.cityId, s.localId) : undefined} />
+            onSetDest={() => navigateLocalFirst(stationRouteHref(s, "to", lang), target => router.push(target))}
+            detailHref={CITIES.some(city => city.slug === s.cityId && city.timing && city.release === "public") && s.status === "operational" && s.operationalLineIds.length > 0 ? cityStationSeoPath(s.cityId, s.localId) : undefined} />
           {city === "all" && <Link className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" href={`/${s.cityId}/map?${new URLSearchParams({ station: s.localId, lang })}`}><MapIcon aria-hidden="true" className="size-3.5" />{t.tabMap}</Link>}
         </li>)}</ul>);
   return <div className="flex min-h-0 flex-1 flex-col" dir={lang === "fa" ? "rtl" : "ltr"} data-testid="city-explorer">

@@ -40,7 +40,7 @@ async function defaultFetchJson(url: string): Promise<unknown> {
   try {
     const res = await fetch(url, { signal: ctrl.signal });
     if (!res.ok) throw new Error(`http-${res.status}`);
-    return res.json();
+    return await res.json();
   } finally {
     clearTimeout(timer);
   }

@@ -345,3 +345,30 @@ test.describe("Offline bottom navigation", () => {
     await context.setOffline(false);
   });
 });
+
+test("prepared app navigates locally even when network is unusable but reports online", async ({ page, context }) => {
+  await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
+  await page.goto("/route?from=ahang&to=aliabad");
+  await waitForOfflineReady(page);
+  await expectRouteResult(page);
+  await context.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await context.setOffline(true);
+  const rsc: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).searchParams.has("_rsc")) rsc.push(req.url());
+  });
+  await tabLink(page, "ایستگاه‌ها").click();
+  await expect(page.getByRole("heading", { name: "ایستگاه‌های مترو تهران" })).toBeVisible();
+  await page.getByLabel("جستجوی ایستگاه…").fill("تجریش");
+  await expect(page.getByRole("link", { name: "جزئیات ایستگاه تجریش", exact: true })).toBeVisible();
+  await tabLink(page, "مسیر").click();
+  await expectRouteResult(page);
+  expect(new URL(page.url()).searchParams.get("from")).toBe("ahang");
+  expect(new URL(page.url()).searchParams.get("to")).toBe("aliabad");
+  await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
+  await page.getByRole("option", { name: "همهٔ شهرها", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/cities/route");
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  expect(rsc).toEqual([]);
+});

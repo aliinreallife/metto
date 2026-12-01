@@ -48,6 +48,10 @@ import {
 import {
   CANONICAL_STATIC_DOCS,
   canonicalDocFallbackFor,
+  guidePathsFromManifest,
+  guideDocFallbackFor,
+  localFirstDocumentPath,
+  isLocalAppDocumentPath,
 } from "../lib/offline/document-fallback";
 
 declare global {
@@ -93,6 +97,9 @@ registerQuotaErrorCallback(async () => {
   }
 });
 
+// The generated manifest is the authority for the published offline guides.
+const guidePaths = new Set(guidePathsFromManifest(self.__SW_MANIFEST ?? [], self.location.origin));
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   // Safe updates: a waiting worker NEVER takes over mid-session on its own
@@ -102,7 +109,8 @@ const serwist = new Serwist({
   // recovery flows — no user-facing update UI may depend on it.
   skipWaiting: false,
   clientsClaim: true,
-  navigationPreload: true,
+  // A ready cache must not start a speculative network navigation in parallel.
+  navigationPreload: false,
   runtimeCaching: [
     {
       // Opportunistic CARTO raster tiles the user actually viewed (Leaflet
@@ -262,6 +270,21 @@ const serwist = new Serwist({
       handler: new NetworkOnly(),
     },
     {
+      // A query-bearing app document can miss the ordinary precache route.
+      // Use the ACTIVE worker's exact version, never an arbitrary older
+      // response or the waiting worker's cache. Request URL stays intact.
+      matcher: ({ request, sameOrigin }) => sameOrigin && request.method === "GET" &&
+        localFirstDocumentPath({ mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin }, guidePaths) !== null,
+      handler: async ({ request }: { request: Request }): Promise<Response> => {
+        const path = new URL(request.url).pathname;
+        const cached = await serwist.matchPrecache(path);
+        if (cached?.ok && cached.headers.get("content-type")?.includes("text/html")) return cached;
+        // No matching installed version (eviction/incomplete install).
+        return fetch(request);
+      },
+    },
+    {
       // Same-origin navigations + App Router RSC. NetworkFirst keeps
       // deployments fresh. Offline, failed navigations resolve through the
       // pathname-aware fallback entries below (canonical precached
@@ -306,26 +329,40 @@ const serwist = new Serwist({
     // browser URL is never touched). Never `/` for other pages, never a
     // fallback for unknown routes, and never HTML for RSC (non-navigate
     // requests match no entry and fail normally).
-    entries: CANONICAL_STATIC_DOCS.map((pathname) => ({
+    entries: [...CANONICAL_STATIC_DOCS, ...guidePaths].map((pathname) => ({
       url: pathname,
       matcher: ({ request }: { request: Request }) =>
-        canonicalDocFallbackFor(
-          pathname as `/${string}`,
-          {
-            mode: request.mode,
-            destination: (request as Request).destination,
-            url: request.url,
-            origin: self.location.origin,
-          },
-        ) !== null,
+        (guidePaths.has(pathname) ? guideDocFallbackFor(pathname, {
+          mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin,
+        }, guidePaths) : canonicalDocFallbackFor(pathname as `/${string}`, {
+          mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin,
+        })) !== null,
     })),
   },
 });
 
 // User-controlled update: only skip waiting on explicit page request.
 self.addEventListener("message", (event) => {
-  const data = event.data as { type?: string } | null;
+  const data = event.data as { type?: string; pathname?: string } | null;
   if (data?.type === "SKIP_WAITING") void self.skipWaiting();
+  if (data?.type === "METTO_GUIDE_READY" && event.ports[0]) {
+    // Ask the ACTIVE controller, not a waiting worker's cache. Old workers
+    // do not answer, so older installations retain the previous fallback.
+    const port = event.ports[0];
+    const pathname = data.pathname ?? "";
+    event.waitUntil((async () => {
+      let ready = false;
+      try {
+        if (guidePaths.has(pathname) || isLocalAppDocumentPath(pathname)) {
+          const cached = await serwist.matchPrecache(pathname);
+          ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
+        }
+      } catch { /* storage may have been evicted */ }
+      port.postMessage({ ready });
+    })());
+  }
 });
 
 // One-time migration: remove the legacy hand-written worker's caches so a

@@ -3,6 +3,9 @@ import {
   CANONICAL_STATIC_DOCS,
   canonicalDocFallbackFor,
   isCanonicalStaticDoc,
+  guidePathsFromManifest,
+  guideDocFallbackFor,
+  localFirstDocumentPath,
 } from "./document-fallback";
 
 const ORIGIN = "https://metto.ir";
@@ -104,5 +107,40 @@ describe("canonicalDocFallbackFor", () => {
     expect(
       canonicalDocFallbackFor("/map", nav("::not-a-url::")),
     ).toBeNull();
+  });
+});
+
+describe("published offline guides", () => {
+  it("uses only actual same-origin generated guide documents", () => {
+    const list = guidePathsFromManifest([
+      {url:"/tehran/stations/tajrish"}, "/tehran/lines/1", "/isfahan/stations/qods",
+      "/tehran/stations/directory", "/tehran/stations", "/api/route",
+      "/tehran/lines/9.rsc", "https://example.com/tehran/lines/2",
+    ], ORIGIN);
+    expect(list).toEqual(["/isfahan/stations/qods", "/tehran/lines/1", "/tehran/stations/tajrish"]);
+    const published = new Set(list);
+    expect(guideDocFallbackFor("/tehran/lines/1", nav(ORIGIN+"/tehran/lines/1?lang=en"), published)).toBe("/tehran/lines/1");
+    expect(guideDocFallbackFor("/tehran/lines/9", nav(ORIGIN+"/tehran/lines/9"), published)).toBeNull();
+    expect(guideDocFallbackFor("/tehran/lines/1", nav(ORIGIN+"/tehran/lines/1", "cors", ""), published)).toBeNull();
+    expect(guideDocFallbackFor("/tehran/lines/1", nav("https://example.com/tehran/lines/1"), published)).toBeNull();
+  });
+});
+
+describe("local-first document lookup", () => {
+  const published = new Set(["/tehran/stations/tajrish", "/tehran/lines/1"]);
+  it("uses the matching active-version document without losing query state", () => {
+    expect(localFirstDocumentPath(nav(ORIGIN+"/tehran/stations/tajrish?lang=en"), published)).toBe("/tehran/stations/tajrish");
+    expect(localFirstDocumentPath(nav(ORIGIN+"/map?from=ahang&to=aliabad"), published)).toBe("/map");
+    expect(localFirstDocumentPath(nav(ORIGIN+"/tabriz/route?lang=en"), published)).toBe("/tabriz/route");
+    expect(localFirstDocumentPath(nav(ORIGIN+"/cities?lang=en"), published)).toBe("/cities");
+  });
+  it("excludes Flight, APIs, missing guides, other origins and legacy landing redirects", () => {
+    for (const request of [
+      nav(ORIGIN+"/tehran/lines/1?_rsc=abc", "cors", ""),
+      nav(ORIGIN+"/api/connectivity"),
+      nav(ORIGIN+"/tehran/stations/unknown"),
+      nav("https://example.com/tehran/lines/1"),
+      nav(ORIGIN+"/?from=ahang&to=aliabad"),
+    ]) expect(localFirstDocumentPath(request, published)).toBeNull();
   });
 });

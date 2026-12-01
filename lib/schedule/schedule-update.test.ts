@@ -891,3 +891,54 @@ describe("schedule-utils integration", () => {
     utils.__setScheduleDataForTests(null);
   });
 });
+
+describe("stalled network response bodies", () => {
+  function stallBody() {
+    let observed: AbortSignal | null = null;
+    const fetchStub = vi.fn(async (_url: string, options: RequestInit) => {
+      const signal = options.signal!;
+      observed = signal;
+      return {
+        ok: true,
+        json: () => new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchStub);
+    return () => observed?.aborted;
+  }
+
+  it("bounds a manifest download even after headers arrive", async () => {
+    vi.useFakeTimers();
+    try {
+      const aborted = stallBody();
+      const result = checkForScheduleUpdate(BUNDLED_SCHEDULE_VERSION, { online: () => true });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await result).toBeNull();
+      expect(aborted()).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("bounds the initial timetable body without activating incomplete data", async () => {
+    vi.useFakeTimers();
+    try {
+      const aborted = stallBody();
+      const activate = vi.fn();
+      const result = ensureScheduleData({
+        isLoaded: () => false, activate,
+        readStored: async () => null, readPrevious: async () => null,
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await result).toBe(false);
+      expect(aborted()).toBe(true);
+      expect(activate).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
