@@ -54,7 +54,7 @@ import {
   isLocalAppDocumentPath,
 } from "../lib/offline/document-fallback";
 
-import { preservePreviousStatic, UPDATE_STATIC_CACHE } from "../lib/offline/update-compat";
+import { preservePreviousStatic, retainedStaticKey, UPDATE_STATIC_CACHE } from "../lib/offline/update-compat";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -174,7 +174,8 @@ const serwist = new Serwist({
         // The active precache handles current hashed assets first. Older
         // pages may still need exact old chunks after an update activates.
         try {
-          const retained = await (await caches.open(UPDATE_STATIC_CACHE)).match(request);
+          const key = retainedStaticKey(request.url, self.location.origin);
+          const retained = key ? await (await caches.open(UPDATE_STATIC_CACHE)).match(key) : undefined;
           if (retained?.ok) return retained;
         } catch { /* ordinary immutable-asset strategy remains available */ }
         return (await staticStrategy.handle({ request, event })) ?? Response.error();

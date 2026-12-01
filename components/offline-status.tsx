@@ -8,7 +8,7 @@ import { useHolidayData } from "@/lib/holidays/use-holiday-data";
 import { ensurePersistentStorage } from "@/lib/offline/storage";
 import { scheduleRegistrationDiagnostic } from "@/lib/offline/sw-registration-diagnostic";
 import { STRINGS, type Lang } from "@/lib/i18n";
-import { useAppUpdate } from "@/lib/offline/use-app-update";
+import type { useAppUpdate } from "@/lib/offline/use-app-update";
 import { cn } from "@/lib/utils";
 
 declare global {
@@ -30,11 +30,9 @@ declare global {
  * A new controller never reloads an existing document automatically.
  * Offer a small optional refresh action only once the update is active.
  */
-export function OfflineStatus({ lang }: { lang: Lang }) {
+export function OfflineStatus({ lang, update }: { lang: Lang; update: ReturnType<typeof useAppUpdate> }) {
   const isFa = lang === "fa";
   const readiness = useOfflineReadiness();
-  const update = useAppUpdate();
-  const t = STRINGS[lang];
   const { justUpdated, dismissUpdateNotice } = useHolidayData();
 
   useEffect(() => {
@@ -136,16 +134,7 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
         </StatusRow>
       )}
 
-      {update.available && (
-        <StatusRow tone="ready">
-          <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1">{t.appUpdateReady}</span>
-          <button type="button" onClick={() => window.location.reload()}
-            className="min-h-11 shrink-0 rounded-md px-2 font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-current">
-            {t.appUpdateRefresh}
-          </button>
-        </StatusRow>
-      )}
+      <AppUpdateNotice lang={lang} available={update.available} />
 
       {justUpdated && (
         <StatusRow tone="ready">
@@ -166,6 +155,21 @@ export function OfflineStatus({ lang }: { lang: Lang }) {
         </StatusRow>
       )}
     </div>
+  );
+}
+
+export function AppUpdateNotice({ lang, available }: { lang: Lang; available: boolean }) {
+  if (!available) return null;
+  const t = STRINGS[lang];
+  return (
+    <StatusRow tone="ready">
+      <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1">{t.appUpdateReady}</span>
+      <button type="button" onClick={() => window.location.reload()}
+        className="min-h-11 shrink-0 rounded-md px-2 font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-current">
+        {t.appUpdateRefresh}
+      </button>
+    </StatusRow>
   );
 }
 

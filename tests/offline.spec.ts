@@ -292,6 +292,7 @@ test.describe("metto offline PWA", () => {
   // remains open. Never mutate a remote preview deployment.
   test("installed app updates without reloading an active route @local-only", async ({ context }) => {
     const page = await context.newPage();
+    await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
     await page.goto(`/route?from=${ORIGIN_ID}&to=${DEST_ID}`);
     await waitForOfflineReady(page);
     await expectRouteResult(page);
@@ -392,7 +393,7 @@ self.addEventListener("fetch", event => {
       await expect(page.getByRole("heading", { name: "Old offline directory" })).toBeVisible();
       expect(await page.evaluate(() => (window as unknown as { __legacyProbe?: boolean }).__legacyProbe)).toBe(true);
       await context.setOffline(true);
-      expect(await page.evaluate(async () => (await fetch("/_next/static/chunks/legacy-metto-test.js")).text())).toBe("legacy-chunk");
+      expect(await page.evaluate(async () => (await fetch("/_next/static/chunks/legacy-metto-test.js?dpl=dpl_old")).text())).toBe("legacy-chunk");
       await page.goto("/stations?lang=en");
       await expect(page.getByTestId("network-line-card")).toHaveCount(7);
       await expect(page.getByRole("heading", { name: "Tehran metro stations" })).toBeVisible();

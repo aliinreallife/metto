@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_RETAINED_STATIC, preservePreviousStatic, UPDATE_STATIC_CACHE } from "./update-compat";
+import { MAX_RETAINED_STATIC, preservePreviousStatic, retainedStaticKey, UPDATE_STATIC_CACHE } from "./update-compat";
 
 const origin = "https://metto.test";
 function cacheWith(entries: string[]) {
@@ -30,6 +30,11 @@ function storageWith(old: string[], retained: string[] = []) {
 }
 
 describe("safe offline worker update compatibility", () => {
+  it("normalizes only known immutable asset query parameters", () => {
+    expect(retainedStaticKey("/_next/static/chunks/old.js?dpl=dpl_test", origin)).toBe(origin + "/_next/static/chunks/old.js");
+    expect(retainedStaticKey("/_next/static/chunks/old.js?token=secret", origin)).toBeNull();
+    expect(retainedStaticKey("/stations?dpl=dpl_test", origin)).toBeNull();
+  });
   it("copies only obsolete same-origin static assets, without copying documents or shared chunks", async () => {
     const { storage, compatibility, precache } = storageWith([
       "/_next/static/chunks/old.js?__WB_REVISION__=abc",

@@ -5,6 +5,20 @@
 export const UPDATE_STATIC_CACHE = "metto-update-static";
 export const MAX_RETAINED_STATIC = 512;
 
+/** Vercel's deployment query and Serwist's revision are cache metadata,
+ * not part of an immutable hashed asset's identity. Other queries never
+ * participate in compatibility cache lookups. */
+export function retainedStaticKey(raw: string, origin: string): string | null {
+  try {
+    const url = new URL(raw, origin);
+    if (url.origin !== origin || !url.pathname.startsWith("/_next/static/")) return null;
+    if ([...url.searchParams.keys()].some(key => key !== "__WB_REVISION__" && key !== "dpl")) return null;
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  } catch { return null; }
+}
+
 export async function preservePreviousStatic(
   storage: CacheStorage,
   origin: string,
@@ -17,12 +31,9 @@ export async function preservePreviousStatic(
       if (!name.startsWith("serwist-precache-") && !name.startsWith("metto-v")) continue;
       const cache = await storage.open(name);
       for (const request of await cache.keys()) {
-        const url = new URL(request.url);
-        if (url.origin !== origin || !url.pathname.startsWith("/_next/static/") || current.has(url.pathname)) continue;
-        // Immutable assets may have a Serwist revision key, not user data.
-        if ([...url.searchParams.keys()].some(key => key !== "__WB_REVISION__")) continue;
-        url.search = "";
-        candidates.set(url.href, { cache, request });
+        const url = retainedStaticKey(request.url, origin);
+        if (!url || current.has(new URL(url).pathname)) continue;
+        candidates.set(url, { cache, request });
       }
     }
     if (candidates.size > MAX_RETAINED_STATIC) return false;
