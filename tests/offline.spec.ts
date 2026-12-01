@@ -359,6 +359,33 @@ self.addEventListener("fetch", event => {
           (window as unknown as { __controllerChanged?: boolean }).__controllerChanged = true;
         }, { once: true });
       });
+      // A failed replacement install must never displace the legacy
+      // controller, even when it requests early activation.
+      fs.writeFileSync(swPath, originalSw + '\n;self.addEventListener("install", e => e.waitUntil(Promise.reject(new Error("simulated interrupted install"))));\n');
+      await page.evaluate(async () => {
+        const reg = (await navigator.serviceWorker.getRegistration())!;
+        const failed = new Promise<void>(resolve => {
+          reg.addEventListener("updatefound", () => {
+            const worker = reg.installing!;
+            const check = () => { if (worker.state === "redundant") resolve(); };
+            worker.addEventListener("statechange", check);
+            check();
+          }, { once: true });
+        });
+        await reg.update().catch(() => {});
+        await failed;
+      });
+      expect(await page.evaluate(() => (window as unknown as { __controllerChanged?: boolean }).__controllerChanged)).toBeUndefined();
+      await context.setOffline(true);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Old offline directory" })).toBeVisible();
+      await context.setOffline(false);
+      await page.evaluate(() => {
+        (window as unknown as { __legacyProbe?: boolean }).__legacyProbe = true;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          (window as unknown as { __controllerChanged?: boolean }).__controllerChanged = true;
+        }, { once: true });
+      });
       fs.writeFileSync(swPath, originalSw);
       await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
       await expect.poll(() => page.evaluate(() => (window as unknown as { __controllerChanged?: boolean }).__controllerChanged), { timeout: 90_000 }).toBe(true);
