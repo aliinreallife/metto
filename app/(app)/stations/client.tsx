@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { StationsTab } from "@/components/stations-tab";
 import type { NetworkLineSummary } from "@/lib/line-seo";
 import { useMetro } from "@/app/providers";
+import { navigateLocalFirst } from "@/lib/offline/guide-navigation";
 
 export function StationsPage({ networkLines }: { networkLines: NetworkLineSummary[] }) {
   const router = useRouter();
@@ -22,7 +23,7 @@ export function StationsPage({ networkLines }: { networkLines: NetworkLineSummar
         <StationsTab
           lang={lang}
           networkLines={networkLines}
-          onSetDest={(id) => router.push(`/?to=${id}`)}
+          onSetDest={(id) => navigateLocalFirst(`/route?${new URLSearchParams({ to: id, lang })}`, target => router.push(target))}
         />
       </div>
     </div>

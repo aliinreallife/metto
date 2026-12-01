@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
-import { getConnectivitySnapshot } from "@/lib/offline/connectivity-store";
 import { shouldInterceptOfflineNav } from "@/lib/offline/use-connectivity";
-import { isGuideDocumentPath } from "@/lib/offline/document-fallback";
-import { guideDirectoryFallback, hasActiveGuideDocument } from "@/lib/offline/guide-navigation";
+import { isGuideDocumentPath, isLocalAppDocumentPath } from "@/lib/offline/document-fallback";
+import { guideDirectoryFallback, navigateLocalFirst } from "@/lib/offline/guide-navigation";
 
 /** Public guide anchors are crawlable; an installed, revision-matched
  * guide is local-first even when navigator.onLine is true. If unavailable,
@@ -23,26 +22,9 @@ export function GuideLink({ href, onOfflineFallback, ...props }: Omit<ComponentP
     })) return;
     const target = event.currentTarget.href;
     const path = new URL(target).pathname;
-    if (!isGuideDocumentPath(path)) {
-      if (navigator.onLine !== false && getConnectivitySnapshot().state === "online") return;
-      event.preventDefault();
-      window.location.assign(target);
-      return;
-    }
-    // Initial non-installed online use retains the ordinary client route.
-    if (!navigator.serviceWorker?.controller && navigator.onLine !== false &&
-        getConnectivitySnapshot().state !== "offline") return;
+    const guide = isGuideDocumentPath(path);
+    if (!guide && !isLocalAppDocumentPath(path)) return;
     event.preventDefault();
-    void hasActiveGuideDocument(target).then(ready => {
-      if (ready) {
-        window.location.assign(target);
-      } else if (navigator.onLine !== false && getConnectivitySnapshot().state !== "offline") {
-        router.push(href);
-      } else if (onOfflineFallback) {
-        onOfflineFallback();
-      } else {
-        window.location.assign(guideDirectoryFallback(target));
-      }
-    });
+    navigateLocalFirst(target, () => router.push(href), guide ? onOfflineFallback ?? (() => window.location.assign(guideDirectoryFallback(target))) : undefined);
   }} />;
 }

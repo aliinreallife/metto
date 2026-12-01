@@ -132,6 +132,7 @@ describe("local-first document lookup", () => {
     expect(localFirstDocumentPath(nav(ORIGIN+"/tehran/stations/tajrish?lang=en"), published)).toBe("/tehran/stations/tajrish");
     expect(localFirstDocumentPath(nav(ORIGIN+"/map?from=ahang&to=aliabad"), published)).toBe("/map");
     expect(localFirstDocumentPath(nav(ORIGIN+"/tabriz/route?lang=en"), published)).toBe("/tabriz/route");
+    expect(localFirstDocumentPath(nav(ORIGIN+"/cities?lang=en"), published)).toBe("/cities");
   });
   it("excludes Flight, APIs, missing guides, other origins and legacy landing redirects", () => {
     for (const request of [

@@ -51,6 +51,7 @@ import {
   guidePathsFromManifest,
   guideDocFallbackFor,
   localFirstDocumentPath,
+  isLocalAppDocumentPath,
 } from "../lib/offline/document-fallback";
 
 declare global {
@@ -354,7 +355,7 @@ self.addEventListener("message", (event) => {
     event.waitUntil((async () => {
       let ready = false;
       try {
-        if (guidePaths.has(pathname)) {
+        if (guidePaths.has(pathname) || isLocalAppDocumentPath(pathname)) {
           const cached = await serwist.matchPrecache(pathname);
           ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
         }
