@@ -346,8 +346,7 @@ test("offline guide navigation and timetable interactions remain usable after a 
     const send = ServiceWorker.prototype.postMessage;
     ServiceWorker.prototype.postMessage = function(message: unknown, transfer?: Transferable[] | StructuredSerializeOptions) {
       if ((message as { type?: string })?.type === "METTO_GUIDE_READY") {
-        const worker = this;
-        window.setTimeout(() => Reflect.apply(send, worker, [message, transfer]), 600);
+        window.setTimeout(() => Reflect.apply(send, this, [message, transfer]), 600);
       } else Reflect.apply(send, this, [message, transfer]);
     };
   });
