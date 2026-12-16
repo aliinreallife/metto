@@ -19,11 +19,8 @@
 // IDB-active + shell counts as offline-ready even if the precache datasets
 // were evicted — while missing everything still warns.
 //
-// Update lifecycle is intentionally silent: a newer worker installs in the
-// background and waits (skipWaiting: false) without interrupting the
-// session; it activates naturally once old clients are gone. No banner,
-// no toast, no automatic reload — ever. Service-worker transitions are
-// console-only diagnostics (see logSwLifecycle).
+// Worker installation and activation do not reload the current session.
+// If a new controller takes over, the separate update hook offers a refresh.
 import { useEffect, useState } from "react";
 import {
   isScheduleDataLoaded,
@@ -244,8 +241,7 @@ export function useOfflineReadiness(): OfflineReadiness {
       }
     };
 
-    // Never reloads: activation is left to the natural lifecycle (old
-    // clients close → waiting worker activates → next launch uses it).
+    // Track activation without reloading the current document.
     const onControllerChange = () => {
       logSwLifecycle("service worker activated");
       syncState();
@@ -255,8 +251,7 @@ export function useOfflineReadiness(): OfflineReadiness {
       if (!worker) return;
       const onStateChange = () => {
         if (worker.state === "installed") {
-          // With skipWaiting:false this worker now waits when an old
-          // controller exists, or activates right away on first install.
+          // The worker may wait briefly or activate once its assets are ready.
           if (navigator.serviceWorker.controller) {
             logSwLifecycle("service worker waiting");
           } else {

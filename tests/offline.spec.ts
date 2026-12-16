@@ -288,101 +288,120 @@ test.describe("metto offline PWA", () => {
     await context.setOffline(false);
   });
 
-  // LOCAL-ONLY (@local-only): simulates a new deployment by appending bytes
-  // to the SERVED public/sw.js on local disk, then expects reg.update() to
-  // discover a waiting worker. Impossible against an immutable remote
-  // (Vercel Preview) deployment, where local disk writes never reach the
-  // server — so the remote preview suite excludes this tag (see
-  // `test:e2e:preview`). Never delete: it guards the silent-update contract.
-  test("waiting worker stays silent, never reloads, activates naturally @local-only", async ({
-    context,
-  }) => {
+  // Local-only: replace the actual served worker while an old document
+  // remains open. Never mutate a remote preview deployment.
+  test("installed app updates without reloading an active route @local-only", async ({ context }) => {
     const page = await context.newPage();
-    const swLogs: string[] = [];
-    page.on("console", (msg) => {
-      if (msg.type() === "debug" && msg.text().includes("[metto Offline]")) {
-        swLogs.push(msg.text());
-      }
-    });
-    await page.goto("/route", { waitUntil: "domcontentloaded" });
+    await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
+    await page.goto(`/route?from=${ORIGIN_ID}&to=${DEST_ID}`);
     await waitForOfflineReady(page);
-
-    // Marker: any automatic reload would wipe window state.
-    await page.evaluate(() => {
-      (window as unknown as { __updateProbe?: number }).__updateProbe = 1;
-    });
-
-    // Simulate a newly deployed worker: byte-different sw.js on disk, then
-    // an update check. It installs and waits (skipWaiting is false) while
-    // this page keeps running. Restored afterwards no matter what.
+    await expectRouteResult(page);
     const swPath = path.join(process.cwd(), "public", "sw.js");
     const originalSw = fs.readFileSync(swPath, "utf8");
+    await page.evaluate(() => {
+      (window as unknown as { __updateProbe?: number }).__updateProbe = 1;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        (window as unknown as { __controllerChanged?: boolean }).__controllerChanged = true;
+      }, { once: true });
+    });
     try {
       fs.appendFileSync(swPath, "\n;// e2e simulated release\n");
-      await page.evaluate(async () => {
-        const reg = await navigator.serviceWorker.getRegistration();
-        await reg?.update();
-      });
-      await expect
-        .poll(
-          async () =>
-            page.evaluate(async () => {
-              const reg = await navigator.serviceWorker.getRegistration();
-              return reg?.waiting ? reg.waiting.scriptURL : null;
-            }),
-          { timeout: 30_000 },
-        )
-        .not.toBeNull();
-
-      // The waiting worker must not interrupt: no reload, no banner, no CTA.
-      await page.waitForTimeout(3000);
-      expect(
-        await page.evaluate(
-          () => (window as unknown as { __updateProbe?: number }).__updateProbe,
-        ),
-      ).toBe(1);
-      await expect(
-        page.getByTestId("offline-status").getByText("نسخه جدید"),
-      ).toHaveCount(0);
-      await expect(
-        page.getByTestId("offline-status").getByRole("button"),
-      ).toHaveCount(0);
-      // Console-only diagnostics may note the waiting worker.
-      expect(swLogs.some((l) => l.includes("waiting"))).toBe(true);
-
-      // The app remains fully functional while the newer worker waits.
-      await page.goto(`/route?from=${ORIGIN_ID}&to=${DEST_ID}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __controllerChanged?: boolean }).__controllerChanged), { timeout: 60_000 }).toBe(true);
+      await expect(page.getByTestId("offline-status")).toHaveAttribute("data-update-available", "true");
+      expect(await page.evaluate(() => (window as unknown as { __updateProbe?: number }).__updateProbe)).toBe(1);
       await expectRouteResult(page);
-
-      // Old clients disappear → the waiting worker activates naturally, and
-      // the next launch is controlled by it. No SKIP_WAITING, no reload loop.
-      // If the fresh navigation wins the race and lands on the old worker,
-      // it blocks activation itself — reloading retries the navigation at a
-      // moment with zero controlled clients, which is also exactly how a
-      // real user launch behaves.
-      await page.close();
-      const page2 = await context.newPage();
-      await page2.goto("/route", { waitUntil: "domcontentloaded" });
-      let settled = false;
-      for (let i = 0; i < 6 && !settled; i++) {
-        const s = await page2.evaluate(async () => {
-          const reg = await navigator.serviceWorker.getRegistration();
-          return {
-            controlled: !!navigator.serviceWorker.controller,
-            waiting: !!reg?.waiting,
-          };
-        });
-        settled = s.controlled && !s.waiting;
-        if (!settled) {
-          await page2.reload({ waitUntil: "domcontentloaded" });
-          await page2.waitForTimeout(2000);
-        }
-      }
-      expect(settled).toBe(true);
-      await waitForOfflineReady(page2);
+      // The explicit refresh is safe even after going offline: the complete
+      // new worker already controls the page and preserves the requested URL.
+      await context.setOffline(true);
+      await page.getByRole("button", { name: "تازه‌سازی", exact: true }).click();
+      await expectRouteResult(page);
+      await expect(page.getByTestId("offline-status")).toHaveAttribute("data-update-available", "false");
+      expect(new URL(page.url()).searchParams.get("from")).toBe(ORIGIN_ID);
+      expect(new URL(page.url()).searchParams.get("to")).toBe(DEST_ID);
     } finally {
+      await context.setOffline(false);
+      fs.writeFileSync(swPath, originalSw);
+    }
+  });
+
+  test("legacy offline shell receives new line cards without closing old tabs @local-only", async ({ context }) => {
+    const page = await context.newPage();
+    const swPath = path.join(process.cwd(), "public", "sw.js");
+    const originalSw = fs.readFileSync(swPath, "utf8");
+    // A deliberately old controller with no update protocol, an old
+    // directory document and an obsolete Next chunk in its precache.
+    const legacyWorker = `
+self.addEventListener("install", event => event.waitUntil((async () => {
+  const cache = await caches.open("serwist-precache-v2-" + self.registration.scope);
+  await cache.put("/stations", new Response('<html><body><h1>Old offline directory</h1></body></html>', {headers: {"Content-Type":"text/html"}}));
+  await cache.put("/_next/static/chunks/legacy-metto-test.js", new Response("legacy-chunk", {headers: {"Content-Type":"application/javascript"}}));
+  await self.skipWaiting();
+})()));
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", event => {
+  if (new URL(event.request.url).pathname === "/stations") {
+    event.respondWith(caches.match("/stations"));
+  }
+});
+`;
+    try {
+      fs.writeFileSync(swPath, legacyWorker);
+      await page.goto("/robots.txt");
+      await page.evaluate(async () => { await navigator.serviceWorker.register("/sw.js", {scope:"/", updateViaCache:"none"}); });
+      await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+      await page.goto("/stations");
+      await expect(page.getByRole("heading", { name: "Old offline directory" })).toBeVisible();
+      await page.evaluate(() => {
+        localStorage.setItem("lang", "en");
+        localStorage.setItem("route.from", "ahang");
+        (window as unknown as { __legacyProbe?: boolean }).__legacyProbe = true;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          (window as unknown as { __controllerChanged?: boolean }).__controllerChanged = true;
+        }, { once: true });
+      });
+      // A failed replacement install must never displace the legacy
+      // controller, even when it requests early activation.
+      fs.writeFileSync(swPath, originalSw + '\n;self.addEventListener("install", e => e.waitUntil(Promise.reject(new Error("simulated interrupted install"))));\n');
+      await page.evaluate(async () => {
+        const reg = (await navigator.serviceWorker.getRegistration())!;
+        const failed = new Promise<void>(resolve => {
+          reg.addEventListener("updatefound", () => {
+            const worker = reg.installing!;
+            const check = () => { if (worker.state === "redundant") resolve(); };
+            worker.addEventListener("statechange", check);
+            check();
+          }, { once: true });
+        });
+        await reg.update().catch(() => {});
+        await failed;
+      });
+      expect(await page.evaluate(() => (window as unknown as { __controllerChanged?: boolean }).__controllerChanged)).toBeUndefined();
+      await context.setOffline(true);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Old offline directory" })).toBeVisible();
+      await context.setOffline(false);
+      await page.evaluate(() => {
+        (window as unknown as { __legacyProbe?: boolean }).__legacyProbe = true;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          (window as unknown as { __controllerChanged?: boolean }).__controllerChanged = true;
+        }, { once: true });
+      });
+      fs.writeFileSync(swPath, originalSw);
+      await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __controllerChanged?: boolean }).__controllerChanged), { timeout: 90_000 }).toBe(true);
+      await expect(page.getByRole("heading", { name: "Old offline directory" })).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __legacyProbe?: boolean }).__legacyProbe)).toBe(true);
+      await context.setOffline(true);
+      expect(await page.evaluate(async () => (await fetch("/_next/static/chunks/legacy-metto-test.js?dpl=dpl_old")).text())).toBe("legacy-chunk");
+      await page.goto("/stations?lang=en");
+      await expect(page.getByTestId("network-line-card")).toHaveCount(7);
+      await expect(page.getByRole("heading", { name: "Tehran metro stations" })).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("route.from"))).toBe("ahang");
+      await page.getByTestId("network-line-card").first().click();
+      await expect(page.getByTestId("line-station-timeline")).toBeVisible();
+    } finally {
+      await context.setOffline(false);
       fs.writeFileSync(swPath, originalSw);
     }
   });
