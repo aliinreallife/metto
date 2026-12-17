@@ -4,6 +4,9 @@ import { expect, test } from "@playwright/test";
 // site signals Google can use: a unique page H1, a meaningful page title,
 // and real internal links with descriptive, visible anchor text.
 test.describe("descriptive site links", () => {
+  const mapTitle = "نقشه مترو تهران | خطوط و ایستگاه‌های تقاطعی | متو";
+  const mapAliasTitle = "نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو";
+
   test("every Tehran app tab has its own H1 and meaningful title without JavaScript", async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {
@@ -28,6 +31,33 @@ test.describe("descriptive site links", () => {
           await expect(page.locator(`nav a[href="${tab}"]`).first()).toBeAttached();
         }
         await page.close();
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("only /map has the new Tehran map title in server-rendered metadata", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      const description = "نقشه مترو تهران را بزرگ کن تا خطوط و ایستگاه‌های تقاطعی را ببینی. برای دیدن امکانات و جزئیات هر ایستگاه، آن را روی نقشه انتخاب کن.";
+      for (const { path, title, heading } of [
+        { path: "/map", title: mapTitle, heading: "نقشه مترو تهران" },
+        { path: "/tehran/map", title: mapAliasTitle, heading: "نقشه مترو تهران آنلاین" },
+      ]) {
+        const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+        expect(response?.status()).toBe(200);
+        await expect(page).toHaveTitle(title);
+        await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", title);
+        await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", title);
+        await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", description);
+        const canonical = page.locator('link[rel="canonical"]');
+        await expect(canonical).toHaveCount(1);
+        await expect(canonical).toHaveAttribute("href", "https://metto.ir/map");
+        const mainHeading = page.getByRole("heading", { level: 1, includeHidden: true });
+        await expect(mainHeading).toHaveCount(1);
+        await expect(mainHeading).toHaveText(heading);
       }
     } finally {
       await context.close();
@@ -71,8 +101,19 @@ test.describe("descriptive site links", () => {
     await expect(page).toHaveTitle("مسیریاب مترو تهران | محاسبه زمان سفر و قطار بعدی | متو");
     await expect(page.locator("header h1")).toHaveCount(0);
     await page.goto("/map", { waitUntil: "load" });
-    await expect(page).toHaveTitle("نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو");
+    await expect(page.getByTestId("map-route-state")).toBeVisible();
+    await expect(page).toHaveTitle(mapTitle);
     await expect(page.locator("header h1")).toHaveCount(0);
+
+    const language = page.getByRole("button", { name: /تغییر زبان|Toggle language/ });
+    await language.click();
+    await expect(page).toHaveTitle("Tehran Metro Map | Lines & Stations | metto");
+    await language.click();
+    await expect(page).toHaveTitle(mapTitle);
+
+    await page.goto("/tehran/map", { waitUntil: "load" });
+    await expect(page.getByTestId("map-route-state")).toBeVisible();
+    await expect(page).toHaveTitle(mapAliasTitle);
   });
 });
 
