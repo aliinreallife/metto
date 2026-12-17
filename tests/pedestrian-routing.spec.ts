@@ -175,15 +175,20 @@ test("opening Map automatically routes both searched landmarks to their stations
 
   // The requests must follow the journey directions: start point -> first
   // station and last station -> destination point, not the reverse.
+  // Pin coordinates ride through tab links re-encoded to 4 decimals
+  // (encodePlacePin), while the route tab fetches at full precision — so
+  // compare numerically with a tolerance instead of exact 5-decimal strings.
+  const closeTo = (value: string | null, expected: number) =>
+    value !== null && Math.abs(Number(value) - expected) < 0.00006;
   expect(calls.some((url) => {
     const q = new URL(url).searchParams;
-    return q.get("fromLat") === originPin.lat.toFixed(5) &&
-      q.get("toLat") === originStation.lat.toFixed(5);
+    return closeTo(q.get("fromLat"), originPin.lat) &&
+      closeTo(q.get("toLat"), originStation.lat);
   })).toBe(true);
   expect(calls.some((url) => {
     const q = new URL(url).searchParams;
-    return q.get("fromLat") === destStation.lat.toFixed(5) &&
-      q.get("toLat") === destPin.lat.toFixed(5);
+    return closeTo(q.get("fromLat"), destStation.lat) &&
+      closeTo(q.get("toLat"), destPin.lat);
   })).toBe(true);
 });
 
@@ -200,7 +205,10 @@ test("unroutable landmark never shows a straight dashed line or invented walking
   await page.goto(`/map?from=tajrish&op=${pin}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("map-place-card")).toContainText("MallLandmark");
   await expect(page.getByTestId("map-walking-unavailable")).toContainText(STRINGS.en.walkRouteUnavailableLabel, { timeout: 15_000 });
-  expect(requests).toBeGreaterThan(0);
+  // The unavailable label also renders during the initial connectivity
+  // "checking" window, before the first fetch fires — poll for the request
+  // instead of asserting the counter in the same tick.
+  await expect.poll(() => requests).toBeGreaterThan(0);
   await expect(page.locator("path.metto-walking-path")).toHaveCount(0);
   await expect(page.locator("path.metto-walking-approximation")).toHaveCount(0);
   const card = page.getByTestId("map-place-card");
