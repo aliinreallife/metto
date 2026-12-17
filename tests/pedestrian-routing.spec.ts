@@ -238,7 +238,7 @@ test("street geometry and distances persist offline; uncached endpoints stay app
   expect(calls.length).toBe(initialRequests);
   await page.goto(mapUrl(0.01), { waitUntil: "domcontentloaded" });
   await expect(page.locator('[aria-label="Metro on real map"]')).toBeVisible();
-  await expect(page.getByTestId("walking-route-info")).toContainText("approximate");
+  await expect(page.getByTestId("walking-route-info")).toContainText(STRINGS.en.walkRouteApproximate);
   await expect(path).toHaveCount(0);
   await expect(card).toContainText("Approximate");
   await expect(page.locator("path.metto-walking-approximation")).toHaveCount(0);
@@ -315,7 +315,7 @@ test("provider failure leaves dashed approximations and does not retry in a loop
   });
   await page.goto(mapUrl(), { waitUntil: "domcontentloaded" });
   await preparedOffline(page);
-  await expect(page.getByTestId("walking-route-info")).toContainText("approximate");
+  await expect(page.getByTestId("walking-route-info")).toContainText(STRINGS.en.walkRouteApproximate);
   await expect(page.locator("path.metto-walking-path")).toHaveCount(0);
   await expect(page.getByTestId("map-place-card")).toContainText(STRINGS.en.straightLineDistance);
   await expect(page.getByTestId("map-walking-unavailable")).toContainText(STRINGS.en.walkRouteUnavailableLabel);
