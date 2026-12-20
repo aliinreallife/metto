@@ -2,7 +2,6 @@
   "name": "metto",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "packageManager": "pnpm@12.3.4",
   "license": "AGPL-3.0-only",
   "engines": {
@@ -10,7 +9,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-metto-data.mjs && node scripts/check-city-preview.mjs && node scripts/check-isfahan-service.mjs && node scripts/generate-metro-data.mjs && next build && node scripts/report-offline-guides.mjs && serwist build",
+    "build": "node scripts/check-metto-data.mjs && node scripts/check-city-preview.mjs && node scripts/check-isfahan-service.mjs && node scripts/generate-metro-data.mjs && next build && node scripts/report-offline-guides.mjs && serwist build serwist.config.mjs",
     "estimates:evaluate": "node scripts/evaluate-route-estimates.mjs",
     "metro-data:generate": "node scripts/generate-metro-data.mjs",
     "metro-data:validate": "node scripts/generate-metro-data.mjs --check",

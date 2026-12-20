@@ -1,6 +1,6 @@
 // @ts-check
 // Serwist Configurator mode (Next 16, bundler-agnostic).
-// `next build && serwist build`: Serwist runs AFTER prerendering so it can
+// `next build && serwist build serwist.config.mjs`: Serwist runs AFTER prerendering so it can
 // deterministically precache prerendered HTML + hashed _next/static assets.
 // Docs: https://serwist.pages.dev/docs/next/config
 import { createHash } from "node:crypto";
@@ -28,7 +28,7 @@ try {
 const { source: htmlSource } = collectPrerenderedAppHtml(".next");
 const adapterHtmlEntries = adapterPrecacheEntries(".next");
 if (htmlSource === "none") {
-  throw new Error("serwist.config.js: no prerendered App Router HTML found in .next/server/app or .next/server/route-cache");
+  throw new Error("serwist.config.mjs: no prerendered App Router HTML found in .next/server/app or .next/server/route-cache");
 }
 
 export default serwist({

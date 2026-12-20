@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     // Mirror tsconfig "@/*" so route-handler tests can import "@/lib/…".
     alias: {
-      "@": path.resolve(import.meta.dirname, "."),
+      "@": path.resolve(__dirname, "."),
     },
   },
   test: {
