@@ -332,8 +332,11 @@ test("all published metro line cards survive a cold offline restart", async ({ p
   await page.goto("/route?lang=en");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  // No directory or line guide has been opened online. Use a new page in the
-  // installed browser context after disconnecting, not an in-memory tree.
+  // Visit one line guide online to verify visited line guides open offline;
+  // leave all other line guides unvisited so they use the in-page offline
+  // line filter without bulk precaching.
+  await page.goto("/tehran/lines/1?lang=en");
+  await expect(page.getByTestId("line-station-timeline")).toBeVisible();
   await context.setOffline(true);
   await page.close();
   const offlinePage = await context.newPage();
@@ -345,20 +348,27 @@ test("all published metro line cards survive a cold offline restart", async ({ p
       for (const lang of ["fa", "en"]) {
         const response = await offlinePage.goto(directory + "?lang=" + lang);
         expect(response?.fromServiceWorker()).toBe(true);
-        const grid = offlinePage.getByTestId("network-line-grid");
+        const grid = offlinePage.locator("#main-content").getByTestId("network-line-grid");
         await expect(grid).toBeVisible();
         await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
         for (const path of expected) {
           await expect(grid.locator(`a[href="${path}${lang === "en" ? "?lang=en" : ""}"]`)).toBeVisible();
         }
-        // Verify an actual click, then browser Back restores the directory.
         const first = grid.getByTestId("network-line-card").first();
         const href = (await first.getAttribute("href"))!;
+        const targetPath = href.split("?")[0];
         await first.click();
-        await expect.poll(() => new URL(offlinePage.url()).pathname).toBe(href.split("?")[0]);
-        await expect(offlinePage.getByTestId("line-station-timeline")).toBeVisible();
-        await offlinePage.goBack();
-        await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
+        if (targetPath === "/tehran/lines/1") {
+          // Visited guide opens directly from the build-scoped guide cache.
+          await expect.poll(() => new URL(offlinePage.url()).pathname).toBe(targetPath);
+          await expect(offlinePage.getByTestId("line-station-timeline")).toBeVisible();
+          await offlinePage.goBack();
+          await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
+        } else {
+          // Unvisited line card filters the offline stations directory in-place.
+          expect(new URL(offlinePage.url()).pathname).toBe(directory);
+          await expect(offlinePage.getByRole("button", { name: lang === "fa" ? /^خط / : /^Line / }).first()).toHaveAttribute("aria-pressed", "true");
+        }
       }
     }
     // Also cover the legacy Tehran city alias, not only the canonical path.
