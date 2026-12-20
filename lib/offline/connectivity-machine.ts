@@ -45,6 +45,15 @@ export interface ConnectivityMachineDeps {
   retryIntervalMs?: number;
   setTimeoutFn?: typeof setTimeout;
   clearTimeoutFn?: typeof clearTimeout;
+  /**
+   * Optional cross-navigation mount shortcut: when true on initial mount (and
+   * `getNavigatorOnline()` is true), initialize directly to "online" without
+   * firing a redundant `/api/connectivity` probe. Never consulted on resyncs,
+   * `online`/`offline` events, or offline retry timers.
+   */
+  isRecentlyVerifiedOnline?: () => boolean;
+  /** Invoked when a live probe verifies reachability (HTTP 204). */
+  onVerifiedOnline?: () => void;
   onChange: (snapshot: ConnectivitySnapshot) => void;
 }
 
@@ -137,6 +146,11 @@ export function createConnectivityMachine(
 
   function enterOnline(): void {
     invalidateProbe();
+    try {
+      deps.onVerifiedOnline?.();
+    } catch {
+      // Optional persistence hook must never break state transitions.
+    }
     emit({ state: "online", navigatorOnline: readLink(), reachabilityVerified: true });
     scheduleRetryIfNeeded();
   }
@@ -268,6 +282,20 @@ export function createConnectivityMachine(
           reachabilityVerified: false,
         });
         scheduleRetryIfNeeded();
+        return;
+      }
+      let recentlyOnline = false;
+      try {
+        recentlyOnline = deps.isRecentlyVerifiedOnline?.() === true;
+      } catch {
+        recentlyOnline = false;
+      }
+      if (recentlyOnline) {
+        emit({
+          state: "online",
+          navigatorOnline: true,
+          reachabilityVerified: true,
+        });
         return;
       }
       startVerificationProbe();

@@ -12,9 +12,11 @@ import {
   isCanonicalStaticDoc,
   isGuideNavigationRequest,
   isStaleGuideCacheName,
+  isTehranTabAlias,
   guidePathsFromManifest,
   guideDocFallbackFor,
   localFirstDocumentPath,
+  precachePathForDocument,
 } from "./document-fallback";
 
 const ORIGIN = "https://metto.ir";
@@ -31,8 +33,15 @@ describe("isCanonicalStaticDoc", () => {
     }
     for (const p of ["/tehran", "/tehran/map", "/tehran/route", "/tehran/stations", "/tehran/nearby", "/cities", "/cities/map", "/mashhad/map", "/isfahan", "/isfahan/map", "/isfahan/route", "/isfahan/stations", "/isfahan/nearby"]) {
       expect(isCanonicalStaticDoc(p)).toBe(true);
-      expect(canonicalDocFallbackFor(p as `/${string}`, nav(`${ORIGIN}${p}?lang=en`))).toBe(p);
+      expect(canonicalDocFallbackFor(p as `/${string}`, nav(`${ORIGIN}${p}?lang=en`))).toBe(precachePathForDocument(p));
     }
+    expect(isTehranTabAlias("/tehran/map")).toBe(true);
+    expect(isTehranTabAlias("/tehran")).toBe(false);
+    expect(precachePathForDocument("/tehran/route")).toBe("/route");
+    expect(precachePathForDocument("/tehran/map")).toBe("/map");
+    expect(precachePathForDocument("/tehran/stations")).toBe("/stations");
+    expect(precachePathForDocument("/tehran/nearby")).toBe("/nearby");
+    expect(precachePathForDocument("/tehran")).toBe("/tehran");
   });
 
   it("rejects everything else", () => {
@@ -215,6 +224,10 @@ describe("on-demand visited guide caching and lifecycle helpers", () => {
     const configSource = readFileSync(path.join(process.cwd(), "serwist.config.js"), "utf8");
     expect(configSource).toContain(".next/server/app/*/stations/*.html");
     expect(configSource).toContain(".next/server/app/*/lines/*.html");
+    expect(configSource).toContain(".next/server/app/tehran/route.html");
+    expect(configSource).toContain(".next/server/app/tehran/map.html");
+    expect(configSource).toContain(".next/server/app/tehran/stations.html");
+    expect(configSource).toContain(".next/server/app/tehran/nearby.html");
     expect(configSource).toContain("public/socialprev.png");
     expect(configSource).toContain("public/openapi.json");
     expect(configSource).toContain("public/llms.txt");

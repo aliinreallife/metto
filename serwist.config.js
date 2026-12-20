@@ -43,6 +43,14 @@ export default serwist({
     // tabs (stored at `.next/server/app/<city>/stations.html`).
     ".next/server/app/*/stations/*.html",
     ".next/server/app/*/lines/*.html",
+    // Tehran tab aliases duplicate the canonical root tabs (/route, /map,
+    // /stations, /nearby). Offline fallback maps them to their canonical root
+    // precache entry so every install/deploy avoids 4 redundant HTML requests.
+    // Keep `/tehran` (.next/server/app/tehran.html), which is distinct from `/`.
+    ".next/server/app/tehran/route.html",
+    ".next/server/app/tehran/map.html",
+    ".next/server/app/tehran/stations.html",
+    ".next/server/app/tehran/nearby.html",
     // Secondary pages not required for offline transit routing/navigation.
     ".next/server/app/privacy.html",
     ".next/server/app/rate.html",
