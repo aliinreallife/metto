@@ -1,11 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { Globe } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { WELCOME_CONTENT } from "../content";
-import { persianDigits, type Lang } from "@/lib/i18n";
+import { persianDigits, STRINGS, type Lang } from "@/lib/i18n";
+import { canonicalViewPath } from "@/lib/seo-metadata";
+import { CITIES, type CityId } from "@/lib/cities";
+import { catalogStations, cityCounts } from "@/lib/city-catalog";
+import { getCityPreview, getUntimedCityPlanner } from "@/lib/city-previews";
+
 import { findRoute } from "@/lib/route";
 import {
   getAllStations,
@@ -13,7 +18,6 @@ import {
   getStationLines,
   isInterchange,
 } from "@/lib/metro/selectors";
-import { LINES } from "@/lib/metro/lines";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./Reveal";
 import { ArrowIcon, MapIcon, TrainIcon } from "./Icons";
@@ -59,7 +63,7 @@ function StationRow({
   label: string;
   name: string;
   lines: number[];
-  time: string;
+  time?: string;
   variant: "start" | "end";
 }) {
   return (
@@ -81,10 +85,10 @@ function StationRow({
           <LineBadge key={l} line={l} />
         ))}
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5">
+      {time && <span className="flex shrink-0 flex-col items-end gap-0.5">
         <span className="text-[10px] leading-none text-muted-foreground">{label}</span>
         <span className="tnum text-sm font-bold leading-none">{time}</span>
-      </span>
+      </span>}
     </div>
   );
 }
@@ -94,7 +98,7 @@ function RoutePanel() {
   const t = WELCOME_CONTENT[lang].hero.panel;
   const clock = useTehranClock();
 
-  const demo = useMemo(() => findRoute("tajrish", "tehran-sadeghiyeh"), []);
+  const demo = useMemo(() => clock.time ? findRoute("tajrish", "tehran-sadeghiyeh") : null, [clock.time]);
   const origin = getStation("tajrish");
   const dest = getStation("tehran-sadeghiyeh");
   const originLines = origin ? getStationLines(origin.id) : [1];
@@ -235,16 +239,42 @@ function RoutePanel() {
             {clock.weekday}
             {clock.date ? ` · ${clock.date}` : ""}
           </span>
-          <Link
+          <GuideLink
             href="/stations"
             className="group inline-flex items-center gap-1 font-bold text-foreground transition-colors hover:text-primary"
           >
             {t.note}
-          </Link>
+          </GuideLink>
         </div>
       </div>
     </div>
   );
+}
+
+function UntimedRoutePanel({ city }: { city: Exclude<CityId, "tehran"> }) {
+  const planner = getUntimedCityPlanner(city)!;
+  const order = planner.getLineStationIds(planner.lines[0].id);
+  const { lang } = useMetro();
+  const t = STRINGS[lang];
+  const from = planner.stations.find(s => s.id === (city === "mashhad" ? "mashhad:station:vakilabad" : order[0]))!;
+  const to = planner.stations.find(s => s.id === (city === "mashhad" ? "mashhad:station:airport" : order.at(-1)))!;
+  const route = planner.findPath(from.id,to.id)!;
+  const line = planner.lines.find(line=>line.id===route.legs[0].lineId)!;
+  const intermediate = route.stationIds.slice(1,-1).map(id=>planner.stations.find(station=>station.id===id)!);
+  const params = new URLSearchParams({lang,from:from.id,to:to.id});
+  const badge=<span className="tnum rounded-md border px-2 py-0.5 text-[10px] font-bold" style={{color:"var(--foreground)",borderColor:`${line.color}55`,backgroundColor:`${line.color}15`}}>{line.names[lang]}</span>;
+  return <div data-testid={`${city}-landing-route`} className="relative overflow-hidden rounded-lg border border-border bg-card">
+    <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-[11px] font-bold"><span>{CITIES.find(c => c.slug === city)!.name[lang]}</span>{badge}</div>
+    <div className="px-4 py-5 sm:px-5">
+      <p className="mb-5 text-xs text-muted-foreground">{getCityPreview(city) ? t.cityPreviewTrack : city === "isfahan" ? t.isfahanLineOne : t.landingMashhadDirect}</p>
+      <div className="flex items-center gap-3"><span aria-hidden className="size-3.5 shrink-0 rounded-full border-[3px]" style={{borderColor:line.color}}/><strong className="text-[15px]">{from.names[lang]}</strong></div>
+      <div className="ms-[6px] border-s-2 py-4 ps-5" style={{borderColor:line.color}}>
+        <div className="rounded-lg bg-muted/50 px-3 py-3"><p className="text-xs font-semibold">{persianDigits(route.stops,lang)} {t.stops} · {t.routeDirect}</p><p className="mt-2 text-[11px] leading-6 text-muted-foreground">{[intermediate[6],intermediate[12],intermediate[17]].filter(Boolean).map(station=>station.names[lang]).join(" · ")}</p></div>
+      </div>
+      <div className="flex items-center gap-3"><span aria-hidden className="size-3.5 shrink-0 rounded-full border-[3px]" style={{borderColor:line.color,backgroundColor:line.color}}/><strong className="text-[15px]">{to.names[lang]}</strong></div>
+      <GuideLink href={`/${city}/route?${params}`} className="mt-5 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-accent"><span>{t.findRoute}</span><ArrowIcon aria-hidden className="size-4 rtl:rotate-180"/></GuideLink>
+    </div>
+  </div>;
 }
 
 const TICKER_STATIONS: { fa: string; en: string; line: number }[] = [
@@ -288,16 +318,21 @@ const TICKER_STATIONS: { fa: string; en: string; line: number }[] = [
   { fa: "ورزشگاه تختی", en: "Takhti", line: 7 },
 ];
 
-function Ticker() {
-  const { lang } = useMetro();
+function Ticker({ cityId }: { cityId?: CityId }) {
+  const { lang, cityIds } = useMetro();
   const isFa = lang === "fa";
+  const rows = cityId === "tehran" ? TICKER_STATIONS.map(s => ({ ...s, id: s.en, city: "" })) :
+    CITIES.filter(c => cityIds.includes(c.slug) && (!cityId || cityId === c.slug)).flatMap(c =>
+      catalogStations(cityIds, c.slug).slice(0, 10).map(s => ({ id: s.id, fa: s.names.fa, en: s.names.en,
+        line: Number(s.lineIds[0]?.split(":").at(-1)), city: cityId ? "" : c.name[lang] })));
   const copy = (
     <div className="flex shrink-0 items-center gap-6 pe-6 sm:gap-8 sm:pe-8">
-      {TICKER_STATIONS.map((s) => (
-        <span key={s.en} className="flex items-center gap-6 whitespace-nowrap sm:gap-8">
+      {rows.map((s) => (
+        <span key={s.id} className="flex items-center gap-6 whitespace-nowrap sm:gap-8">
           <span className="h-1.5 w-1.5 rounded-full bg-primary/70" aria-hidden />
           <span className="flex items-center gap-1.5 text-xs font-medium">
             <span>{isFa ? s.fa : s.en}</span>
+            {s.city && <span className="text-muted-foreground">· {s.city}</span>}
             <span className="tnum rounded bg-muted px-1 text-[10px] font-bold text-foreground">
               {isFa ? `خط ${persianDigits(s.line, lang)}` : `L${s.line}`}
             </span>
@@ -319,13 +354,20 @@ function Ticker() {
   );
 }
 
-export function Hero() {
-  const { lang, setLang } = useMetro();
-  const t = WELCOME_CONTENT[lang].hero;
+export function Hero({ cityId }: { cityId?: CityId }) {
+  const { lang, setLang, cityIds } = useMetro();
+  const strings = STRINGS[lang];
+  const cities = CITIES.filter(c => cityIds.includes(c.slug) && (!cityId || c.slug === cityId));
+  const t = { ...WELCOME_CONTENT[lang].hero,
+    city: cities.map(c => c.name[lang]).join(" · "),
+    sub: cityId === "tehran" ? strings.cityLandingTehran : cityId === "mashhad" ? strings.cityLandingMashhad : cityId === "isfahan" ? strings.cityLandingIsfahan : strings.multiCityDescription,
+    ctaPrimary: WELCOME_CONTENT[lang].hero.ctaPrimary,
+  };
   const isFa = lang === "fa";
-  const stationCount = getAllStations().length;
-  const lineCount = LINES.length;
-  const interchangeCount = getAllStations().filter((s) => isInterchange(s.id)).length;
+  const counts = cityCounts(cityIds, cityId);
+  const stationCount = counts.stations;
+  const lineCount = counts.lines;
+  const interchangeCount = cityId && cityId !== "tehran" ? catalogStations(cityIds, cityId).filter(s => s.lineIds.length > 1).length : getAllStations().filter((s) => isInterchange(s.id)).length;
 
   return (
     <section className="relative flex min-h-svh flex-col overflow-hidden" id="hero">
@@ -354,7 +396,7 @@ export function Hero() {
                 <span className="tnum">
                   {isFa
                     ? `${persianDigits(stationCount, lang)} ایستگاه · ${persianDigits(lineCount, lang)} خط`
-                    : `${stationCount} stations · ${lineCount} lines`}
+                    : `${stationCount} stations · ${lineCount} ${lineCount === 1 ? "line" : "lines"}`}
                 </span>
               </span>
             </Reveal>
@@ -375,20 +417,20 @@ export function Hero() {
 
             <Reveal delay={210}>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
-                <Link
-                  href="/route"
+                <GuideLink
+                  href={`${canonicalViewPath(cityId ?? "tehran", "route")}?lang=${lang}`}
                   className="group inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-primary-foreground shadow-[0_10px_28px_-14px_var(--primary)] transition-all duration-200 hover:brightness-110 active:scale-[0.98]"
                 >
                   {t.ctaPrimary}
                   <ArrowIcon className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
-                </Link>
-                <Link
-                  href="/map"
+                </GuideLink>
+                <GuideLink
+                  href={`${canonicalViewPath(cityId ?? "tehran", "map")}?lang=${lang}`}
                   className="group inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 text-sm font-bold transition-all duration-200 hover:border-foreground hover:bg-muted active:scale-[0.98]"
                 >
                   <MapIcon className="h-4 w-4 text-primary transition-transform duration-300 group-hover:scale-110" />
                   {t.ctaSecondary}
-                </Link>
+                </GuideLink>
                 <button
                   type="button"
                   onClick={() => setLang(lang === "en" ? "fa" : "en")}
@@ -400,6 +442,11 @@ export function Hero() {
                 </button>
               </div>
             </Reveal>
+
+            <nav aria-label={strings.chooseCity} data-testid="landing-city-links" className="mt-3 flex flex-wrap gap-x-4 text-xs font-medium text-muted-foreground">
+              {CITIES.filter(c => cityIds.includes(c.slug)).map(c => <GuideLink key={c.slug} href={`${canonicalViewPath(c.slug, "route")}?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{c.name[lang]}{c.release === "preview" && <span className="ms-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground/80">{strings.cityPreviewLabel}</span>}</GuideLink>)}
+              <GuideLink href={`/cities?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{strings.allCities}</GuideLink>
+            </nav>
 
             <Reveal delay={270}>
               <p className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
@@ -421,7 +468,8 @@ export function Hero() {
                 {[
                   { v: persianDigits(stationCount, lang), l: isFa ? "ایستگاه" : "stations" },
                   { v: persianDigits(lineCount, lang), l: isFa ? "خط" : "lines" },
-                  { v: persianDigits(interchangeCount, lang), l: isFa ? "تقاطع" : "interchanges" },
+                  cityId ? { v: persianDigits(interchangeCount, lang), l: isFa ? "تقاطع" : "interchanges" }
+                    : { v: persianDigits(counts.cities, lang), l: strings.cityCities },
                 ].map((s) => (
                   <div
                     key={s.l}
@@ -439,11 +487,11 @@ export function Hero() {
 
           <div className="lg:col-span-5">
             <Reveal delay={180} className="lg:ms-auto lg:max-w-sm">
-              <div className="drift-y">
-                <RoutePanel />
+              <div className={cityId && cityId !== "tehran" ? undefined : "drift-y"}>
+                {cityId && cityId !== "tehran" ? <UntimedRoutePanel city={cityId} /> : <RoutePanel />}
               </div>
               <p className="mt-3 text-center text-[11px] text-muted-foreground">
-                {isFa
+                {cityId && getCityPreview(cityId) ? strings.cityPreviewLabel : cityId === "mashhad" ? strings.cityPreviewBadge : cityId === "isfahan" ? strings.isfahanPublishedTimes : isFa
                   ? "نمایش واقعی زمان‌بندی — همین حالا در تهران"
                   : "Real timetable, right now in Tehran"}
               </p>
@@ -452,7 +500,7 @@ export function Hero() {
         </div>
       </div>
 
-      <Ticker />
+      <Ticker cityId={cityId} />
     </section>
   );
 }

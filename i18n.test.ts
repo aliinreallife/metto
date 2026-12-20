@@ -74,3 +74,17 @@ describe("map offline/save notice copy", () => {
     expect(STRINGS.en.mapSaveBody).not.toMatch(/cache|tile|service worker/i);
   });
 });
+describe("offline guide fallback copy (EN/FA)", () => {
+  it("explains unvisited offline guides plainly in both languages without jargon", () => {
+    for (const lang of ["en", "fa"] as const) {
+      const s = STRINGS[lang];
+      expect(s.offlineGuideTitle.length).toBeGreaterThan(0);
+      expect(s.offlineGuideBody.length).toBeGreaterThan(0);
+      expect(s.offlineGuideTryAgain.length).toBeGreaterThan(0);
+      expect(s.offlineGuideOpenStations.length).toBeGreaterThan(0);
+      expect(s.offlineGuidePlanRoute.length).toBeGreaterThan(0);
+      expect(s.offlineGuideOpenMap.length).toBeGreaterThan(0);
+      expect(s.offlineGuideBody).not.toMatch(/cache|service worker|کش|پری‌کش/i);
+    }
+  });
+});

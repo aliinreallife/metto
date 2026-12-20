@@ -36,6 +36,21 @@ export default serwist({
   // bootstrap, so precaching every chunk too would duplicate ~5MB. Chunks
   // are cached on demand by the runtime CacheFirst route instead.
   globIgnores: [
+    // Station and line guide HTML (~194 pages across cities) is cached on demand
+    // when visited (versioned runtime cache `metto-guides-*`) instead of bulk
+    // precaching every guide on every install and deploy. Unvisited guides fall
+    // back to the precached `/offline-guide` shell. Preserve interactive city
+    // tabs (stored at `.next/server/app/<city>/stations.html`).
+    ".next/server/app/*/stations/*.html",
+    ".next/server/app/*/lines/*.html",
+    // Secondary pages not required for offline transit routing/navigation.
+    ".next/server/app/privacy.html",
+    ".next/server/app/rate.html",
+    // Non-app public files (social previews, crawler specs, placeholders).
+    "public/socialprev.png",
+    "public/placeholder*",
+    "public/openapi.json",
+    "public/llms.txt",
     "public/google*.html",
     "public/holidays.version.json",
     "public/metro-data-manifest.json",

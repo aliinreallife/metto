@@ -4,34 +4,42 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { LINE_COLORS } from "@/lib/metro/lines";
 import { getAllStations } from "@/lib/metro/selectors";
-import { getStation, getStationLines } from "@/lib/metro/selectors";
+import { getStation, getStationLines, getOperationalStationLines } from "@/lib/metro/selectors";
+import { stationSeoPath } from "@/lib/station-seo";
 import type { MetroStation } from "@/lib/metro/types";
 import { orderLineStations } from "@/lib/route";
-import { AMENITY_LABELS, STRINGS, persianDigits, type Lang } from "@/lib/i18n";
-import type { AmenityKey } from "@/lib/geo";
-import { AMENITY_ICON_MAP } from "@/lib/amenity-icons";
+import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { StationCard } from "@/components/station-card";
+import { NetworkLineGrid } from "@/components/network-line-grid";
+import type { NetworkLineSummary } from "@/lib/line-seo";
 import { StationTimesheet } from "@/components/station-timesheet";
+import { StationDetail } from "@/components/station-detail";
+import { useConnectivity } from "@/lib/offline/use-connectivity";
+
+const STATION_BATCH = 24;
 
 const LINE_NUMBERS = Object.keys(LINE_COLORS)
   .map(Number)
   .sort((a, b) => a - b);
-const AMENITY_KEYS = Object.keys(AMENITY_LABELS) as AmenityKey[];
 
 type Props = {
   lang: Lang;
+  networkLines: NetworkLineSummary[];
   onSetDest: (id: string) => void;
 };
 
-export function StationsTab({ lang, onSetDest }: Props) {
+export function StationsTab({ lang, networkLines, onSetDest }: Props) {
   const t = STRINGS[lang];
   const isFa = lang === "fa";
   const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(STATION_BATCH);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [lineFilter, setLineFilter] = useState<number | null>(null);
-  const [selectedAmenities, setSelectedAmenities] = useState<AmenityKey[]>([]);
   const [branchIndex, setBranchIndex] = useState(0);
   const [timetableStation, setTimetableStation] = useState<MetroStation | null>(null);
+  const [detailStation, setDetailStation] = useState<MetroStation | null>(null);
+  const { state: connectivity } = useConnectivity();
   const dialogRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
 
@@ -39,12 +47,13 @@ export function StationsTab({ lang, onSetDest }: Props) {
   // Focus trap (#43): while open, Tab cycles inside the dialog and focus
   // returns to the opener on close. No visual change for mouse users.
   useEffect(() => {
-    if (!timetableStation) return;
+    if (!timetableStation && !detailStation) return;
     prevFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setTimetableStation(null);
+        setDetailStation(null);
         return;
       }
       if (e.key !== "Tab" || !dialogRef.current) return;
@@ -75,7 +84,7 @@ export function StationsTab({ lang, onSetDest }: Props) {
       window.removeEventListener("keydown", onKey);
       prevFocusRef.current?.focus();
     };
-  }, [timetableStation]);
+  }, [timetableStation, detailStation]);
 
   const lineOrder = useMemo(
     () => (lineFilter !== null ? orderLineStations(lineFilter) : null),
@@ -87,12 +96,6 @@ export function StationsTab({ lang, onSetDest }: Props) {
     const q = query.trim().toLowerCase();
     const filtered = getAllStations().filter((s) => {
       if (lineFilter !== null && !getStationLines(s.id).includes(lineFilter)) return false;
-      if (
-        selectedAmenities.length > 0 &&
-        !selectedAmenities.every((key) => s.amenities[key] === true)
-      ) {
-        return false;
-      }
       if (!q) return true;
       return s.name.en.toLowerCase().includes(q) || s.name.fa.includes(query.trim());
     });
@@ -116,18 +119,30 @@ export function StationsTab({ lang, onSetDest }: Props) {
       if (ob !== undefined) return 1;
       return isFa ? a.name.fa.localeCompare(b.name.fa, "fa") : a.name.en.localeCompare(b.name.en);
     });
-  }, [query, lineFilter, selectedAmenities, isFa, branchIndex, isForked, lineOrder]);
+  }, [query, lineFilter, isFa, branchIndex, isForked, lineOrder]);
 
-  function toggleAmenity(key: AmenityKey) {
-    setSelectedAmenities((prev) =>
-      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
-    );
-  }
+  // Render a small initial batch instead of hydrating the entire city.
+  // Searches/line filters always operate on the full data, not the batch.
+  const limited = !query.trim() && lineFilter === null;
+  const visibleResults = limited ? results.slice(0, visibleCount) : results;
+  const hasMore = limited && visibleResults.length < results.length;
+  useEffect(() => {
+    const node = moreRef.current;
+    if (!node || !hasMore || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleCount(count => count + STATION_BATCH);
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, visibleCount]);
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-4 overflow-x-hidden p-4">
+    <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-4 overflow-x-hidden px-3 py-4 sm:px-6 lg:py-6">
+      <h1 className="text-xl font-extrabold sm:text-2xl">{isFa ? "ایستگاه‌های مترو تهران" : "Tehran metro stations"}</h1>
       <div className="relative">
-        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -137,7 +152,11 @@ export function StationsTab({ lang, onSetDest }: Props) {
         />
       </div>
 
-      <div>
+      {!query.trim() && lineFilter === null && <NetworkLineGrid lines={networkLines} lang={lang} offline={connectivity === "offline"}
+        onOfflineLine={number => { setLineFilter(Number(number)); setBranchIndex(0); }} />}
+
+      <div className="border-t border-border pt-4">
+        <h2 className="mb-3 text-base font-extrabold sm:text-lg">{t.networkAllStations}</h2>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t.filterLine}
         </p>
@@ -158,33 +177,6 @@ export function StationsTab({ lang, onSetDest }: Props) {
               {t.line} {persianDigits(l, lang)}
             </FilterChip>
           ))}
-        </div>
-      </div>
-
-      <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t.amenities}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <FilterChip
-            active={selectedAmenities.length === 0}
-            onClick={() => setSelectedAmenities([])}
-          >
-            {t.all}
-          </FilterChip>
-          {AMENITY_KEYS.map((key) => {
-            const Icon = AMENITY_ICON_MAP[key];
-            return (
-              <FilterChip
-                key={key}
-                active={selectedAmenities.includes(key)}
-                onClick={() => toggleAmenity(key)}
-              >
-                {Icon && <Icon className="size-3.5" aria-hidden="true" />}
-                {AMENITY_LABELS[key][lang]}
-              </FilterChip>
-            );
-          })}
         </div>
       </div>
 
@@ -215,23 +207,67 @@ export function StationsTab({ lang, onSetDest }: Props) {
         {persianDigits(results.length, lang)} {isFa ? "ایستگاه" : "stations"}
       </p>
 
-      <ul className="no-scrollbar flex flex-col gap-3 overflow-x-hidden pb-2">
+      <ul className="no-scrollbar grid grid-cols-1 gap-3 overflow-x-hidden pb-2 lg:grid-cols-2">
         {results.length === 0 && (
-          <li className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+          <li className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground lg:col-span-2">
             {t.noResults}
           </li>
         )}
-        {results.map((s) => (
+        {visibleResults.map((s) => (
           <li key={s.id}>
             <StationCard
               station={s}
+              equalHeight
               lang={lang}
               onSetDest={() => onSetDest(s.id)}
-              onShowTimetable={() => setTimetableStation(s)}
+              detailHref={s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? stationSeoPath(s.id) : undefined}
+              detailIsOffline={connectivity === "offline"}
+              detailOfflineFallback={() => setDetailStation(s)}
+              onShowTimetable={s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? () => setTimetableStation(s) : undefined}
             />
           </li>
         ))}
       </ul>
+      {hasMore && (
+        <div ref={moreRef} className="flex justify-center">
+          <button type="button" onClick={() => setVisibleCount(count => count + STATION_BATCH)}
+            className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">
+            {t.loadMoreStations}
+          </button>
+        </div>
+      )}
+      {/* No-JS readers and crawlers can still reach the complete directory
+          without requiring scrolling, hydration or a remote API. */}
+      <noscript>
+        <ul className="grid gap-2 text-sm">
+          {results.slice(STATION_BATCH).filter(station =>
+            station.status === "operational" && getOperationalStationLines(station.id).length > 0
+          ).map(station => (
+            <li key={station.id}>
+              <a className="underline" href={stationSeoPath(station.id)}>{station.name[lang]}</a>
+            </li>
+          ))}
+        </ul>
+      </noscript>
+
+      {detailStation && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 md:items-center"
+          onClick={() => setDetailStation(null)}
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={isFa ? detailStation.name.fa : detailStation.name.en}
+            tabIndex={-1}
+            className="max-h-[85vh] w-full max-w-lg overflow-y-auto outline-none"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <StationDetail station={detailStation} lang={lang} onClose={() => setDetailStation(null)} />
+          </div>
+        </div>
+      )}
 
       {timetableStation && (
         <div
@@ -259,7 +295,7 @@ export function StationsTab({ lang, onSetDest }: Props) {
   );
 }
 
-function FilterChip({
+export function FilterChip({
   active,
   onClick,
   dot,

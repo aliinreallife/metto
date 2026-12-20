@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Vazirmatn } from "next/font/google";
 import { MetroProvider } from "./providers";
 import { SerwistProvider } from "./serwist";
 import "./globals.css";
+import { availableCityIds } from "@/lib/city-availability";
 
 const vazirmatn = Vazirmatn({
   variable: "--font-vazirmatn",
@@ -73,11 +75,11 @@ export const metadata: Metadata = {
     creator: "@aliinreallife",
   },
   robots: {
-    index: true,
-    follow: true,
+    index: process.env.VERCEL_ENV !== "preview",
+    follow: process.env.VERCEL_ENV !== "preview",
     googleBot: {
-      index: true,
-      follow: true,
+      index: process.env.VERCEL_ENV !== "preview",
+      follow: process.env.VERCEL_ENV !== "preview",
       "max-video-preview": -1,
       "max-image-preview": "large",
       "max-snippet": -1,
@@ -123,6 +125,7 @@ export const viewport: Viewport = {
 const websiteJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
+  "@id": `${siteUrl}/#website`,
   name: "متو",
   alternateName: ["metto", "metto.ir"],
   url: `${siteUrl}/`,
@@ -132,9 +135,11 @@ const websiteJsonLd = {
 const appJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
+  "@id": `${siteUrl}/#app`,
   name: "متو",
   alternateName: ["metto", "نقشه مترو", "مسیریاب مترو"],
   url: siteUrl,
+  isPartOf: { "@id": `${siteUrl}/#website` },
   description:
     "متو — نقشه مترو با مسیریابی هوشمند، زمان‌بندی خطوط و لیست تمام ایستگاه‌ها.",
   applicationCategory: "TravelApplication",
@@ -193,11 +198,12 @@ export default function RootLayout({
           cacheOnNavigation={false}
           disable={process.env.NODE_ENV === "development"}
         >
-        <MetroProvider>
+        <MetroProvider cityIds={availableCityIds()}>
           {children}
         </MetroProvider>
         </SerwistProvider>
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

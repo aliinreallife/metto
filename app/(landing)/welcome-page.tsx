@@ -1,56 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMetro } from "@/app/providers";
 import { WELCOME_CONTENT } from "./content";
 import { Hero } from "./components/Hero";
 import { Donate } from "./components/Donate";
 import { PwaStrip } from "./components/PwaStrip";
 import { WelcomeFooter } from "./components/WelcomeFooter";
+import type { CityId } from "@/lib/cities";
 
-const FAQ_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    {
-      "@type": "Question",
-      name: "آیا متو رایگان است؟",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "بله. همه چیز رایگان است و نیازی به ثبت‌نام یا پرداخت نیست. هیچ تبلیغی هم نمایش داده نمی‌شود.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "کدام شهرها پشتیبانی می‌شوند؟",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "در حال حاضر مترو تهران با ۱۵۱ ایستگاه و ۷ خط. شهرهای دیگر به‌مرور اضافه می‌شوند.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "آیا آفلاین کار می‌کند؟",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "بله. متو روی گوشی نصب می‌شود و پوسته برنامه و داده ایستگاه‌ها ذخیره می‌شود، بنابراین داخل مترو بدون اینترنت هم باز می‌شود.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "داده‌ها از کجاست؟",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "داده ایستگاه‌ها و خط‌ها از مجموعه داده باز mostafa-kheibary گرفته شده و زمان‌بندی‌ها بر اساس اطلاعات اعلام‌شده شرکت مترو است.",
-      },
-    },
-  ],
-};
-
-export function WelcomePage() {
-  const { lang } = useMetro();
+export function WelcomePage({ cityId }: { cityId?: CityId }) {
+  const { lang, cityIds } = useMetro();
   const t = WELCOME_CONTENT[lang];
   const dir = lang === "fa" ? "rtl" : "ltr";
+  const scrollContainer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -73,6 +36,7 @@ export function WelcomePage() {
   //    and private mode (storage throws: fall through to the landing)
   //    are unaffected.
   useEffect(() => {
+    if (cityId) return;
     const search = window.location.search;
     if (/[?&](from|to)=/.test(search)) {
       window.location.replace(`/route${search}`);
@@ -82,12 +46,14 @@ export function WelcomePage() {
     if (window.location.hash && window.location.hash.length > 1) return;
     try {
       if (localStorage.getItem("route.seen") === "1") {
-        window.location.replace(`/route${search}`);
+        const saved = localStorage.getItem("city.last");
+        const city = cityIds.find(id => id === saved);
+        window.location.replace(`${city && city !== "tehran" ? `/${city}/route` : "/route"}${search}`);
       }
     } catch {
       // Private mode etc. — show the landing.
     }
-  }, []);
+  }, [cityId, cityIds]);
 
   // Cold full-document loads (direct link, share, mobile footer
   // window.location.assign) land at the top: neither the browser nor Next
@@ -100,7 +66,9 @@ export function WelcomePage() {
       try {
         const hash = window.location.hash;
         if (!hash || hash.length <= 1) return;
-        const el = document.getElementById(hash.slice(1));
+        // During hydration recovery the previous server tree may briefly
+        // coexist with this one. Scroll this mounted page, not that old tree.
+        const el = scrollContainer.current?.querySelector(`#${CSS.escape(hash.slice(1))}`);
         if (!el) return;
         el.scrollIntoView({ behavior: "auto", block: "start" });
       } catch {
@@ -108,21 +76,25 @@ export function WelcomePage() {
       }
     };
     scrollToHash();
+    // Language restoration changes section heights, and Next can restore
+    // scroll during hydration. Reassert the explicit destination after layout.
+    const frame = window.requestAnimationFrame(scrollToHash);
     // Late assets (fonts/images) can shift layout after the first scroll;
     // re-assert once everything settled. hashchange covers in-page jumps.
     window.addEventListener("hashchange", scrollToHash);
     window.addEventListener("load", scrollToHash);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener("hashchange", scrollToHash);
       window.removeEventListener("load", scrollToHash);
     };
-  }, []);
+  }, [lang]);
 
   // Block layout for the scroll container (not flex): children stack at
   // content height and this container scrolls. A flex column here would
   // starve <main> of height and shrink its overflow-hidden sections to zero.
   return (
-    <div dir={dir} className="min-h-0 flex-1 overflow-y-auto bg-background pb-[env(safe-area-inset-bottom)] text-foreground">
+    <div ref={scrollContainer} dir={dir} className="min-h-0 flex-1 overflow-y-auto bg-background pb-[env(safe-area-inset-bottom)] text-foreground">
       {/* Synchronous pre-paint redirect: old ?from/to links and the
           returning-visitor flag ("route.seen") both land on /route BEFORE
           first paint, so there is no flash-of-landing. Parser-blocking by
@@ -131,12 +103,11 @@ export function WelcomePage() {
           (e.g. /#donate from the app footer) is intentional navigation
           and never redirects. The React effect below
           is the fallback (e.g. if inline scripts are stripped). */}
-      <script
+      {!cityId && <script
         dangerouslySetInnerHTML={{
-          __html: `try{var s=location.search,h=location.hash;if(!h||h.length<=1){if(/[?&](from|to)=/.test(s)||localStorage.getItem("route.seen")==="1"){location.replace("/route"+s)}}}catch(e){}`,
+          __html: `try{var s=location.search,h=location.hash;if(!h||h.length<=1){if(/[?&](from|to)=/.test(s)){location.replace("/route"+s)}else if(localStorage.getItem("route.seen")==="1"){location.replace((${JSON.stringify(Object.fromEntries(cityIds.map(city => [city, city === "tehran" ? "/route" : `/${city}/route`])))}[localStorage.getItem("city.last")]||"/route")+s)}}}catch(e){}`,
         }}
-      />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD) }} />
+      />}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-primary-foreground"
@@ -144,11 +115,11 @@ export function WelcomePage() {
         {t.misc.skip}
       </a>
       <main id="main" className="flex min-h-0 flex-1 flex-col">
-        <Hero />
+        <Hero cityId={cityId} />
         <Donate />
         <PwaStrip />
       </main>
-      <WelcomeFooter />
+      <WelcomeFooter cityId={cityId} />
     </div>
   );
 }

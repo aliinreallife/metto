@@ -14,18 +14,16 @@ export function MapPickCard({
   title,
   stationName,
   distanceText,
-  walkText,
   destPrimary,
   onChooseOrigin,
   onChooseDest,
   onClose,
 }: {
   lang: Lang;
-  /** Resolved place label, or coordinate fallback while geocoding. */
+  /** Resolved place name, or localized map-point label while geocoding. */
   title: string;
   stationName: string;
   distanceText: string;
-  walkText: string;
   /** True to emphasize "destination" (an origin already exists). */
   destPrimary: boolean;
   onChooseOrigin: () => void;
@@ -46,14 +44,14 @@ export function MapPickCard({
           </p>
           <h3 className="mt-0.5 truncate text-sm font-bold">{title}</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {t.nearestStation}: {stationName} · {distanceText} · ~{walkText} {t.walkTime}
+            {t.nearestStation}: {stationName} · {t.straightLineDistance}: {distanceText}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={t.close}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <X aria-hidden="true" className="size-4" />
         </button>

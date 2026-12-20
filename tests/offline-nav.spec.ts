@@ -1,5 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { networkSafeTest as test } from "./helpers/walking";
 
+// Query the accessible Nearby heading, not hidden copies of prerendered HTML.
 // Offline bottom-navigation: tapping static tabs while offline must open
 // them via full-document navigation (served from precache), because
 // client-side RSC fetches cannot succeed offline. Uses the mobile
@@ -83,6 +85,8 @@ test.describe("Offline bottom navigation", () => {
     context,
   }) => {
     const page = await context.newPage();
+    // Navigation assertions need an operating journey, independent of run time.
+    await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
     await page.goto("/route?from=ahang&to=aliabad", {
       waitUntil: "domcontentloaded",
     });
@@ -144,7 +148,7 @@ test.describe("Offline bottom navigation", () => {
       "/nearby",
     );
     await expect(
-      page.getByText("موقعیت شما", { exact: true }),
+      page.getByRole("heading", { name: "موقعیت شما", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
     await expectOfflineReadyWithoutIncompleteFlash(page);
 
@@ -170,6 +174,8 @@ test.describe("Offline bottom navigation", () => {
     context,
   }) => {
     const page = await context.newPage();
+    // Navigation assertions need an operating journey, independent of run time.
+    await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
     await page.goto("/route", { waitUntil: "domcontentloaded" });
     await waitForOfflineReady(page);
     await context.setOffline(true);
@@ -193,6 +199,8 @@ test.describe("Offline bottom navigation", () => {
     // Truly cold: only `/` is ever loaded online. In particular NO
     // query-bearing document may be warmed into `metto-pages` first.
     const page = await context.newPage();
+    // Navigation assertions need an operating journey, independent of run time.
+    await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
     await page.goto("/route", { waitUntil: "domcontentloaded" });
     await waitForOfflineReady(page);
 
@@ -236,15 +244,15 @@ test.describe("Offline bottom navigation", () => {
       .getByRole("button", { name: "مبدأ", exact: true })
       .first()
       .click();
-    await page.getByRole("combobox").first().fill("تجریش");
-    await page.getByRole("option", { name: /تجریش/ }).first().click();
+    await page.getByRole("combobox", { name: "ایستگاه یا نام مکان…", exact: true }).first().fill("تجریش");
+    await page.getByRole("listbox").getByRole("option", { name: /تجریش/ }).first().click();
     await expect(page).toHaveURL(/from=tajrish/, { timeout: 15_000 });
     await page
       .getByRole("button", { name: "مقصد", exact: true })
       .first()
       .click();
-    await page.getByRole("combobox").first().fill("تهران (صادقیه)");
-    await page.getByRole("option", { name: /تهران/ }).first().click();
+    await page.getByRole("combobox", { name: "ایستگاه یا نام مکان…", exact: true }).first().fill("تهران (صادقیه)");
+    await page.getByRole("listbox").getByRole("option", { name: /تهران/ }).first().click();
     const mapHref =
       (await tabLink(page, "نقشه").getAttribute("href")) ?? "";
     expect(mapHref).toContain("from=tajrish");
@@ -301,7 +309,7 @@ test.describe("Offline bottom navigation", () => {
       "tehran-sadeghiyeh",
     );
     await expect(
-      page.getByText("موقعیت شما", { exact: true }),
+      page.getByRole("heading", { name: "موقعیت شما", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
 
     // Route with query → Route HTML.
@@ -316,9 +324,22 @@ test.describe("Offline bottom navigation", () => {
       { waitUntil: "domcontentloaded" },
     );
     await expect(
-      page.getByText("موقعیت شما", { exact: true }),
+      page.getByRole("heading", { name: "موقعیت شما", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
     expect(page.url()).toContain("x=1");
+
+    // City aliases and the combined view also use cold canonical documents.
+    await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
+    await page.getByRole("option", { name: "همهٔ شهرها", exact: true }).click();
+    await expect(page).toHaveURL(/\/cities\/nearby\?lang=fa/);
+    // Next can also keep a hidden streamed copy outside the active main.
+    const explorer = page.getByRole("main").getByTestId("city-explorer");
+    await expect(explorer).toBeVisible();
+    await expect(explorer.getByRole("heading", { name: "همهٔ شهرها · نزدیک من", exact: true })).toBeVisible();
+    await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
+    await page.getByRole("option", { name: "تهران", exact: true }).click();
+    await expect(page).toHaveURL(/\/tehran\/nearby\?lang=fa/);
+    await expect(page.getByRole("heading", { name: "موقعیت شما", exact: true })).toBeVisible();
 
     await page.waitForTimeout(1000);
     expect(failedDocs).toEqual([]);
@@ -326,4 +347,31 @@ test.describe("Offline bottom navigation", () => {
 
     await context.setOffline(false);
   });
+});
+
+test("prepared app navigates locally even when network is unusable but reports online", async ({ page, context }) => {
+  await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
+  await page.goto("/route?from=ahang&to=aliabad");
+  await waitForOfflineReady(page);
+  await expectRouteResult(page);
+  await context.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }));
+  await context.setOffline(true);
+  const rsc: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).searchParams.has("_rsc")) rsc.push(req.url());
+  });
+  await tabLink(page, "ایستگاه‌ها").click();
+  await expect(page.getByRole("heading", { name: "ایستگاه‌های مترو تهران" })).toBeVisible();
+  await page.getByLabel("جستجوی ایستگاه…").fill("تجریش");
+  await expect(page.getByRole("link", { name: "جزئیات ایستگاه تجریش", exact: true })).toBeVisible();
+  await tabLink(page, "مسیر").click();
+  await expectRouteResult(page);
+  expect(new URL(page.url()).searchParams.get("from")).toBe("ahang");
+  expect(new URL(page.url()).searchParams.get("to")).toBe("aliabad");
+  await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
+  await page.getByRole("option", { name: "همهٔ شهرها", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/cities/route");
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  expect(rsc).toEqual([]);
 });

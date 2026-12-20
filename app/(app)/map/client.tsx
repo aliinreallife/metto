@@ -1,5 +1,7 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect, useMemo, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -7,6 +9,10 @@ import { Loader2, Layers, Satellite, Building2, AlertTriangle, Footprints, X, Wi
 import { useMetro } from "@/app/providers";
 import { STATION_MAP, findRoute } from "@/lib/route";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
+import { useScheduleData } from "@/lib/use-schedule-data";
+import { useTripWalking } from "@/lib/walking/use-walking-route";
+import { useRouteClock } from "@/lib/use-route-clock";
+import { WalkingRouteInfo } from "@/components/walking-route-info";
 import { useConnectivity } from "@/lib/offline/use-connectivity";
 import { STRINGS } from "@/lib/i18n";
 import {
@@ -14,16 +20,16 @@ import {
   formatDistance,
   estimateWalkMinutes,
   formatWalkTime,
-  isTooFarToWalk,
+  isLongWalk,
   parsePlaceParam,
   encodePlacePin,
   nearestStations,
 } from "@/lib/geo";
-import { shortPlaceLabel, reverseGeocode } from "@/lib/geocoding";
+import { displayPlaceLabel, reverseGeocode } from "@/lib/geocoding";
 import { StationDetail } from "@/components/station-detail";
 import { MapPickCard } from "@/components/map-pick-card";
 import { WalkSuggestCard } from "@/components/route-panel";
-import { chooseMapRouteMode, directWalkVerdict } from "@/lib/route-planning";
+import { directWalkVerdict } from "@/lib/route-planning";
 import { cn } from "@/lib/utils";
 
 // Feature flag: dismiss buttons on the map place info/warning cards.
@@ -46,7 +52,7 @@ const RealMap = dynamic(
   },
 );
 
-export function MapPage() {
+export function MapPage({ faDocumentTitle }: { faDocumentTitle?: string }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const {
@@ -65,10 +71,8 @@ export function MapPage() {
   const isFa = lang === "fa";
 
   useEffect(() => {
-    const title = isFa ? "نقشه مترو" : "Metro Map";
-    const suffix = isFa ? " | متو" : " | metto";
-    document.title = title + suffix;
-  }, [isFa]);
+    document.title = (lang === "fa" ? faDocumentTitle : undefined) ?? viewDocumentTitle("tehran", "map", lang);
+  }, [lang, faDocumentTitle]);
 
   // Map-local clear gate: after an explicit clear, context place pins must
   // not resurrect as ghost pins. Context itself is never nulled here — that
@@ -78,7 +82,7 @@ export function MapPage() {
   const [picked, setPicked] = useState<{ lat: number; lng: number } | null>(null);
   const [resolved, setResolved] = useState<{ lat: number; lng: number; label: string } | null>(null);
 
-  // Reverse-geocode the pending pick (coords fallback until it resolves).
+  // Reverse-geocode the pending pick (a localized place label until it resolves).
   // Only the async callback writes state, guarded by coordinate identity so
   // a late result can never overwrite a newer pick.
   useEffect(() => {
@@ -113,43 +117,63 @@ export function MapPage() {
     const originPin = parsePlaceParam(searchParams, "oP") ?? (routeCleared ? null : ctxOriginPlace);
     const destPin = parsePlaceParam(searchParams, "dP") ?? (routeCleared ? null : ctxDestPlace);
     return { center, zoom, station, from, to, originPin, destPlace: destPin };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, ctxOriginPlace, ctxDestPlace, routeCleared]);
 
+  const scheduleLoaded = useScheduleData();
+  const nowMs = useRouteClock();
   const route = useMemo(() => {
-    if (!initialParams.from || !initialParams.to || initialParams.from === initialParams.to) return null;
+    if (!scheduleLoaded || !initialParams.from || !initialParams.to || initialParams.from === initialParams.to) return null;
     return findRoute(initialParams.from, initialParams.to, { isHolidayDate });
-  }, [initialParams.from, initialParams.to, isHolidayDate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialParams.from, initialParams.to, isHolidayDate, scheduleLoaded, nowMs]);
 
   const placeMarkers = useMemo(() => {
     const markers: Array<{ lat: number; lng: number; label: string; role: "origin" | "dest"; stationId: string | null }> = [];
     if (initialParams.originPin) {
-      markers.push({ ...initialParams.originPin, label: shortPlaceLabel(initialParams.originPin.label), role: "origin", stationId: initialParams.from });
+      markers.push({ ...initialParams.originPin, label: displayPlaceLabel(initialParams.originPin.label, lang), role: "origin", stationId: initialParams.from });
     }
     if (initialParams.destPlace) {
-      markers.push({ ...initialParams.destPlace, label: shortPlaceLabel(initialParams.destPlace.label), role: "dest", stationId: initialParams.to });
+      markers.push({ ...initialParams.destPlace, label: displayPlaceLabel(initialParams.destPlace.label, lang), role: "dest", stationId: initialParams.to });
     }
     return markers;
-  }, [initialParams]);
+  }, [initialParams, lang]);
+
+  const originStation = initialParams.from ? STATION_MAP.get(initialParams.from)?.location : null;
+  const destStation = initialParams.to ? STATION_MAP.get(initialParams.to)?.location : null;
+  const walkOrigin = placeMarkers.find((point) => point.role === "origin") ?? originStation;
+  const walkDest = placeMarkers.find((point) => point.role === "dest") ?? destStation;
+  // Both walking legs are calculated as soon as a selected place reaches the
+  // map: origin point → origin station, and destination station → destination
+  // point. The shared walking hook supplies saved/verified street geometry or
+  // the map falls back to visibly dashed approximations, without any CTA.
+  const walking = useTripWalking(walkOrigin, walkDest, originStation, destStation, route);
+  const walkingPaths = useMemo(() => ({
+    origin: walking.access.route?.coordinates,
+    dest: walking.egress.route?.coordinates,
+  }), [walking.access.route, walking.egress.route]);
 
   const placeInfos = useMemo(() => {
     return placeMarkers
       .map((m) => {
         const station = m.stationId ? STATION_MAP.get(m.stationId) : null;
         if (!station) return null;
-        const km = haversineKm(m.lat, m.lng, station.location.lat, station.location.lng);
-        const walkMin = estimateWalkMinutes(km);
+        const street = m.role === "origin" ? walking.access.route : walking.egress.route;
+        const km = street ? street.distanceMeters / 1000 : haversineKm(m.lat, m.lng, station.location.lat, station.location.lng);
+        const walkMin = street ? street.durationSeconds / 60 : estimateWalkMinutes(km);
         return {
           role: m.role,
           label: m.label,
           stationName: isFa ? station.name.fa : station.name.en,
           distanceText: formatDistance(km, lang),
-          walkText: formatWalkTime(walkMin, lang),
-          tooFar: isTooFarToWalk(km),
+          walkText: street ? formatWalkTime(walkMin, lang) : null,
+          approximate: !street,
+          loading: m.role === "origin" ? walking.access.loading : walking.egress.loading,
+          saved: m.role === "origin" ? walking.access.saved : walking.egress.saved,
+          tooFar: isLongWalk(km, walkMin),
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [placeMarkers, isFa, lang]);
+  }, [placeMarkers, isFa, lang, walking.access.route, walking.egress.route, walking.access.loading, walking.egress.loading, walking.access.saved, walking.egress.saved]);
 
   // Walking context for the pending pick (nearest station only informs the
   // card + route endpoints; the exact point stays the visible endpoint).
@@ -158,20 +182,18 @@ export function MapPage() {
     const nearest = nearestStations(picked.lat, picked.lng, { limit: 1 })[0];
     if (!nearest) return null;
     const km = haversineKm(picked.lat, picked.lng, nearest.station.location.lat, nearest.station.location.lng);
-    const walkMin = estimateWalkMinutes(km);
     return {
       station: nearest.station,
       stationName: isFa ? nearest.station.name.fa : nearest.station.name.en,
       distanceText: formatDistance(km, lang),
-      walkText: formatWalkTime(walkMin, lang),
     };
   }, [picked, isFa, lang]);
 
   const pickedLabel =
     picked && resolved && resolved.lat === picked.lat && resolved.lng === picked.lng
-      ? shortPlaceLabel(resolved.label)
+      ? displayPlaceLabel(resolved.label, lang)
       : picked
-        ? `${picked.lat.toFixed(4)}, ${picked.lng.toFixed(4)}`
+        ? t.selectedMapPoint
         : null;
 
   const [selectedId, setSelectedId] = useState<string | null>(initialParams.station);
@@ -242,17 +264,20 @@ export function MapPage() {
     const originStation = origin.stationId ? STATION_MAP.get(origin.stationId) : null;
     const destStation = dest.stationId ? STATION_MAP.get(dest.stationId) : null;
     if (!originStation || originStation.id !== destStation?.id) return null;
-    const walkKm = haversineKm(origin.lat, origin.lng, dest.lat, dest.lng);
-    const walkMin = estimateWalkMinutes(walkKm);
+    const walkKm = walking.direct.route ? walking.direct.route.distanceMeters / 1000 : haversineKm(origin.lat, origin.lng, dest.lat, dest.lng);
+    const walkMin = walking.direct.route ? walking.direct.route.durationSeconds / 60 : estimateWalkMinutes(walkKm);
     return {
       originLabel: origin.label,
       destLabel: dest.label,
       stationName: isFa ? originStation.name.fa : originStation.name.en,
       distanceText: formatDistance(walkKm, lang),
-      walkText: formatWalkTime(walkMin, lang),
-      tooFar: isTooFarToWalk(walkKm),
+      walkText: walking.direct.route ? formatWalkTime(walkMin, lang) : null,
+      approximate: !walking.direct.route,
+      loading: walking.direct.loading,
+      saved: walking.direct.saved,
+      tooFar: isLongWalk(walkKm, walkMin),
     };
-  }, [placeMarkers, isFa, lang]);
+  }, [placeMarkers, isFa, lang, walking.direct.route, walking.direct.loading, walking.direct.saved]);
   const [mapView, setMapView] = useState<{ center: [number, number]; zoom: number }>({
     center: initialParams.center,
     zoom: initialParams.zoom,
@@ -345,20 +370,20 @@ export function MapPage() {
   // one toast saying so. The merged same-station card already carries that
   // message, so the toast only appears for the beats-metro case.
   const walkGuide = useMemo(() => {
-    const origin = placeMarkers.find((m) => m.role === "origin");
-    const dest = placeMarkers.find((m) => m.role === "dest");
+    const origin = walkOrigin;
+    const dest = walkDest;
     if (!origin || !dest) return null;
-    const legKm = (m: { lat: number; lng: number; stationId: string | null }) => {
-      const st = m.stationId ? STATION_MAP.get(m.stationId) : null;
-      return st ? haversineKm(m.lat, m.lng, st.location.lat, st.location.lng) : 0;
-    };
     const verdict = directWalkVerdict({
       origin: { lat: origin.lat, lng: origin.lng },
       dest: { lat: dest.lat, lng: dest.lng },
       sameStation:
         initialParams.from !== null && initialParams.from === initialParams.to,
-      metroTotalSeconds: route ? route.totalSeconds : null,
-      accessMinutes: estimateWalkMinutes(legKm(origin) + legKm(dest)),
+      // A partial/no-service route is not a completed metro journey that
+      // can support a "walking is faster" comparison.
+      metroTotalSeconds: route?.status === "complete" ? route.totalSeconds : null,
+      initialWaitSeconds: route?.initialWaitSeconds,
+      accessMinutes: walking.accessMinutes,
+      walkingRoute: walking.accessApproximate ? null : walking.direct.route,
     });
     if (!verdict) return null;
     return {
@@ -366,35 +391,18 @@ export function MapPage() {
       line: {
         from: { lat: origin.lat, lng: origin.lng },
         to: { lat: dest.lat, lng: dest.lng },
+        coordinates: walking.direct.route?.coordinates,
       },
     };
-  }, [placeMarkers, initialParams.from, initialParams.to, route]);
-
-  // Preference is scoped to the actual endpoints; opening a different shared
-  // map link restores the walking-first default, without a reset effect.
-  const journeyKey = JSON.stringify([
-    initialParams.from, initialParams.to,
-    initialParams.originPin?.lat, initialParams.originPin?.lng,
-    initialParams.destPlace?.lat, initialParams.destPlace?.lng,
-  ]);
-  const [alternativeChoice, setAlternativeChoice] = useState<{
-    journeyKey: string;
-    showMetro: boolean;
-  } | null>(null);
-  const showMetroAlternative =
-    alternativeChoice?.journeyKey === journeyKey && alternativeChoice.showMetro;
-  const mapRouteMode = chooseMapRouteMode(
-    walkGuide?.verdict ?? null,
-    Boolean(showMetroAlternative),
-  );
+  }, [walkOrigin, walkDest, initialParams.from, initialParams.to, route, walking.accessMinutes, walking.accessApproximate, walking.direct.route]);
 
   return (
-    <div className="relative isolate z-0 flex flex-1 min-h-0 flex-col overflow-hidden">
+    <div data-testid="map-route-state" data-route-start={route?.departedAtMs} className="relative isolate z-0 flex flex-1 min-h-0 flex-col overflow-hidden">
       <RealMap
         lang={lang}
         mapMode={mapMode}
-        route={mapRouteMode === "metro" ? route : null}
-        deemphasizeMetro={mapRouteMode === "walking"}
+        route={route}
+        deemphasizeMetro={false}
         originId={initialParams.from}
         destId={initialParams.to}
         selectedId={selectedId}
@@ -407,7 +415,8 @@ export function MapPage() {
         onViewChange={handleViewChange}
         placeMarkers={placeMarkers}
         pendingPick={picked && pickedLabel ? { ...picked, label: pickedLabel } : null}
-        directWalk={mapRouteMode === "walking" ? walkGuide?.line ?? null : null}
+        directWalk={walkGuide?.line ?? null}
+        walkingPaths={walkingPaths}
       />
 
       {/* Top overlay stack: banner/notice/place cards lay out in normal
@@ -435,15 +444,14 @@ export function MapPage() {
             lang={lang}
             walkMin={walkGuide.verdict.walkMin}
             distanceKm={walkGuide.verdict.walkKm}
-            action={{
-              label: showMetroAlternative ? t.viewWalkingRoute : t.viewMetroAlternative,
-              active: Boolean(showMetroAlternative),
-              onClick: () => setAlternativeChoice({
-                journeyKey,
-                showMetro: !showMetroAlternative,
-              }),
-            }}
+            approximate={!walking.direct.route || walking.accessApproximate}
           />
+        )}
+        {(walkGuide || placeMarkers.length > 0) && (
+          <WalkingRouteInfo lang={lang} onMap
+            loading={walking.direct.loading || walking.access.loading || walking.egress.loading}
+            hasPath={!!(walking.direct.route || walking.access.route || walking.egress.route)}
+            saved={walking.direct.saved || walking.access.saved || walking.egress.saved} />
         )}
 
         {/* One-time save notice: informational only, online only, never
@@ -476,19 +484,31 @@ export function MapPage() {
               <Footprints aria-hidden="true" className="size-5 text-primary" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold md:text-base">{t.walkFaster}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold md:text-base">{t.walkBetweenPlaces}</p>
+                {(mergedPlaceInfo.approximate || mergedPlaceInfo.saved) && (
+                  <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                    {mergedPlaceInfo.loading ? t.walkRouteLoading : mergedPlaceInfo.approximate ? t.walkRouteApproximateLabel : t.walkRouteSavedLabel}
+                  </span>
+                )}
+              </div>
               <p className="tnum mt-0.5 truncate text-xs text-muted-foreground md:text-sm">
                 {mergedPlaceInfo.originLabel}
                 <span aria-hidden="true" className="mx-1.5">→</span>
                 {mergedPlaceInfo.destLabel}
-                {" · "}{mergedPlaceInfo.distanceText} · ~{mergedPlaceInfo.walkText} {t.walkTime}
+                {" · "}{mergedPlaceInfo.approximate ? `${t.straightLineDistance}: ${mergedPlaceInfo.distanceText}` : `${mergedPlaceInfo.distanceText} · ${mergedPlaceInfo.walkText} ${t.walkTime}`}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {t.nearestStation}: {mergedPlaceInfo.stationName}
               </p>
+              {mergedPlaceInfo.approximate && (
+                <p data-testid="map-walking-unavailable" className="mt-1 text-xs text-muted-foreground">
+                  {mergedPlaceInfo.loading ? t.walkRouteLoading : t.walkRouteUnavailableLabel}
+                </p>
+              )}
               {mergedPlaceInfo.tooFar && (
-                <p className="mt-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                  {t.tooFarFromStation} (~{mergedPlaceInfo.walkText})
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                  {t.longWalkConsiderTransport}
                 </p>
               )}
             </div>
@@ -497,26 +517,33 @@ export function MapPage() {
           <div
             key={`${p.role}:${p.label}`}
             data-testid="map-place-card"
-            className={cn(
-              "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs shadow-sm backdrop-blur",
-              p.tooFar
-                ? "border-amber-500/40 bg-background/95 text-foreground"
-                : "border-border bg-background/90 text-foreground",
-            )}
+            className="flex items-start gap-2 rounded-lg border border-border bg-background/95 px-3 py-2 text-xs text-foreground shadow-sm backdrop-blur"
           >
             {p.tooFar ? (
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             ) : (
               <Building2 className="mt-0.5 size-4 shrink-0 text-primary" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{p.label}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate font-medium">{p.label}</p>
+                {(p.approximate || p.saved) && (
+                  <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                    {p.loading ? t.walkRouteLoading : p.approximate ? t.walkRouteApproximateLabel : t.walkRouteSavedLabel}
+                  </span>
+                )}
+              </div>
               <p className="mt-0.5 text-muted-foreground">
-                {t.nearestStation}: {p.stationName} · {p.distanceText} · ~{p.walkText} {t.walkTime}
+                {t.nearestStation}: {p.stationName} · {p.approximate ? `${t.straightLineDistance}: ${p.distanceText}` : `${p.distanceText} · ${p.walkText} ${t.walkTime}`}
               </p>
+              {p.approximate && (
+                <p data-testid="map-walking-unavailable" className="mt-1 text-muted-foreground">
+                  {p.loading ? t.walkRouteLoading : t.walkRouteUnavailableLabel}
+                </p>
+              )}
               {p.tooFar && (
-                <p className="mt-0.5 font-medium text-amber-600 dark:text-amber-400">
-                  {t.tooFarFromStation} (~{p.walkText})
+                <p className="mt-0.5 font-medium text-muted-foreground">
+                  {t.longWalkConsiderTransport}
                 </p>
               )}
             </div>
@@ -537,7 +564,7 @@ export function MapPage() {
       </div>
 
       {/* Map mode toggle */}
-      <div className="absolute top-3 left-3 z-[500] flex overflow-hidden rounded-lg border border-border bg-background/90 shadow-sm backdrop-blur" role="group" aria-label={t.mapMode}>
+      <div className="absolute top-3 start-3 z-[500] flex overflow-hidden rounded-lg border border-border bg-background/90 shadow-sm backdrop-blur" role="group" aria-label={t.mapMode}>
         <button
           type="button"
           onClick={() => setMapMode("satellite")}
@@ -584,7 +611,6 @@ export function MapPage() {
             title={pickedLabel}
             stationName={pickedInfo.stationName}
             distanceText={pickedInfo.distanceText}
-            walkText={pickedInfo.walkText}
             destPrimary={!!initialParams.from}
             onChooseOrigin={() => chooseEndpoint("origin")}
             onChooseDest={() => chooseEndpoint("dest")}

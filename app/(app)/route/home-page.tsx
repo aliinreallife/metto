@@ -1,21 +1,21 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowUpDown,
-  Building2,
-  History,
   Loader2,
   ExternalLink,
   Database,
   LocateFixed,
   Map as MapIcon,
-  X,
 } from "lucide-react";
+import { RoutePlaceCard } from "@/components/route-place-card";
+import { RouteFields } from "@/components/route-fields";
 import { StationCombobox } from "@/components/station-combobox";
-import { MissedDeadlineCard, NoServiceCard, RoutePanel, WalkSuggestCard } from "@/components/route-panel";
+import { MissedDeadlineCard, NoServiceCard, PastTimeNotice, RoutePanel, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
 import { RatePromptHost } from "@/components/rate-prompt";
 import { RouteActions } from "@/components/route-actions";
 import { StationDetail } from "@/components/station-detail";
@@ -39,10 +39,7 @@ import { useHolidayData } from "@/lib/holidays/use-holiday-data";
 import { reverseGeocode, shortPlaceLabel } from "@/lib/geocoding";
 import {
   nearestStations,
-  formatDistance,
   haversineKm,
-  estimateWalkMinutes,
-  formatWalkTime,
   buildMapHref,
   encodePlacePin,
   parsePlaceParam,
@@ -55,6 +52,11 @@ import {
   type GeoErrorKind,
 } from "@/lib/geolocation";
 import { LocationErrorActions } from "@/components/location-error";
+import { useRouteClock } from "@/lib/use-route-clock";
+import { firstTehranTrainForRoute } from "@/lib/first-train";
+import { useTripWalking } from "@/lib/walking/use-walking-route";
+import type { WalkingRoute } from "@/lib/walking/route";
+import { WalkingRouteInfo } from "@/components/walking-route-info";
 
 export type PlaceInfo = {
   placeName: string;
@@ -130,14 +132,8 @@ export function HomePage() {
   const [planAtMs, setPlanAtMs] = useState<number | null>(
     () => parseTimeModeParams(searchParams).at?.getTime() ?? null,
   );
-  // Refreshing clock so a selected time visibly passes (past-time states).
-  // Only wired into advanced-mode routing; "now" never re-routes on a tick.
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (timeMode === "now") return;
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, [timeMode]);
+  const nowMs = useRouteClock();
+  // The clock marks stale results; only an explicit refresh replaces a Now journey.
 
   // Restore place pins from shareable URL params (?oPlat/oPlng/oPlabel…).
   const [originPlaceInfo, setOriginPlaceInfo] = useState<PlaceInfo | null>(() => {
@@ -207,10 +203,8 @@ export function HomePage() {
   }, [isFa]);
 
   useEffect(() => {
-    const title = isFa ? "مسیریابی مترو" : "Metro Route Planner";
-    const suffix = isFa ? " | متو" : " | metto";
-    document.title = title + suffix;
-  }, [isFa]);
+    document.title = viewDocumentTitle("tehran", "route", lang);
+  }, [lang]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -230,7 +224,7 @@ export function HomePage() {
 
   // Tick only invalidates advanced-mode routing (past transitions + plan
   // freshness); "now" keeps its historical compute-once behavior.
-  const planTick = timeMode === "now" ? 0 : nowMs;
+  const planTick = nowMs;
   // A selected time in the past is never silently clamped: the UI shows an
   // explicit "time has passed" state instead of routing from a moved instant.
   const isPastTime =
@@ -270,6 +264,16 @@ export function HomePage() {
     timeMode === "arrive" && !isPastTime && planAtMs !== null
       ? getArriveByViewState(route, nowRoute, planAtMs)
       : null;
+
+  // A first train must be after the unavailable plan (not merely after now),
+  // fit the existing seven-day planner horizon, and complete the full route.
+  const firstTrainAtMs = useMemo(() => {
+    if (!loaded || !originId || !destId || isPastTime ||
+      (route?.status !== "no_service" && arriveView?.kind !== "no_service")) return null;
+    return firstTehranTrainForRoute(
+      originId, destId, Math.max(nowMs, planAtMs ?? nowMs), nowMs, isHolidayDate,
+    );
+  }, [loaded, originId, destId, isPastTime, route, arriveView, nowMs, planAtMs, isHolidayDate]);
 
   // Rating usage: count one success per distinct settled planning that
   // genuinely produced a complete journey. Re-renders of the same route
@@ -347,6 +351,7 @@ export function HomePage() {
           nowMs={nowMs}
           isPastTime={isPastTime}
           arriveView={arriveView}
+          firstTrainAtMs={firstTrainAtMs}
           setTimeMode={setTimeMode}
           setPlanAtMs={setPlanAtMs}
           onUseNow={useNow}
@@ -418,6 +423,7 @@ function RouteView({
   nowMs,
   isPastTime,
   arriveView,
+  firstTrainAtMs,
   setTimeMode,
   setPlanAtMs,
   onUseNow,
@@ -442,6 +448,7 @@ function RouteView({
   nowMs: number;
   isPastTime: boolean;
   arriveView: ReturnType<typeof getArriveByViewState> | null;
+  firstTrainAtMs: number | null;
   setTimeMode: (mode: TimeMode) => void;
   setPlanAtMs: (ms: number | null) => void;
   onUseNow: () => void;
@@ -468,6 +475,19 @@ function RouteView({
   // Inline travel-time card expansion (active plans start expanded).
   // Edit-time entry points expand + scroll here instead of opening a modal.
   const [timeExpanded, setTimeExpanded] = useState(() => timeMode !== "now");
+  const originStationPoint = originId ? STATION_MAP.get(originId)?.location : null;
+  const destStationPoint = destId ? STATION_MAP.get(destId)?.location : null;
+  const originPoint = originPlaceInfo ?? originStationPoint;
+  const destPoint = destPlaceInfo ?? destStationPoint;
+  const walking = useTripWalking(originPoint, destPoint, originStationPoint, destStationPoint, route);
+  const walkVerdict = directWalkVerdict({
+    origin: originPoint, dest: destPoint,
+    sameStation: !!originId && originId === destId,
+    metroTotalSeconds: route?.status === "complete" ? route.totalSeconds : null,
+    initialWaitSeconds: route?.initialWaitSeconds,
+    accessMinutes: walking.accessMinutes,
+    walkingRoute: walking.accessApproximate ? null : walking.direct.route,
+  });
   const timeCardRef = useRef<HTMLDivElement>(null);
   const gpsLangRef = useRef(lang);
   // Latest lang for the async reverse-geocode callback (read long after render).
@@ -544,6 +564,10 @@ function RouteView({
     }
   }
 
+  // A map can show a single selected place and its station approach,
+  // same-station places, or a route whose trains are currently unavailable.
+  // Do not require a full metro topology just to open the map.
+  const hasMapSelection = !!(originId || destId || originPlaceInfo || destPlaceInfo);
   const mapHref = buildMapHref({
     from: originId,
     to: destId,
@@ -554,18 +578,13 @@ function RouteView({
       ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng, label: destPlaceInfo.placeName }
       : null,
   });
-  const showViewOnMap = originPlaceInfo !== null || destPlaceInfo !== null;
 
   return (
     <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain p-4 md:items-center md:p-8 lg:p-10">
       <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-2xl md:gap-5">
         <div className="flex flex-col gap-2.5">
-          <label htmlFor="origin-combobox" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground md:text-sm">
-            {t.from}
-          </label>
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <StationCombobox
+          <RouteFields lang={lang} originId="origin-combobox" destinationId="dest-combobox"
+            origin={<StationCombobox
                 id="origin-combobox"
                 value={originId}
                 onChange={(id) => {
@@ -576,42 +595,8 @@ function RouteView({
                 placeholder={t.origin}
                 lang={lang}
                 accentClass="bg-primary"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={locateOrigin}
-              disabled={locating}
-              aria-label={t.useMyLocation}
-              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-lg border border-border bg-background transition-colors hover:bg-accent disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              {locating ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <LocateFixed aria-hidden="true" className="size-4" />
-              )}
-            </button>
-          </div>
-          {originPlaceInfo && (
-            <PlaceCard
-              lang={lang}
-              info={originPlaceInfo}
-              onClear={clearOriginPlace}
-            />
-          )}
-          {gpsError && (
-            <LocationErrorActions
-              lang={lang}
-              kind={gpsError}
-              onRetry={locateOrigin}
-            />
-          )}
-          <label htmlFor="dest-combobox" className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:text-sm">
-            {t.to}
-          </label>
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <StationCombobox
+              />}
+            destination={<StationCombobox
                 id="dest-combobox"
                 value={destId}
                 onChange={(id) => {
@@ -622,25 +607,47 @@ function RouteView({
                 placeholder={t.destination}
                 lang={lang}
                 accentClass="bg-foreground"
-              />
-            </div>
-            <button
+              />}
+            originAction={<button
               type="button"
-              onClick={() => swap()}
-              aria-label={t.swap}
-              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-lg border border-border bg-background transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              onClick={locateOrigin}
+              disabled={locating}
+              aria-label={t.useMyLocation}
+              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-xl border border-border bg-card transition-colors hover:border-primary/30 hover:bg-accent active:bg-muted motion-reduce:transition-none disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <ArrowUpDown aria-hidden="true" className="size-4" />
-            </button>
-          </div>
-          {destPlaceInfo && (
+              {locating ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <LocateFixed aria-hidden="true" className="size-4" />
+              )}
+            </button>}
+            afterOrigin={<>{originPlaceInfo && (
+            <PlaceCard
+              lang={lang}
+              info={originPlaceInfo}
+              walkingRoute={walking.access.route}
+              walkingLoading={walking.access.loading}
+              onClear={clearOriginPlace}
+            />
+          )}
+          {gpsError && (
+            <LocationErrorActions
+              lang={lang}
+              kind={gpsError}
+              onRetry={locateOrigin}
+            />
+          )}</>}
+            afterDestination={destPlaceInfo && (
             <PlaceCard
               lang={lang}
               info={destPlaceInfo}
+              walkingRoute={walking.egress.route}
+              walkingLoading={walking.egress.loading}
               onClear={clearDestPlace}
             />
           )}
-          <div ref={timeCardRef} className="scroll-mt-4">
+            onSwap={swap} />
+          <div ref={timeCardRef} className="mt-2 scroll-mt-4 md:mt-3">
             <TravelTimeCard
               lang={lang}
               timeMode={timeMode}
@@ -652,14 +659,20 @@ function RouteView({
               onPlanAtMs={setPlanAtMs}
             />
           </div>
-          {showViewOnMap && (
-            <Link
+          {originPoint && destPoint && (originPlaceInfo || destPlaceInfo || walkVerdict) && (
+            <WalkingRouteInfo lang={lang}
+              loading={walking.direct.loading || walking.access.loading || walking.egress.loading}
+              hasPath={!!(walking.direct.route || walking.access.route || walking.egress.route)}
+              saved={walking.direct.saved || walking.access.saved || walking.egress.saved} />
+          )}
+          {hasMapSelection && (
+            <GuideLink
               href={mapHref}
-              className="flex items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:py-2.5 md:text-base"
+              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:py-2.5 md:text-base"
             >
               <MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
               {t.viewOnMap}
-            </Link>
+            </GuideLink>
           )}
         </div>
 
@@ -672,38 +685,8 @@ function RouteView({
         ) : null}
 
         {isPastTime ? (
-          <div
-            role="alert"
-            className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-3 md:px-4"
-          >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted">
-              <History aria-hidden="true" className="size-4 text-muted-foreground" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold">
-                {timeMode === "depart" ? t.timePassedTitle : t.arrivalPassedTitle}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {timeMode === "depart" ? t.timePassedBody : t.arrivalPassedBody}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-col gap-1.5">
-              <button
-                type="button"
-                onClick={onUseNow}
-                className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {t.useNow}
-              </button>
-              <button
-                type="button"
-                onClick={expandTimeCard}
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {t.editTime}
-              </button>
-            </div>
-          </div>
+          <PastTimeNotice lang={lang} mode={timeMode === "depart" ? "depart" : "arrive"}
+            onUseNow={onUseNow} onEditTime={expandTimeCard} />
         ) : arriveView && arriveView.kind === "missed" && planAtMs !== null ? (
           <MissedDeadlineCard
             lang={lang}
@@ -720,6 +703,12 @@ function RouteView({
               reachableUntil={arriveView.route.reachableUntil}
               isOrigin={arriveView.route.reachableUntilStationId === originId}
               onPlanAnotherTime={expandTimeCard}
+              firstTrainAtMs={firstTrainAtMs}
+              onFirstTrain={() => {
+                if (firstTrainAtMs === null) return;
+                setPlanAtMs(firstTrainAtMs);
+                setTimeMode("depart");
+              }}
             />
             {originId && (() => {
               const origin = STATION_MAP.get(originId);
@@ -735,6 +724,12 @@ function RouteView({
               reachableUntil={route.reachableUntil}
               isOrigin={route.reachableUntilStationId === originId}
               onPlanAnotherTime={expandTimeCard}
+              firstTrainAtMs={firstTrainAtMs}
+              onFirstTrain={() => {
+                if (firstTrainAtMs === null) return;
+                setPlanAtMs(firstTrainAtMs);
+                setTimeMode("depart");
+              }}
             />
             {originId && (() => {
               const origin = STATION_MAP.get(originId);
@@ -744,26 +739,8 @@ function RouteView({
           </>
         ) : route ? (
           <>
-            {(() => {
-              // Walk-vs-metro nudge through the shared verdict helper (same
-              // rule as the map): exact place coords when pinned, else
-              // station coords.
-              const verdict = directWalkVerdict({
-                origin: originPlaceInfo
-                  ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng }
-                  : originId ? STATION_MAP.get(originId)?.location ?? null : null,
-                dest: destPlaceInfo
-                  ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng }
-                  : destId ? STATION_MAP.get(destId)?.location ?? null : null,
-                sameStation: false,
-                metroTotalSeconds: route.totalSeconds,
-                accessMinutes: estimateWalkMinutes(
-                  (originPlaceInfo?.distanceKm ?? 0) + (destPlaceInfo?.distanceKm ?? 0),
-                ),
-              });
-              if (!verdict) return null;
-              return <WalkSuggestCard lang={lang} walkMin={verdict.walkMin} distanceKm={verdict.walkKm} />;
-            })()}
+            {walkVerdict && <WalkSuggestCard lang={lang} walkMin={walkVerdict.walkMin} distanceKm={walkVerdict.walkKm}
+              approximate={!walking.direct.route || walking.accessApproximate} />}
             <RoutePanel
               route={route}
               lang={lang}
@@ -793,39 +770,9 @@ function RouteView({
           </>
         ) : !selected ? (
           <>
-            {originId && destId && originId === destId && (() => {
-              // Same-station short-circuit never routes, so distinct exact
-              // pins would otherwise get no walk comparison at all.
-              const verdict = directWalkVerdict({
-                origin: originPlaceInfo
-                  ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng }
-                  : originId ? STATION_MAP.get(originId)?.location ?? null : null,
-                dest: destPlaceInfo
-                  ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng }
-                  : destId ? STATION_MAP.get(destId)?.location ?? null : null,
-                sameStation: true,
-                metroTotalSeconds: null,
-                accessMinutes: 0,
-              });
-              if (!verdict) return null;
-              return <WalkSuggestCard lang={lang} walkMin={verdict.walkMin} distanceKm={verdict.walkKm} />;
-            })()}
-            <div className="rounded-lg border border-dashed border-border bg-muted/30 px-3 py-6 text-center text-sm text-muted-foreground md:px-5 md:py-8 md:text-base">
-            <p>
-              {originId && destId && originId === destId
-                ? t.sameStation
-                : t.pickBoth}
-            </p>
-            {!originId && (
-              <p className="mt-2 flex flex-wrap items-center justify-center gap-1 text-xs">
-                {isFa ? "یا روی" : "or tap"}
-                <LocateFixed aria-hidden="true" className="inline size-3.5 shrink-0" />
-                {isFa
-                  ? "ضربه بزنید تا نزدیک‌ترین ایستگاه مبدأ شود"
-                  : "to set your nearest station as origin"}
-              </p>
-            )}
-          </div>
+            {walkVerdict?.kind === "same-station" && <WalkSuggestCard lang={lang} walkMin={walkVerdict.walkMin} distanceKm={walkVerdict.walkKm}
+              approximate={!walking.direct.route} sameStation />}
+            <SameStationNotice lang={lang} sameStation={!!originId && originId === destId} fromSelected={!!originId} />
           </>
         ) : null}
 
@@ -843,43 +790,11 @@ function RouteView({
 }
 
 
-function PlaceCard({
-  lang,
-  info,
-  onClear,
-}: {
-  lang: Lang;
-  info: PlaceInfo;
-  onClear: () => void;
+function PlaceCard({ lang, info, onClear, walkingRoute, walkingLoading }: {
+  lang: Lang; info: PlaceInfo; onClear: () => void; walkingRoute?: WalkingRoute | null; walkingLoading?: boolean;
 }) {
-  const t = STRINGS[lang];
-  const isFa = lang === "fa";
   const station = STATION_MAP.get(info.stationId);
-  const stationName = station ? (isFa ? station.name.fa : station.name.en) : info.stationId;
-  const walkMin = estimateWalkMinutes(info.distanceKm);
-
-  // Warnings live on the /map page only — this card stays a single line.
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm md:gap-3 md:px-4 md:py-2.5 md:text-base">
-      <Building2 aria-hidden="true" className="size-4 shrink-0 text-primary md:size-5" />
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-medium">{info.placeName}</span>
-        <span aria-hidden="true" className="mx-1.5 text-muted-foreground">→</span>
-        <span>
-          {t.nearestStation}: <span className="font-medium">{stationName}</span>
-        </span>
-        <span className="ms-1.5 text-muted-foreground">
-          {" "}({formatDistance(info.distanceKm, lang)} · ~{formatWalkTime(walkMin, lang)} {t.walkTime})
-        </span>
-      </span>
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label={t.clear}
-        className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        <X aria-hidden="true" className="size-3.5" />
-      </button>
-    </div>
-  );
+  return <RoutePlaceCard lang={lang} placeName={info.placeName}
+    stationName={station?.name[lang] ?? info.stationId} distanceKm={info.distanceKm}
+    onClear={onClear} walkingRoute={walkingRoute} walkingLoading={walkingLoading} />;
 }

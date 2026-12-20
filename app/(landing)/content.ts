@@ -125,7 +125,7 @@ const fa = {
     storyTitle: "چطور بدون اینترنت کار می‌کند؟",
     story: [
       { title: "یک بار باز کن", desc: "روی وای‌فای یا دیتا، فقط یک بار متو را باز کن." },
-      { title: "خودش ذخیره می‌شود", desc: "نقشه، ۱۵۱ ایستگاه و زمان‌بندی‌ها روی گوشی‌ات می‌مانند." },
+      { title: "خودش ذخیره می‌شود", desc: "نقشه، ایستگاه‌ها و زمان‌بندی‌های تهران روی گوشی‌ات می‌مانند." },
       { title: "زیر زمین باز می‌شود", desc: "دفعه بعد، حتی بدون یک خط آنتن، همه چیز آماده است." },
     ],
     storyNote: "فقط زمان لحظه‌ای قطار بعدی به اینترنت نیاز دارد؛ مسیر و نقشه همیشه هستند.",
@@ -184,7 +184,7 @@ const fa = {
       },
       {
         q: "داده‌ها از کجاست؟",
-        a: "ایستگاه‌ها و خط‌ها از مجموعه‌داده باز mostafa-kheibary گرفته شده و زمان‌بندی‌ها بر اساس اطلاعات اعلام‌شده شرکت مترو است. اگر جایی اشتباه دیدی، روی گیت‌هاب بگو تا درستش کنیم.",
+        a: "داده‌های شهرها در metto-data گردآوری و نگهداری می‌شوند و منابع هر شهر هم همان‌جا ثبت شده‌اند. اگر جایی اشتباه دیدی، روی گیت‌هاب بگو تا درستش کنیم.",
       },
     ],
     more: "چیز دیگری می‌خواهی بدانی؟",
@@ -340,7 +340,7 @@ const en: typeof fa = {
     storyTitle: "How does it work with no internet?",
     story: [
       { title: "Open it once", desc: "On Wi-Fi or data, just open metto one time." },
-      { title: "It saves itself", desc: "The map, all 151 stations and the timetables stay on your phone." },
+      { title: "It saves itself", desc: "Tehran's map, station data and timetables stay on your phone." },
       { title: "It opens underground", desc: "Next time, even with zero bars, everything is ready." },
     ],
     storyNote: "Only the live next-train time needs a connection; routes and the map are always there.",
@@ -399,7 +399,7 @@ const en: typeof fa = {
       },
       {
         q: "Where does the data come from?",
-        a: "Stations and lines come from the open dataset by mostafa-kheibary, and timetables follow the metro company's published information. Spotted a mistake? Say so on GitHub and we will fix it.",
+        a: "City data is collected and maintained in metto-data, with the original sources recorded for each city. Spotted a mistake? Say so on GitHub and we will fix it.",
       },
     ],
     more: "Anything else you want to know?",

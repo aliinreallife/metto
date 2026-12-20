@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
+import styles from "./real-map.module.css"
 import { Plus, Minus, LocateFixed, Loader2, X } from "lucide-react"
 import { LINE_COLORS } from "@/lib/metro/lines";
 import {
@@ -18,18 +19,36 @@ import {
   type DotObstacle,
   type LabelCandidate,
 } from "@/lib/map/label-placement";
-import type { MetroStation } from "@/lib/metro/types";
-import { STATION_MAP, type RouteResult } from "@/lib/route"
+
+import { STATION_MAP } from "@/lib/route"
 import { STRINGS, type Lang } from "@/lib/i18n"
 import { classifyGeoError, getCurrentPositionTolerant, type GeoErrorKind } from "@/lib/geolocation"
 import { LocationErrorActions } from "@/components/location-error"
 import { useConnectivity, type ConnectivityState } from "@/lib/offline/use-connectivity"
 import { cn } from "@/lib/utils"
 
+export type MapStation = { id: string; name: { fa: string; en: string }; location: { lat: number; lng: number }; status: string };
+export type MapNetwork = {
+  /** Sparse review networks can show station labels at a wider view. */
+  labelMinZoom?: number;
+  /** Map-only source-reported infrastructure; never used by route selection. */
+  construction?: { id: string; coordinates: [number, number][]; color: string }[];
+  futureStops?: {id:string;names:{fa:string;en:string};location:{lat:number;lng:number};color:string;lineLabel:{fa:string;en:string}}[];
+  stations: MapStation[];
+  stationMap: Map<string, MapStation>;
+  edges: { a: string; b: string; line: string | number; status: string; coordinates?: [number, number][] }[];
+  colors: Record<string, string>;
+  stationLines: (id: string) => (string | number)[];
+  isInterchange: (id: string) => boolean;
+  isTerminal: (id: string) => boolean;
+};
+export type MapRoute = { path: string[]; hops: { from: string; to: string; line: string | number }[] };
+
 type Props = {
+  network?: MapNetwork
   lang: Lang
   mapMode: "satellite" | "minimalist"
-  route: RouteResult | null
+  route: MapRoute | null
   originId: string | null
   destId: string | null
   selectedId: string | null
@@ -40,7 +59,8 @@ type Props = {
   pendingPick?: { lat: number; lng: number; label: string } | null
   /** Pre-decided direct walk line (shared verdict helper): when present it
    *  replaces the pin-to-station stubs. */
-  directWalk?: { from: { lat: number; lng: number }; to: { lat: number; lng: number } } | null
+  directWalk?: { from: { lat: number; lng: number }; to: { lat: number; lng: number }; coordinates?: [number, number][] } | null
+  walkingPaths?: { origin?: [number, number][]; dest?: [number, number][] }
   /** True when walking is the recommendation: show the network as context, not a highlighted route. */
   deemphasizeMetro?: boolean
   /** Map-local clear control (rendered with the zoom/locate stack). */
@@ -62,14 +82,18 @@ const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_BASEMAP_KEY
 // watermark) — far better than a blank map. Append the key only when set,
 // and never gate layer creation on it: a missing key must degrade to
 // watermarked tiles, not to zero tile layers (white/blank background).
+// CARTO's dark_all raster has dark Persian text baked into dark roads.
+// Normalize the labeled light palette to dark in .metto-minimalist-tiles:
+// one tile layer, readable names, and the same bounded offline cache.
+// Station/pin labels keep their own self-hosted Vazirmatn styling.
 const MINIMALIST_URL = CARTO_KEY
-  ? `https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`
-  : `https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png`
+  ? `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`
+  : `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png`
 const MINIMALIST_ATTR =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>'
 
 // Fallback behind the tiles while they load (or when offline/blocked).
-// Must match the CARTO dark_matter base so minimalist mode never flashes
+// Keep the backdrop dark while the normalized tiles load, without flashing
 // the pale Leaflet/page background through tile gaps.
 export const MINIMALIST_BG = "#151515"
 
@@ -142,7 +166,7 @@ function buildLabelIcon(
   })
 }
 
-export function RealMap({ lang, mapMode, route, originId, destId, selectedId, onSelect, onPickPoint, onClearRoute, showClearRoute, initialCenter, initialZoom, onViewChange, placeMarkers, pendingPick, directWalk, deemphasizeMetro = false }: Props) {
+export function RealMap({ lang, mapMode, route, originId, destId, selectedId, onSelect, onPickPoint, onClearRoute, showClearRoute, initialCenter, initialZoom, onViewChange, placeMarkers, pendingPick, directWalk, walkingPaths, deemphasizeMetro = false, network }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const overlayRef = useRef<L.LayerGroup | null>(null)
@@ -157,7 +181,7 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
   const prevAnchorRef = useRef<Map<string, Anchor>>(new Map())
   const hoveredRef = useRef<string | null>(null)
   const scheduleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const markersRef = useRef<Map<string, { marker: L.CircleMarker; station: MetroStation; radius: number }>>(new Map())
+  const markersRef = useRef<Map<string, { marker: L.CircleMarker; station: MapStation; radius: number }>>(new Map())
   const initialMapModeRef = useRef(mapMode)
   // Render-write is load-bearing: the mount effect below reads this before
   // any effect could run, so an effect assignment could arrive too late.
@@ -197,7 +221,12 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     connectivity === "checking" ? null : connectivity,
   )
 
-  const edges = useMemo(() => buildMapEdges(), [])
+  const edges = useMemo<MapNetwork["edges"]>(() => network?.edges ?? buildMapEdges(), [network])
+  const stationMap = network?.stationMap ?? STATION_MAP
+  const stationLines = network?.stationLines ?? getStationLines
+  const interchangeAt = network?.isInterchange ?? isInterchange
+  const terminalAt = network?.isTerminal ?? ((id: string) => getStationTerminalRoutes(id).length > 0)
+  const colors: Record<string, string> = network?.colors ?? LINE_COLORS
   const routeStations = useMemo(() => new Set(route?.path ?? []), [route])
   const routeEdgeKeys = useMemo(() => {
     const set = new Set<string>()
@@ -283,12 +312,12 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
       const isHovered = id === currentHovered
       const isEndpoint = hasEndpoints && (id === currentOrigin || id === currentDest)
       const isOnRoute = currentRoute.has(id)
-      const interchange = isInterchange(id)
+      const interchange = interchangeAt(id)
 
       // Zoom pre-filter: becoming a candidate does NOT guarantee rendering;
       // the collision engine may still hide lower-priority labels.
       let candidate = isSelected || isHovered || isEndpoint || isOnRoute
-      if (!candidate && zoom >= 14) candidate = true
+      if (!candidate && zoom >= (network?.labelMinZoom ?? 14)) candidate = true
       else if (!candidate && zoom >= 12 && interchange) candidate = true
       if (!candidate) continue
 
@@ -309,7 +338,7 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
         priority = LABEL_PRIORITY.route
       } else if (interchange) {
         priority = LABEL_PRIORITY.interchange
-      } else if (getStationTerminalRoutes(id).length > 0) {
+      } else if (terminalAt(id)) {
         priority = LABEL_PRIORITY.terminal
       }
       candidates.push({
@@ -418,6 +447,11 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
       attributionControl: true,
     })
 
+    if (network?.stations.length) map.fitBounds(L.latLngBounds([
+      ...network.stations.map(s => [s.location.lat, s.location.lng] as [number, number]),
+      ...(network.construction?.flatMap(section => section.coordinates) ?? []),
+    ]), { padding: [28, 28], maxZoom: 13 })
+
     // Start in the current map mode (no full remount needed when toggling later)
     const tileLayer = L.tileLayer(SATELLITE_URL, {
       maxZoom: 18,
@@ -432,6 +466,7 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     labelsLayerRef.current = labelsLayer
 
     const minimalistLayer = L.tileLayer(MINIMALIST_URL, {
+      className: cn("metto-minimalist-tiles", styles.basemap),
       maxZoom: 20,
       attribution: MINIMALIST_ATTR,
       subdomains: "abcd",
@@ -562,6 +597,29 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     }
   }, [mapMode])
 
+  const hasWalkingPath = !!(directWalk?.coordinates?.length || walkingPaths?.origin?.length || walkingPaths?.dest?.length)
+  const hasConstruction = !!network?.construction?.length
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !hasConstruction || mapMode !== "satellite") return
+    const source = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    map.attributionControl.addAttribution(source)
+    return () => { map.attributionControl.removeAttribution(source) }
+  }, [hasConstruction, mapMode])
+  // Walking sources share the basemap's compact attribution control instead
+  // of covering the map with another card. Satellite imagery has no OSM
+  // attribution of its own, so include the pedestrian map source there too.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !hasWalkingPath) return
+    const sources = [
+      `<a href="https://openrouteservice.org/" target="_blank" rel="noopener noreferrer">openrouteservice<span class="sr-only"> — ${STRINGS[lang].opensInNewTab}</span></a>`,
+    ]
+    if (mapMode === "satellite") sources.push('&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>')
+    for (const source of sources) map.attributionControl.addAttribution(source)
+    return () => { for (const source of sources) map.attributionControl.removeAttribution(source) }
+  }, [hasWalkingPath, lang, mapMode])
+
   // Retry the active basemap layer(s) when EFFECTIVE connectivity returns,
   // so tiles that failed while offline start loading without any zoom/pan
   // gesture. Runs only on a settled offline → online transition of the
@@ -588,24 +646,45 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     layer.clearLayers()
     const hasRoute = !!route
 
+    // Separate reference geometry has no station IDs and cannot become a trip.
+    for (const section of network?.construction ?? []) {
+      L.polyline(section.coordinates, {
+        color: section.color,
+        weight: 3,
+        opacity: hasRoute || deemphasizeMetro ? 0.3 : 0.65,
+        dashArray: "3 7",
+        interactive: false,
+        className: "metto-construction-section",
+      }).addTo(layer)
+    }
+
+    for (const stop of network?.futureStops ?? []) {
+      const label = document.createElement("span");
+      label.textContent = `${stop.names[lang]} · ${stop.lineLabel[lang]} · ${STRINGS[lang].planned}`;
+      const marker = L.circleMarker([stop.location.lat,stop.location.lng],{radius:4,color:stop.color,weight:1.5,dashArray:"3 3",fillColor:"var(--card)",fillOpacity:0,bubblingMouseEvents:false,className:"metto-future-stop"}).bindTooltip(label).addTo(layer);
+      const element=marker.getElement();
+      if(element){element.setAttribute("data-future-stop-id",stop.id);element.setAttribute("tabindex","0");element.setAttribute("role","img");element.setAttribute("aria-label",label.textContent);element.addEventListener("focus",()=>marker.openTooltip());element.addEventListener("blur",()=>marker.closeTooltip());}
+    }
+
     // Lines. Under-construction segments render dotted so track construction
     // is visually distinct from station construction.
     for (const e of edges) {
-      const a = STATION_MAP.get(e.a)
-      const b = STATION_MAP.get(e.b)
+      const a = stationMap.get(e.a)
+      const b = stationMap.get(e.b)
       if (!a || !b) continue
       const inRoute = routeEdgeKeys.has([e.a, e.b].sort().join("|") + "|" + e.line)
-      const underConstruction = e.status !== "operational"
+      const underConstruction = e.status !== "operational" && !e.status.startsWith("review_")
       L.polyline(
-        [
+        e.coordinates ?? [
           [a.location.lat, a.location.lng],
           [b.location.lat, b.location.lng],
         ],
         {
-          color: LINE_COLORS[e.line],
+          color: colors[e.line],
           weight: inRoute ? 6 : 4,
           opacity: hasRoute ? (inRoute ? 1 : 0.25) : deemphasizeMetro ? 0.2 : underConstruction ? 0.55 : 0.85,
           dashArray: underConstruction ? "2 6" : undefined,
+          className: e.coordinates ? "metto-source-track" : undefined,
         },
       ).addTo(layer)
     }
@@ -616,27 +695,29 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     // click/hover, and names render in the dedicated label layer via the
     // screen-space placement engine (updateStationLabels).
     markersRef.current.clear()
-    const dotRadius = (s: MetroStation) => {
+    const dotRadius = (s: MapStation) => {
       const endpoint = originId && destId && originId !== destId && (s.id === originId || s.id === destId)
       if (endpoint) return 8
-      if (isInterchange(s.id)) return 6
+      if (interchangeAt(s.id)) return 6
       return 4
     }
-    for (const s of getAllStations()) {
-      const lines = getStationLines(s.id)
+    const focusedId = document.activeElement?.getAttribute("data-station-id")
+    for (const s of network?.stations ?? getAllStations()) {
+      const lines = stationLines(s.id)
       const firstLine = lines[0]
-      const interchange = isInterchange(s.id)
+      const interchange = interchangeAt(s.id)
       const onRoute = routeStations.has(s.id)
       const isEndpoint = originId && destId && originId !== destId && (s.id === originId || s.id === destId)
       const dim = hasRoute && !onRoute
-      const underConstruction = s.status !== "operational"
+      const reviewOnly = s.status.startsWith("review_")
+      const underConstruction = s.status !== "operational" && !reviewOnly
       const radius = dotRadius(s)
       const marker = L.circleMarker([s.location.lat, s.location.lng], {
         radius,
-        color: isEndpoint ? "#cc0e2d" : interchange ? "#111" : LINE_COLORS[firstLine],
+        color: isEndpoint ? "#cc0e2d" : interchange ? "#111" : colors[firstLine],
         weight: underConstruction ? 1.5 : isEndpoint ? 3 : interchange ? 2 : 1.5,
-        dashArray: underConstruction ? "3 3" : undefined,
-        fillColor: underConstruction ? "transparent" : interchange ? "#fff" : LINE_COLORS[firstLine],
+        dashArray: underConstruction || reviewOnly ? "3 3" : undefined,
+        fillColor: underConstruction ? "transparent" : interchange ? "#fff" : colors[firstLine],
         fillOpacity: underConstruction ? 0 : dim ? 0.3 : 1,
         opacity: dim ? 0.4 : 1,
         interactive: true,
@@ -661,6 +742,27 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
       })
       markersRef.current.set(s.id, { marker, station: s, radius })
       marker.addTo(layer)
+      // The same visible dot/label engine serves every city. New catalog maps
+      // also expose a 44px keyboard and touch target without changing the dot.
+      if (network) {
+        const hit = L.marker([s.location.lat, s.location.lng], {
+          icon: L.divIcon({ className: "city-station-hit", html: "", iconSize: [44, 44], iconAnchor: [22, 22] }),
+          keyboard: true,
+        }).addTo(layer).on("click", () => onSelect(s.id));
+        hit.on("mouseover", () => marker.fire("mouseover"));
+        hit.on("mouseout", () => marker.fire("mouseout"));
+        const element = hit.getElement();
+        if (element) {
+          element.setAttribute("aria-label", `${s.name[lang]}${reviewOnly ? ` · ${t.cityBoardingUnknown}` : underConstruction ? ` · ${t.underConstruction}` : ""}`);
+          element.setAttribute("data-station-id", s.id);
+          element.addEventListener("keydown", event => {
+            if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.stopPropagation(); onSelect(s.id); }
+          });
+          element.addEventListener("focus", () => marker.fire("mouseover"));
+          element.addEventListener("blur", () => marker.fire("mouseout"));
+          if (focusedId === s.id) element.focus({ preventScroll: true });
+        }
+      }
     }
 
     // (Re)run placement for the current zoom/route/selection/language.
@@ -669,19 +771,25 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     // Re-add GPS marker on top if it exists
     if (gpsMarkerRef.current) gpsMarkerRef.current.addTo(layer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scheduleLabels is an imperative Leaflet helper (new identity every render); the listed inputs are the real triggers.
-  }, [edges, route, routeStations, routeEdgeKeys, originId, destId, selectedId, isFa, onSelect, deemphasizeMetro])
+  }, [edges, route, routeStations, routeEdgeKeys, originId, destId, selectedId, isFa, onSelect, deemphasizeMetro, network, stationMap, stationLines, interchangeAt, colors, lang, t.underConstruction])
 
-  // Fit to the route bounds when it changes (no place pins: keep old behavior).
+  // Recomputed live timetables must never recenter a map the user has panned.
+  const lastRouteFitRef = useRef<string | null>(null)
+  const lastPlaceFitRef = useRef<string | null>(null)
+  // Fit when the actual path changes, not whenever its departure minute changes.
   useEffect(() => {
     const map = mapRef.current
     if (!map || !route || route.path.length === 0) return
     if (placeMarkers && placeMarkers.length > 0) return
+    const fitKey = route.path.join("|")
+    if (lastRouteFitRef.current === fitKey) return
+    lastRouteFitRef.current = fitKey
     const pts = route.path
-      .map((id) => STATION_MAP.get(id))
+      .map((id) => stationMap.get(id))
       .filter(Boolean)
       .map((s) => [s!.location.lat, s!.location.lng] as [number, number])
     if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 14 })
-  }, [route, placeMarkers])
+  }, [route, placeMarkers, stationMap])
 
   // Render place markers when placeMarkers prop changes.
   useEffect(() => {
@@ -691,61 +799,47 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
 
     layer.clearLayers()
 
-    if (!placeMarkers || placeMarkers.length === 0) return
+    if (!placeMarkers?.length && !directWalk) return
 
-    // No pin markers: places are marked by their engine label plus the
-    // dashed walk connector below. GPS keeps its blue dot.
-    // Direct pin-to-pin walk line, decided by the caller through the shared
-    // verdict helper: this component only renders it. It replaces the two
-    // pin-to-station stubs, which would otherwise route the picture back
-    // into a slower metro ride.
-    const originPm = placeMarkers.find((pm) => pm.role === "origin")
-    const destPm = placeMarkers.find((pm) => pm.role === "dest")
-    const directWalkLine =
-      originPm && destPm && directWalk
-        ? { from: originPm, to: destPm }
-        : null
     const pts: [number, number][] = []
-    if (directWalkLine) {
-      pts.push([directWalkLine.from.lat, directWalkLine.from.lng])
-      pts.push([directWalkLine.to.lat, directWalkLine.to.lng])
-      L.polyline(
-        [
-          [directWalkLine.from.lat, directWalkLine.from.lng],
-          [directWalkLine.to.lat, directWalkLine.to.lng],
-        ],
-        {
-          color: "#a3a3a3",
-          weight: 3,
-          opacity: 0.9,
-          dashArray: "6 6",
-          // Display-only connector: clicks pass through to point picking.
-          interactive: false,
-        },
-      ).addTo(layer)
+    const drawWalk = (from: { lat: number; lng: number }, to: { lat: number; lng: number }, coordinates: [number, number][] | undefined, color: string) => {
+      // Do not draw a straight line across streets, buildings or motorways
+      // when the pedestrian provider cannot verify the route. Both endpoints
+      // still contribute to the camera bounds, and the place card explains
+      // that there are no usable walking directions.
+      if (!coordinates || coordinates.length < 2) {
+        pts.push([from.lat, from.lng], [to.lat, to.lng])
+        return
+      }
+      const path: [number, number][] = coordinates.map(([lng, lat]) => [lat, lng])
+      L.polyline(path, {
+        color, weight: 3, opacity: 0.9, interactive: false, smoothFactor: 0,
+        className: "metto-walking-path",
+      }).addTo(layer)
+      // Only the server-validated, short endpoint snaps remain dashed.
+      // Their straight sections are explicitly *not* verified footpaths.
+      const approaches: [number, number][][] = [
+        [[from.lat, from.lng], path[0]],
+        [path[path.length - 1], [to.lat, to.lng]],
+      ]
+      for (const approach of approaches) {
+        if (approach[0][0] === approach[1][0] && approach[0][1] === approach[1][1]) continue
+        L.polyline(approach, { color, weight: 2, dashArray: "3 5", interactive: false,
+          className: "metto-walking-approximation" }).addTo(layer)
+      }
+      pts.push([from.lat, from.lng], ...path, [to.lat, to.lng])
+    }
+    if (directWalk) {
+      drawWalk(directWalk.from, directWalk.to, directWalk.coordinates, "#a3a3a3")
     } else {
-      for (const pm of placeMarkers) {
+      for (const pm of placeMarkers ?? []) {
+        const st = pm.stationId ? stationMap.get(pm.stationId) : null
         pts.push([pm.lat, pm.lng])
-
-        // Dashed "walk" connector from the searched place to its station.
-        const st = pm.stationId ? STATION_MAP.get(pm.stationId) : null
-        if (st) {
-          L.polyline(
-            [
-              [pm.lat, pm.lng],
-              [st.location.lat, st.location.lng],
-            ],
-            {
-              color: pm.role === "origin" ? "#22c55e" : "#ef4444",
-              weight: 3,
-              opacity: 0.9,
-              dashArray: "6 6",
-              // Display-only connector: clicks pass through to point picking.
-              interactive: false,
-            },
-          ).addTo(layer)
-          pts.push([st.location.lat, st.location.lng])
-        }
+        if (!st) continue
+        const coordinates = pm.role === "origin" ? walkingPaths?.origin : walkingPaths?.dest
+        const from = pm.role === "origin" ? pm : st.location
+        const to = pm.role === "origin" ? st.location : pm
+        drawWalk(from, to, coordinates, pm.role === "origin" ? "#22c55e" : "#ef4444")
       }
     }
 
@@ -753,17 +847,21 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
     // far from its station still shows the line).
     if (route && route.path.length > 0) {
       for (const id of route.path) {
-        const st = STATION_MAP.get(id)
+        const st = stationMap.get(id)
         if (st) pts.push([st.location.lat, st.location.lng])
       }
     }
 
-    if (pts.length === 1) {
-      map.setView(pts[0], 14)
-    } else if (pts.length > 1) {
-      map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 14 })
+    const fitKey = JSON.stringify({ places: placeMarkers?.map((p) => [p.lat, p.lng, p.stationId, p.role]), path: route?.path, walk: directWalk ? [directWalk.from, directWalk.to] : null })
+    if (lastPlaceFitRef.current !== fitKey) {
+      lastPlaceFitRef.current = fitKey
+      if (pts.length === 1) {
+        map.setView(pts[0], 14)
+      } else if (pts.length > 1) {
+        map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 14 })
+      }
     }
-  }, [placeMarkers, route, directWalk])
+  }, [placeMarkers, route, directWalk, walkingPaths, stationMap])
 
   // Pending arbitrary pick: exact-coordinate marker in its own layer. The
   // label goes through the shared engine (pendingPick extra above), so it
@@ -844,6 +942,12 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
         ref={containerRef}
         className="h-full w-full"
         aria-label="Metro on real map"
+        aria-description={onPickPoint ? t.mapPickKeyboardHint : undefined}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget || !onPickPointRef.current || (event.key !== "Enter" && event.key !== " ")) return;
+          const center = mapRef.current?.getCenter();
+          if (center) { event.preventDefault(); onPickPointRef.current(center.lat, center.lng); }
+        }}
         style={mapMode === "minimalist" ? { backgroundColor: MINIMALIST_BG } : undefined}
       />
       {gpsError && (
@@ -851,7 +955,7 @@ export function RealMap({ lang, mapMode, route, originId, destId, selectedId, on
           <LocationErrorActions lang={lang} kind={gpsError} onRetry={locateMe} />
         </div>
       )}
-      <div className="absolute bottom-3 right-3 z-[1000] flex flex-col gap-1.5">
+      <div className={cn("absolute end-3 z-[1000] flex flex-col gap-1.5", selectedId || pendingPick ? "top-3" : "bottom-3")}>
         {showClearRoute && onClearRoute && (
           <MapBtn label={t.clearRoute} onClick={onClearRoute} testId="map-clear-route">
             <X aria-hidden="true" className="size-4" />

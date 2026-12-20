@@ -1,10 +1,14 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
-import { loadScheduleData, refreshScheduleData } from "@/lib/schedule-utils";
+import { loadScheduleData } from "@/lib/schedule-utils";
+import { queueBackgroundScheduleRefresh } from "@/lib/schedule/background-refresh";
 import { isAndroidTwa } from "@/lib/twa";
 import { WebMcpRegistrar } from "@/components/web-mcp";
+import { usePathname } from "next/navigation";
+import { watchForAppUpdates } from "@/lib/offline/check-for-update";
+import { CITIES, cityFromPath, type CityId } from "@/lib/cities";
 
 type PlacePin = {
   lat: number;
@@ -13,6 +17,7 @@ type PlacePin = {
 };
 
 type MetroContextValue = {
+  cityIds: CityId[];
   lang: Lang;
   setLang: (l: Lang) => void;
   mapMode: "satellite" | "minimalist";
@@ -57,7 +62,14 @@ export function useMetro() {
   return ctx;
 }
 
-export function MetroProvider({ children }: { children: ReactNode }) {
+export function MetroProvider({ children, cityIds = ["tehran"] }: { children: ReactNode; cityIds?: CityId[] }) {
+  const enabledCityIds = useMemo(() => CITIES.filter(c => cityIds.includes(c.slug)).map(c => c.slug), [cityIds]);
+  const pathname = usePathname();
+  // The new city preview has its own data and no timetable/MCP integration.
+  // Never advertise Tehran tools or prime its timetable on another city's screen.
+  const tehranScope =
+    !pathname?.startsWith("/preview/") &&
+    cityFromPath(pathname ?? "/") === "tehran";
   const [lang, setLangState] = useState<Lang>("fa");
   const [mapMode, setMapModeState] = useState<"satellite" | "minimalist">("minimalist");
   const [originId, setOriginId] = useState<string | null>(null);
@@ -74,7 +86,7 @@ export function MetroProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => {
       void loadScheduleData().then(
         () => {
-          void refreshScheduleData();
+          queueBackgroundScheduleRefresh();
         },
         () => {
           if (attempt + 1 < delays.length) prime(attempt + 1);
@@ -93,7 +105,12 @@ export function MetroProvider({ children }: { children: ReactNode }) {
     // "Turn on location" action without waiting on first failure.
     void isAndroidTwa();
     const saved = localStorage.getItem("lang");
-    if (saved === "en" || saved === "fa") setLangState(saved);
+    const requested = new URLSearchParams(window.location.search).get("lang");
+    if (requested === "en" || requested === "fa") {
+      setLangState(requested);
+      localStorage.setItem("lang", requested);
+    }
+    else if (saved === "en" || saved === "fa") setLangState(saved);
     const savedMode = localStorage.getItem("mapMode");
     if (savedMode === "satellite" || savedMode === "minimalist") setMapModeState(savedMode);
     else if (savedMode === "schematic") setMapModeState("minimalist");
@@ -105,12 +122,13 @@ export function MetroProvider({ children }: { children: ReactNode }) {
     if (savedOriginPlace) setOriginPlace((prev) => prev ?? savedOriginPlace);
     const savedDestPlace = readPlacePin("route.destPlace");
     if (savedDestPlace) setDestPlace((prev) => prev ?? savedDestPlace);
+    if (!tehranScope) return;
     loadScheduleData()
       // Start from last-known-good/bundled immediately; adopt a newer
       // validated timetable in the background without blocking first paint.
       .then(
         () => {
-          void refreshScheduleData();
+          queueBackgroundScheduleRefresh();
         },
         () => {
           // First attempt failed (offline boot before the SW takes over,
@@ -126,7 +144,7 @@ export function MetroProvider({ children }: { children: ReactNode }) {
       // loadScheduleData dedupes concurrent attempts internally.
       void loadScheduleData().then(
         () => {
-          void refreshScheduleData();
+          queueBackgroundScheduleRefresh();
         },
         () => {
           primeScheduleWithRetry(0);
@@ -137,7 +155,9 @@ export function MetroProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener("online", onOnline);
     };
-  }, [primeScheduleWithRetry]);
+  }, [primeScheduleWithRetry, tehranScope]);
+
+  useEffect(() => watchForAppUpdates(), []);
 
   // Keep <html lang/dir> in sync with app language on every app route.
   // This is the shared boundary, so /stations, /nearby, and /map get it
@@ -175,8 +195,8 @@ export function MetroProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <MetroContext.Provider value={{ lang, setLang, mapMode, setMapMode, originId, setOriginId, destId, setDestId, originPlace, setOriginPlace, destPlace, setDestPlace }}>
-      <WebMcpRegistrar />
+    <MetroContext.Provider value={{ cityIds: enabledCityIds, lang, setLang, mapMode, setMapMode, originId, setOriginId, destId, setDestId, originPlace, setOriginPlace, destPlace, setDestPlace }}>
+      {tehranScope && <WebMcpRegistrar />}
       {children}
     </MetroContext.Provider>
   );

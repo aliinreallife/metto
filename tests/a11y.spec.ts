@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { networkSafeTest as test } from "./helpers/walking";
 import AxeBuilder from "@axe-core/playwright";
 
 // Accessibility gate for the route-search flow.
@@ -11,9 +12,8 @@ import AxeBuilder from "@axe-core/playwright";
 const ROUTES = ["/route", "/stations", "/nearby", "/map"] as const;
 
 async function waitForAppReady(page: import("@playwright/test").Page, route: string) {
-  // Readiness markers instead of fixed sleeps (#43 test hardening):
-  // main landmark + app chrome must be attached/visible, then hydration
-  // settles via network idle. Map needs longer for tile vectors.
+  // Readiness markers instead of fixed sleeps or networkidle (background SW
+  // precaching can delay networkidle without reflecting UI readiness).
   await page.goto(route, { waitUntil: "domcontentloaded" });
   const main = page.locator("main#main-content, main").first();
   await expect(main).toBeAttached({ timeout: 15_000 });
@@ -21,19 +21,21 @@ async function waitForAppReady(page: import("@playwright/test").Page, route: str
   // Footer is mobile-only (md:hidden) — assert attachment, not visibility,
   // so the gate works on both mobile and desktop viewports.
   await expect(page.locator("footer.fixed.bottom-0").first()).toBeAttached({ timeout: 15_000 });
-  try {
-    await page.waitForLoadState("networkidle", { timeout: route === "/map" ? 15_000 : 8_000 });
-  } catch {
-    // Offline-first precache can keep networkidle from firing; markers above are the gate.
-  }
-  if (route === "/map") {
+  if (route === "/route") {
+    await expect(page.locator("#origin-combobox")).toBeVisible({ timeout: 15_000 });
+  } else if (route === "/stations") {
+    await expect(
+      page.getByRole("textbox", { name: /جستجوی ایستگاه|Search stations/ }),
+    ).toBeVisible({ timeout: 15_000 });
+  } else if (route === "/nearby") {
+    await expect(
+      page.getByRole("main").locator('button[aria-haspopup="listbox"]').first(),
+    ).toBeVisible({ timeout: 15_000 });
+  } else if (route === "/map") {
     // Map vectors hydrate lazily — wait for canvas or Leaflet container.
-    const mapReady = page.locator(".leaflet-container, canvas").first();
-    try {
-      await expect(mapReady).toBeVisible({ timeout: 10_000 });
-    } catch {
-      // Fall through: axe gate still validates landmarks even if tiles are slow.
-    }
+    await expect(page.locator(".leaflet-container, canvas").first()).toBeVisible({
+      timeout: 15_000,
+    });
   }
 }
 
@@ -215,6 +217,9 @@ test.describe("route search keyboard flow", () => {
 
   test("timetable sheet traps focus and restores it on close", async ({ page }) => {
     await waitForAppReady(page, "/stations");
+    // Timetable loading changes each card's height. Wait for that layout
+    // change before clicking so a cold load cannot move the opener mid-click.
+    await expect(page.getByText(/در حال بارگذاری زمان‌بندی|Loading schedule/).first()).toBeHidden({ timeout: 30_000 });
     // Open the first station's timetable sheet (FA "برنامه" / EN "Timetable").
     const sheetButton = page.getByRole("button", { name: /برنامه|Timetable/ }).first();
     await expect(sheetButton).toBeVisible({ timeout: 15_000 });
@@ -246,6 +251,8 @@ test.describe("route search keyboard flow", () => {
   });
 
   test("route warnings and departures use live regions", async ({ page }) => {
+    // This check needs an operating journey, including when CI runs at night.
+    await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
     await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh", {
       waitUntil: "domcontentloaded",
     });
@@ -263,8 +270,7 @@ test.describe("a11y quick wins", () => {
   test("/stations search has an accessible name and filter chips toggle pressed state", async ({
     page,
   }) => {
-    await page.goto("/stations", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page, "/stations");
 
     // Search input exposes its localized name (not placeholder-only).
     const search = page.getByRole("textbox", { name: /جستجوی ایستگاه/ });
@@ -283,15 +289,10 @@ test.describe("a11y quick wins", () => {
     await expect(allChip).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("/stations timetable day selector exposes pressed state", async ({
-    page,
-  }) => {
+  test("/stations timetable day selector exposes pressed state", async ({ page }) => {
     await page.goto("/stations", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
-
-    // Open the first station's timetable sheet.
-    await page.getByRole("button", { name: /برنامه|Timetable/ }).first().click();
-
+    await page.getByLabel(/جستجوی ایستگاه|Search stations/).fill("آزادگان");
+    await page.getByTestId("station-card-actions").getByRole("button", { name: /^(برنامه|Timetable)$/ }).first().click();
     const satWed = page.getByRole("button", { name: /شنبه تا چهارشنبه|Sat/ });
     const thursday = page.getByRole("button", { name: /پنجشنبه|Thursday/ });
     await expect(satWed.first()).toHaveAttribute("aria-pressed");
@@ -303,11 +304,10 @@ test.describe("a11y quick wins", () => {
   test("/nearby amenity chips expose pressed state once located", async ({
     page,
   }) => {
-    await page.goto("/nearby", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page, "/nearby");
 
     // Pick a station as the location so the amenity filter renders.
-    const trigger = page.locator('button[aria-haspopup="listbox"]').first();
+    const trigger = page.getByRole("main").locator('button[aria-haspopup="listbox"]').first();
     await trigger.click();
     const searchInput = page.locator('input[role="combobox"]');
     await expect(searchInput).toBeFocused();
@@ -334,8 +334,7 @@ test.describe("a11y quick wins", () => {
   test("/map mode toggle exposes pressed state and toggles", async ({
     page,
   }) => {
-    await page.goto("/map", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(4000);
+    await waitForAppReady(page, "/map");
 
     const satellite = page.getByRole("button", { name: /ماهواره‌ای|Satellite/ });
     const minimalist = page.getByRole("button", { name: /مینیمال|Minimalist/ });
@@ -350,8 +349,7 @@ test.describe("a11y quick wins", () => {
   test("app routes expose a skip link targeting the main content", async ({
     page,
   }) => {
-    await page.goto("/route", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page, "/route");
 
     const skip = page.getByRole("link", { name: /رفتن به محتوا|Skip to content/ });
     await expect(skip).toHaveAttribute("href", "#main-content");
@@ -369,8 +367,7 @@ test.describe("a11y quick wins", () => {
     test(`${route} syncs <html> lang/dir when switching FA/EN`, async ({
       page,
     }) => {
-      await page.goto(route, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(route === "/map" ? 4000 : 1500);
+      await waitForAppReady(page, route);
 
       // Default visit is Persian RTL.
       await expect.poll(async () =>
@@ -402,5 +399,28 @@ test.describe("a11y quick wins", () => {
         page.evaluate(() => document.documentElement.dir),
       ).toBe("rtl");
     });
+  }
+});
+
+test("route polish preserves journey controls and responsive cards", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
+  for (const [width, lang] of [[320, "fa"], [390, "fa"], [1440, "en"]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/route?from=ahang&to=aliabad&lang=${lang}`);
+    const main = page.locator("main#main-content");
+    await expect(main.locator("#origin-combobox")).toBeVisible();
+    await expect(main.locator("#dest-combobox")).toBeVisible();
+    await expect(main.getByTestId("route-summary-stats")).toBeVisible({ timeout: 30_000 });
+    const card = main.getByTestId("route-segment-card").first();
+    await expect(card).toBeVisible();
+    // Keep the original solid line badge, direction tint and station diagram.
+    expect(await card.evaluate(el => el.style.borderColor)).toBe("");
+    expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const toggle = main.getByTestId("travel-time-card").locator("button[aria-controls=travel-time-panel]");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(main.locator('input[name="travel-time-mode"]:checked')).toHaveCount(1);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
   }
 });

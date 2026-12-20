@@ -1,4 +1,5 @@
-import { type Lang } from "./i18n"
+import { getCityMeta, type CityId } from "./cities"
+import { STRINGS, type Lang } from "./i18n"
 
 export type PlaceResult = {
   displayName: string
@@ -15,11 +16,15 @@ export async function searchPlaces(
   query: string,
   lang: Lang,
   limit = 5,
+  city: CityId = "tehran",
 ): Promise<PlaceResult[]> {
   const q = query.trim()
   if (q.length < 2) return []
+  const bounds = getCityMeta(city)?.bounds
+  if (!bounds) return []
+  const [west, south, east, north] = bounds
 
-  const cacheKey = `${lang}:${q}:${limit}`
+  const cacheKey = `${city}:${lang}:${q}:${limit}`
   const cached = cache.get(cacheKey)
   if (cached) return cached
 
@@ -30,15 +35,22 @@ export async function searchPlaces(
   controller?.abort()
   controller = new AbortController()
 
+  // Suggested examples can use a different indexed name in Nominatim.
+  // Map both the English and Persian labels to the verified search query so
+  // choosing a landmark hint never resolves a different place.
+  const meta = getCityMeta(city)!
+  const isExample = q.toLowerCase() === meta.placeExample?.en.toLowerCase()
+    || q === meta.placeExample?.fa
+  const searchQuery = meta.placeExampleQuery && isExample ? meta.placeExampleQuery : q
   const params = new URLSearchParams({
-    q,
+    q: searchQuery,
     format: "json",
     limit: String(limit),
     countrycodes: "ir",
     "accept-language": lang === "fa" ? "fa,en" : "en,fa",
     addressdetails: "1",
-    // Restrict to Tehran bounding box (SW corner, NE corner)
-    viewbox: "51.15,35.55,51.65,35.85",
+    // Keep place results inside the selected city.
+    viewbox: bounds.join(","),
     bounded: "1",
   })
 
@@ -64,7 +76,8 @@ export async function searchPlaces(
       lat: parseFloat(item.lat),
       lng: parseFloat(item.lon),
       type: item.type,
-    }))
+    })).filter(place => Number.isFinite(place.lat) && Number.isFinite(place.lng) &&
+      (place.lat >= south && place.lat <= north && place.lng >= west && place.lng <= east))
 
     cache.set(cacheKey, results)
     return results
@@ -130,6 +143,27 @@ export async function reverseGeocode(
     reverseCache.set(cacheKey, null)
     return null
   }
+}
+
+/** Recognize coordinate-only names that older map picks saved in links/storage.
+ * Keep the actual lat/lng in pin data: only the visible label changes.
+ */
+export function isUnresolvedMapPointLabel(label: string): boolean {
+  const text = label.trim()
+  if (!text || text === STRINGS.fa.selectedMapPoint || text === STRINGS.en.selectedMapPoint) return true
+  // The old map fallback saved a full coordinate pair. Some map displays
+  // truncated it to its first component, which also needs sanitization.
+  if (/^[+-]?\d{1,2}\.\d{3,}$/.test(text)) return true
+  const pair = text.match(/^([+-]?\d{1,2}(?:\.\d+)?)\s*[,،]\s*([+-]?\d{1,3}(?:\.\d+)?)$/)
+  if (!pair) return false
+  return Math.abs(Number(pair[1])) <= 90 && Math.abs(Number(pair[2])) <= 180
+}
+
+/** A user-facing label for both map pins and planner cards. */
+export function displayPlaceLabel(label: string, lang: Lang): string {
+  return isUnresolvedMapPointLabel(label)
+    ? STRINGS[lang].selectedMapPoint
+    : shortPlaceLabel(label)
 }
 
 // Shorten a long Nominatim display_name to its first component for map

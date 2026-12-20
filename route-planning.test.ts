@@ -21,7 +21,6 @@ import type { LineScheduleData } from "./lib/schedule-data";
 import {
   describePlanDay,
   directWalkVerdict,
-  chooseMapRouteMode,
   formatCountdown,
   getArriveByViewState,
   getDayTypeForServiceDate,
@@ -177,6 +176,28 @@ describe("depart-at planning", () => {
       ],
     },
   ];
+
+  it("planning from the selected departure keeps a later train that arrives sooner", () => {
+    const tripLookup = scriptForward([{
+      from: "tehran-sadeghiyeh", to: "tarasht", line: 2, status: "found",
+      departures: [
+        { depart: "05:30", arrive: "06:10" },
+        { depart: "05:35", arrive: "06:00" },
+      ],
+    }]);
+    const original = planRoute("tehran-sadeghiyeh", "tarasht", {
+      mode: "depart-at", at: MON(0, 15),
+    }, { tripLookup })!;
+    expect(original.trips[0]?.departTime).toBe("05:35");
+    const selected = new Date(original.departedAtMs + original.initialWaitSeconds * 1000);
+    const replanned = planRoute("tehran-sadeghiyeh", "tarasht", {
+      mode: "depart-at", at: selected,
+    }, { tripLookup })!;
+    expect(replanned.trips[0]?.departTime).toBe("05:35");
+    expect(replanned.initialWaitSeconds).toBe(0);
+    expect(replanned.estimatedArrival).toBe(original.estimatedArrival);
+    expect(replanned.totalSeconds).toBe(original.totalSeconds - original.initialWaitSeconds);
+  });
 
   it("a train at 08:29 cannot be used for reach-station-at 08:30", () => {
     const r = planRoute("tehran-sadeghiyeh", "tarasht", {
@@ -617,7 +638,27 @@ describe("walk suggestion rule", () => {
     // 10-minute metro ride, but 6 + 6 minutes of station walks beat a
     // 10-minute direct walk on their own.
     expect(shouldSuggestWalk(10, 10 * 60, 12)).toBe(true);
-    expect(shouldSuggestWalk(13, 10 * 60, 12)).toBe(false);
+    expect(shouldSuggestWalk(13, 10 * 60, 12)).toBe(true);
+    expect(shouldSuggestWalk(23, 10 * 60, 12)).toBe(false);
+  });
+
+  it("adds station walks to the journey, without the initial wait or double-counting transfers", () => {
+    expect(shouldSuggestWalk(20, (315 + 15) * 60, 10, 315 * 60)).toBe(true);
+    expect(shouldSuggestWalk(25, (315 + 15) * 60, 10, 315 * 60)).toBe(false);
+    expect(shouldSuggestWalk(26, (315 + 15) * 60, 10, 315 * 60)).toBe(false);
+    expect(shouldSuggestWalk(20, 15 * 60, Number.NaN)).toBe(false);
+  });
+
+  it("excludes the first train wait, while retaining transfer time", () => {
+    // Reported overnight case: a 73-minute walk cannot beat a 29-minute
+    // journey just because the first train is 315 minutes away.
+    expect(shouldSuggestWalk(73, (315 + 29) * 60, 0, 315 * 60)).toBe(false);
+    expect(shouldSuggestWalk(29, (315 + 29) * 60, 0, 315 * 60)).toBe(false);
+    expect(shouldSuggestWalk(7, (315 + 17) * 60, 0, 315 * 60)).toBe(true);
+    // Once aboard, connection walks and waits still count.
+    expect(shouldSuggestWalk(30, (315 + 20 + 15) * 60, 0, 315 * 60)).toBe(true);
+    expect(shouldSuggestWalk(10, (315 + 5) * 60, 12, 315 * 60)).toBe(true);
+    expect(shouldSuggestWalk(5, 600, 0, Number.NaN)).toBe(false);
   });
 
   it("never suggests on non-finite input", () => {
@@ -626,41 +667,30 @@ describe("walk suggestion rule", () => {
   });
 });
 
-describe("map walking-first presentation", () => {
-  it("defaults to walking when a complete metro detour is slower", () => {
-    const verdict = directWalkVerdict({
-      origin: { lat: 35.6689, lng: 51.4458 },
-      dest: { lat: 35.6642, lng: 51.4465 },
-      sameStation: false,
-      metroTotalSeconds: 40 * 60,
-      accessMinutes: 3,
-    });
-    expect(verdict?.kind).toBe("beats-metro");
-    expect(chooseMapRouteMode(verdict, false)).toBe("walking");
-    expect(chooseMapRouteMode(verdict, true)).toBe("metro");
-  });
-
-  it("keeps metro visible when direct walking does not win", () => {
-    expect(chooseMapRouteMode(null, false)).toBe("metro");
-    expect(chooseMapRouteMode(null, true)).toBe("metro");
-  });
-
-  it("never presents a fake metro alternative between the same station", () => {
-    const verdict = directWalkVerdict({
-      origin: { lat: 35.7, lng: 51.4 },
-      dest: { lat: 35.7001, lng: 51.4001 },
-      sameStation: true,
-      metroTotalSeconds: null,
-      accessMinutes: 0,
-    });
-    expect(chooseMapRouteMode(verdict, false)).toBe("walking");
-    expect(chooseMapRouteMode(verdict, true)).toBe("walking");
-  });
-});
-
 describe("direct walk verdict", () => {
   const a = { lat: 35.7265, lng: 51.2427 };
   const b = { lat: 35.7265, lng: 51.2426 };
+  const street = (from: typeof a, to: typeof a, distanceMeters = 100, durationSeconds = 120) => ({
+    requestKey: "test-walk",
+    coordinates: [[from.lng, from.lat], [to.lng, to.lat]] as [number, number][],
+    distanceMeters,
+    durationSeconds,
+    savedAt: Date.now(),
+  });
+
+  it("shares the wait-free comparison between the planner and map", () => {
+    const points = {
+      origin: { lat: 35.7, lng: 51.3 },
+      dest: { lat: 35.705, lng: 51.3 },
+      sameStation: false,
+      accessMinutes: 0,
+      initialWaitSeconds: 315 * 60,
+    };
+    const walkingRoute = street(points.origin, points.dest, 750, 10 * 60);
+    expect(directWalkVerdict({ ...points, walkingRoute: null, metroTotalSeconds: (315 + 100) * 60 })).toBeNull();
+    expect(directWalkVerdict({ ...points, walkingRoute, metroTotalSeconds: (315 + 9) * 60 })).toBeNull();
+    expect(directWalkVerdict({ ...points, walkingRoute, metroTotalSeconds: (315 + 29) * 60 })?.metroMin).toBe(29);
+  });
 
   it("returns same-station data without any metro comparison", () => {
     const v = directWalkVerdict({
@@ -681,9 +711,32 @@ describe("direct walk verdict", () => {
       sameStation: false,
       metroTotalSeconds: 60 * 60,
       accessMinutes: 0,
+      walkingRoute: street(a, b),
     });
     expect(v?.kind).toBe("beats-metro");
     expect(v?.metroMin).toBe(60);
+  });
+
+  it("rejects long mapped walks, unavailable directions and borderline time savings", () => {
+    const far = { lat: 35.745, lng: a.lng };
+    const longRoute = street(a, far, 2600, 30 * 60);
+    expect(directWalkVerdict({
+      origin: a, dest: far, sameStation: false, accessMinutes: 0,
+      metroTotalSeconds: 80 * 60, walkingRoute: longRoute,
+    })).toBeNull();
+    expect(directWalkVerdict({
+      origin: a, dest: b, sameStation: false, accessMinutes: 0,
+      metroTotalSeconds: 3 * 60, walkingRoute: street(a, b),
+    })).toBeNull();
+    expect(directWalkVerdict({
+      origin: a, dest: b, sameStation: false, accessMinutes: 0,
+      metroTotalSeconds: 80 * 60,
+    })).toBeNull();
+    // Same-station pins have no metro alternative and stay informative.
+    expect(directWalkVerdict({
+      origin: a, dest: far, sameStation: true, accessMinutes: 0,
+      metroTotalSeconds: null,
+    })?.kind).toBe("same-station");
   });
 
   it("returns null for identical points, missing points, or a metro win", () => {

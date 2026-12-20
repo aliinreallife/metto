@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { networkSafeTest as test } from "./helpers/walking";
 import AxeBuilder from "@axe-core/playwright";
 
 // Bazaar-readiness regressions: the TWA must not expose alternate app
@@ -67,7 +68,9 @@ test.describe("install choices: browser vs TWA", () => {
       page.getByRole("heading", { name: "Metro routing, simple and fast" }),
     ).toBeVisible({ timeout: 15_000 });
     await scrollIntoViewStable(page, "#install");
-    const bazaar = page.locator(`#install a[href="${BAZAAR_HREF}"]`);
+    // Hydration can briefly leave FA and EN install cards together. Match
+    // the intended English link rather than an ambiguous pair of anchors.
+    const bazaar = page.locator(`#install a[href="${BAZAAR_HREF}"]`).filter({ hasText: "Cafe Bazaar" }).first();
     await expect(bazaar).toBeVisible();
     await expect(bazaar).toContainText("Cafe Bazaar");
     await expect(bazaar).toContainText("Android");

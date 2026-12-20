@@ -38,15 +38,22 @@ pnpm lint
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local`. Only needed for holiday-aware timetables (without them the app falls back to weekday/weekend logic):
+Copy `.env.example` to `.env.local` for optional holiday-aware timetables and pedestrian street routing. Core metro planning works without these services:
 
 | Variable | Purpose |
 |---|---|
 | `TIMESTAMP_IR_API_KEY` | Server-side key for timestamp.ir (sent as `X-API-Key`, never to browser) |
 | `CRON_SECRET` | Protects `GET /api/cron/sync-holidays` (`Authorization: Bearer <secret>`) |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Holiday cache (or `KV_REST_API_URL` / `KV_REST_API_TOKEN` from the Vercel Marketplace integration) |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Holiday cache and shared pedestrian API quota (or `KV_REST_API_URL` / `KV_REST_API_TOKEN` from the Vercel Marketplace integration) |
+| `OPENROUTESERVICE_API_KEY` | Optional, server-only key for pedestrian street routes. Cached paths work offline; unavailable paths remain clearly marked as approximate. |
 
 Set them in Vercel Project Settings → Environment Variables for production.
+
+Pedestrian directions use `https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson` (the successor to `api.openrouteservice.org`). The server keeps the key private, caches each endpoint pair for a day, and reserves at most 35 requests per rolling minute and 1,900 per rolling 24 hours. With Redis configured this budget is atomic and shared across Vercel instances; without Redis it only limits each process, so the provider's shared quota remains the final limit. Configure Redis to enforce the shared budget in production. A failed configured quota store stops new provider calls. Provider quota errors trigger a cooldown and approximate fallback.
+
+For walking diagnostics, filter Vercel Logs to `/api/walking` and search for `[walking]`. A `422` with `route_unavailable` or `endpoints_off_footpath` means those endpoints cannot use a verified pedestrian path; other journey segments can still load. A `429` indicates a request limit or cooldown. Actual service failures remain `5xx`, with codes such as `provider_timeout`, `provider_auth_failed`, `provider_invalid_response`, and `quota_store_unavailable`. Logs include only fixed reason codes and numeric provider status/error codes, without credentials, endpoint coordinates, request URLs, or provider messages.
+
+Browsers reuse walking paths for seven days online or up to thirty days offline, retaining at most twenty paths in IndexedDB. No background polling requests street routes. Uncached offline paths and unavailable directions use clearly marked straight-line estimates; core offline metro routing does not depend on the pedestrian API. Street paths use pedestrian access rules from OpenStreetMap, rather than car one-way rules; unmapped crossings and exact station entrances may still be missing.
 
 ## How it works
 
@@ -111,8 +118,13 @@ lib/
 public/
   schedule-data.json  # timetables
   openapi.json / llms.txt
-scripts/generate-stations.ts
+data/metto-data/ # pinned, offline-bundled Tehran network + provenance manifest
 ```
+
+Network facts come from a reviewed `metto-data` commit through the compatibility
+adapter. See [pinned imports and runtime migration checks](docs/metto-data-integration.md).
+The legacy station generator is retired; update the data repository and use
+`pnpm metro-data:import` for a deliberate source refresh.
 
 ## Contributing
 

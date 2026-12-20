@@ -1,25 +1,39 @@
 "use client";
 
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { ArrowLeft, ArrowRight, Heart, Star, TrainFront } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { WELCOME_CONTENT, WELCOME_NAV } from "../content";
-import { persianDigits } from "@/lib/i18n";
-import { getAllStations } from "@/lib/metro/selectors";
-import { LINES } from "@/lib/metro/lines";
+import { buildLineGuides, lineSeoPath } from "@/lib/line-seo";
+import { persianDigits, STRINGS } from "@/lib/i18n";
+import { CITIES, type CityId } from "@/lib/cities";
+import { canonicalViewPath } from "@/lib/seo-metadata";
+import { cityDataCredit } from "@/lib/data-credit";
+import { cityCounts } from "@/lib/city-catalog";
 
 const AUTHOR_URL = "https://github.com/aliinreallife";
-const DATA_URL = "https://github.com/mostafa-kheibary/tehran-metro-data";
 const REPO_URL = "https://github.com/aliinreallife/metto";
 
-export function WelcomeFooter() {
-  const { lang } = useMetro();
+export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
+  const { lang, cityIds } = useMetro();
   const t = WELCOME_CONTENT[lang].footer;
   const heroCta = WELCOME_CONTENT[lang].hero.ctaPrimary;
   const donateCta = WELCOME_CONTENT[lang].donate.eyebrow;
   const isFa = lang === "fa";
-  const stations = getAllStations().length;
-  const lines = LINES.length;
+  const counts = cityCounts(cityIds, cityId);
+  const stations = counts.stations;
+  const lines = counts.lines;
+  const lineGuides = buildLineGuides([cityId ?? "tehran"].filter(id => cityIds.includes(id)));
+  const cityName = CITIES.find(city => city.slug === (cityId ?? "tehran"))?.name[lang]
+    ?? (isFa ? "تهران" : "Tehran");
+  // Text visible on the landing page is a useful signal for Google sitelinks.
+  // Each target is a real, canonical working screen, not a /cities placeholder.
+  const sectionLabels = {
+    route: isFa ? `مسیریابی مترو ${cityName}` : `${cityName} Metro Route Planner`,
+    stations: isFa ? `ایستگاه‌های مترو ${cityName}` : `${cityName} Metro Stations`,
+    nearby: isFa ? `نزدیک‌ترین ایستگاه مترو ${cityName}` : `Nearby ${cityName} Metro Stations`,
+    map: isFa ? `نقشه مترو ${cityName}` : `${cityName} Metro Map`,
+  };
 
   return (
     <footer className="border-t border-border bg-muted/25">
@@ -41,13 +55,13 @@ export function WelcomeFooter() {
             <p className="mt-5 max-w-sm text-sm leading-7 text-muted-foreground">{t.tagline}</p>
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Link
-                href="/route"
+              <GuideLink
+                href={cityId ? `${canonicalViewPath(cityId, "route")}?lang=${lang}` : `/cities?lang=${lang}`}
                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:brightness-110 active:scale-[0.98] sm:w-auto"
               >
                 {heroCta}
                 {isFa ? <ArrowLeft className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
-              </Link>
+              </GuideLink>
               <a
                 href={REPO_URL}
                 target="_blank"
@@ -72,14 +86,20 @@ export function WelcomeFooter() {
             <ul className="mt-4 space-y-2.5">
               {WELCOME_NAV.map((item) => (
                 <li key={item.key}>
-                  <Link href={item.href} className="text-sm font-medium transition-colors hover:text-primary">
-                    {item.key === "route" && (isFa ? "مسیر" : "Route")}
-                    {item.key === "stations" && (isFa ? "ایستگاه‌ها" : "Stations")}
-                    {item.key === "nearby" && (isFa ? "نزدیک من" : "Nearby")}
-                    {item.key === "map" && (isFa ? "نقشه" : "Map")}
-                  </Link>
+                  <GuideLink
+                    href={`${cityId && cityId !== "tehran" ? `/${cityId}` : ""}${item.href}${lang === "en" ? "?lang=en" : ""}`}
+                    className="text-sm font-medium transition-colors hover:text-primary"
+                  >
+                    {sectionLabels[item.key]}
+                  </GuideLink>
                 </li>
               ))}
+              {lineGuides.length > 0 && <li>
+                <span className="text-xs font-semibold text-muted-foreground">{STRINGS[lang].lineGuideLinks}</span>
+                <ul className="mt-1 flex flex-wrap gap-1">
+                  {lineGuides.map(guide => <li key={guide.number}><GuideLink href={lineSeoPath(guide.city, guide.number) + (isFa ? "" : "?lang=en")} className="inline-flex min-h-11 items-center rounded-md border border-border px-2 text-xs font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{STRINGS[lang].line} {persianDigits(guide.number, lang)}</GuideLink></li>)}
+                </ul>
+              </li>}
               <li>
                 <a href="#donate" className="text-sm font-medium transition-colors hover:text-primary">
                   {donateCta}
@@ -99,8 +119,8 @@ export function WelcomeFooter() {
               </a>
               <span className="mx-2 text-border">·</span>
               {t.dataSource}{" "}
-              <a href={DATA_URL} target="_blank" rel="noreferrer noopener" className="font-bold text-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-primary">
-                mostafa-kheibary
+              <a href={cityDataCredit(cityId).url} target="_blank" rel="noreferrer noopener" className="font-bold text-foreground underline decoration-primary decoration-2 underline-offset-4 hover:text-primary">
+                {cityDataCredit(cityId).name}
               </a>
             </p>
 
@@ -108,7 +128,7 @@ export function WelcomeFooter() {
               <li className="tabular-nums">
                 {persianDigits(`${stations} ایستگاه · ${lines} خط`, lang)}
               </li>
-              <li>{t.cityNote}</li>
+              <li>{CITIES.filter(c => cityIds.includes(c.slug) && (!cityId || c.slug === cityId)).map((c, i) => <span key={c.slug}>{i > 0 && " · "}<GuideLink href={`/${c.slug}${lang === "en" ? "?lang=en" : ""}`} className="underline decoration-border underline-offset-2 hover:text-primary">{c.name[lang]}</GuideLink></span>)}</li>
               <li>{t.rights}</li>
             </ul>
           </div>
@@ -116,10 +136,10 @@ export function WelcomeFooter() {
 
         <div className="mt-12 flex flex-col-reverse items-start justify-between gap-3 border-t border-border pt-6 text-[11px] text-muted-foreground sm:flex-row sm:items-center">
           <p>© {persianDigits(new Date().getFullYear(), lang)} metto.ir</p>
-          <Link href="/route" className="inline-flex items-center gap-1.5 font-bold transition-colors hover:text-primary">
+          <GuideLink href={canonicalViewPath(cityId ?? "tehran", "route")} className="inline-flex items-center gap-1.5 font-bold transition-colors hover:text-primary">
             {heroCta}
             {isFa ? <ArrowLeft className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
-          </Link>
+          </GuideLink>
         </div>
       </div>
     </footer>

@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useMetro } from "@/app/providers";
 
 const REPO_URL = "https://github.com/aliinreallife/metto";
-const DATA_URL = "https://github.com/mostafa-kheibary/tehran-metro-data";
+const DATA_URL = "https://github.com/aliinreallife/metto-data";
 const REYMIT_URL = "https://reymit.ir/aliinreallife";
 
 type Section = { h: string; ps: string[] };
@@ -34,6 +34,13 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
       {
         h: "نقشه",
         ps: ["تصویرهای نقشه از CARTO و Esri بارگذاری می‌شوند. نام و نشان آن‌ها روی نقشه دیده می‌شود."],
+      },
+      {
+        h: "مسیر پیاده‌روی",
+        ps: [
+          "برای پیدا کردن مسیر خیابانی پیاده‌روی، مختصات ابتدا و انتهای بخش‌های پیاده‌روی از طریق متو به openrouteservice فرستاده می‌شود. کلید سرویس در مرورگر قرار نمی‌گیرد.",
+          "مسیرهای دریافت‌شده روی دستگاه ذخیره می‌شوند تا دوباره و آفلاین هم قابل استفاده باشند. اگر مسیر خیابانی موجود نباشد، فاصله و زمان با برچسب تقریبی نمایش داده می‌شود.",
+        ],
       },
       {
         h: "آمار فنی",
@@ -64,7 +71,7 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
       {
         h: "منبع و تماس",
         ps: [
-          "متو متن‌باز است و داده‌های مترو از مجموعه mostafa-kheibary گرفته شده است. گزارش خطا و پیشنهاد در گیت‌هاب انجام می‌شود.",
+          "متو متن‌باز است و داده‌ها در metto-data نگهداری می‌شوند؛ منابع و مشارکت‌کنندگان هم همان‌جا ثبت شده‌اند. گزارش خطا و پیشنهاد در گیت‌هاب انجام می‌شود.",
         ],
       },
     ],
@@ -91,6 +98,13 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
       {
         h: "Map",
         ps: ["Map imagery loads from CARTO and Esri. Their attribution is shown on the map."],
+      },
+      {
+        h: "Walking routes",
+        ps: [
+          "To find pedestrian street routes, the endpoints of walking sections are sent through metto to openrouteservice. The service key is never sent to your browser.",
+          "Loaded paths are stored on your device for reuse, including offline. When no street path is available, walking distance and time are labelled approximate.",
+        ],
       },
       {
         h: "Analytics",
@@ -121,7 +135,7 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
       {
         h: "Source & contact",
         ps: [
-          "metto is open source and the metro data comes from mostafa-kheibary's dataset. Bug reports and ideas live on GitHub.",
+          "metto is open source and its data is maintained in metto-data, with original sources and contributors credited there. Bug reports and ideas live on GitHub.",
         ],
       },
     ],
