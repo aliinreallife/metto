@@ -236,7 +236,7 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
           No clear (X) button by design — selection changes by picking
           another station. Padding lives on the trigger itself so the
           entire visible selector (dot + label + chevron) opens the dropdown. */}
-      <div className="flex w-full items-center gap-2 rounded-lg border border-input bg-background text-sm transition-colors md:text-base">
+      <div className="flex w-full items-center gap-2 rounded-xl border border-input bg-card text-sm transition-colors focus-within:border-primary/50 hover:border-muted-foreground/40 motion-reduce:transition-none md:text-base">
         <button
           ref={triggerRef}
           id={triggerId}
@@ -250,7 +250,7 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
           }}
           aria-haspopup="listbox"
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:px-4 md:py-3"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-start transition-colors hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:px-4 md:py-3"
         >
           <span className={cn("size-2.5 shrink-0 rounded-full", accentClass)} aria-hidden="true" />
           <span className="min-w-0 flex-1 overflow-hidden" dir={isFa ? "rtl" : "ltr"}>

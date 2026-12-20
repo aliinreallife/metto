@@ -48,19 +48,22 @@ export interface ScheduleUpdaterDeps {
   online?: () => boolean;
 }
 
-async function defaultFetchJson(url: string): Promise<unknown> {
-  // no-store: version discovery must never rely on HTTP-cache luck.
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error(`http-${res.status}`);
-  return res.json();
+async function fetchBounded<T>(url: string, cache: RequestCache, timeoutMs: number, read: (res: Response) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { cache, signal: controller.signal });
+    if (!res.ok) throw new Error(`http-${res.status}`);
+    return await read(res);
+  } finally {
+    clearTimeout(timer);
+  }
 }
-
+async function defaultFetchJson(url: string): Promise<unknown> {
+  return fetchBounded(url, "no-store", url === METRO_DATA_MANIFEST_URL ? 5000 : 30_000, res => res.json());
+}
 async function defaultFetchText(url: string): Promise<string> {
-  // Immutable content-addressed chunks: long-lived HTTP caching applies;
-  // the hash in the URL already guarantees freshness.
-  const res = await fetch(url, { cache: "force-cache" });
-  if (!res.ok) throw new Error(`http-${res.status}`);
-  return res.text();
+  return fetchBounded(url, "force-cache", 30_000, res => res.text());
 }
 
 /** Group timetable rows by scheduleKey, preserving row order. */

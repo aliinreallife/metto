@@ -22,6 +22,7 @@ import { LINE_COLORS, lineOnColor } from "@/lib/metro/lines";
 import { canBoardAtStation } from "@/lib/metro/selectors";
 import { STATION_MAP, type RouteResult } from "@/lib/route";
 import { getEramAvoidanceReason } from "@/lib/route-explanations";
+import { passengerDirectionTerminal } from "@/lib/passenger-direction";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { formatTehranClock } from "@/lib/tehran-time";
 import { formatCountdown } from "@/lib/route-planning";
@@ -341,7 +342,7 @@ export function RoutePanel({
             <SegmentCard
               line={seg.line}
               stations={seg.stations}
-              terminal={seg.terminal}
+              terminal={passengerDirectionTerminal({ line: seg.line, routeId: seg.routeId, stations: seg.stations, physicalTerminal: seg.terminal, trainTerminal: route.trips[i]?.train.stops.at(-1)?.stationId })}
               name={name}
               lang={lang}
               showNextTrain={i === 0}
@@ -460,7 +461,7 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
   const t = STRINGS[lang]; const isFa = lang === "fa";
   return (
       <div role="group" aria-label={t.routeSummary} tabIndex={-1} data-route-start={departedAtMs}
-        className="grid grid-cols-3 gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:gap-4" data-testid="route-summary-stats">
+        className="grid grid-cols-3 gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 md:gap-4" data-testid="route-summary-stats">
         <Stat
           icon={<TrainFront aria-hidden="true" className="size-5 md:size-6" />}
           value={persianDigits(stationCount, lang)}
@@ -471,9 +472,9 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
           value={
             waitMinutes > 0 ? (
               <span className="whitespace-nowrap">
-                <span className="text-xl font-semibold text-foreground/70 md:text-2xl">{persianDigits(waitMinutes, lang)}</span>
-                <span className="text-base text-muted-foreground md:text-xl"> + </span>
-                <span className="text-xl md:text-2xl">{persianDigits(travelMinutes, lang)}</span>
+                <span className="text-[clamp(0.875rem,3.5vw,1.125rem)] font-semibold text-foreground/80 md:text-2xl">{persianDigits(waitMinutes, lang)}</span>
+                <span className="text-xs text-muted-foreground md:text-xl"> + </span>
+                <span className="text-[clamp(1rem,4vw,1.25rem)] md:text-2xl">{persianDigits(travelMinutes, lang)}</span>
               </span>
             ) : (
               persianDigits(waitMinutes + travelMinutes, lang)
@@ -540,9 +541,9 @@ function Stat({
   tooltip?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border border-border bg-card px-2 py-3 md:px-5 md:py-4">
-      <span aria-hidden="true" className="text-muted-foreground">{icon}</span>
-      <span className="tnum max-w-full whitespace-nowrap text-2xl font-bold leading-none md:text-3xl" title={tooltip}>{value}</span>
+    <div className="flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-2 py-3 md:px-4 md:py-4">
+      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground md:size-9">{icon}</span>
+      <span className="tnum max-w-full whitespace-nowrap text-[clamp(1.125rem,4.8vw,1.5rem)] font-extrabold leading-tight md:text-3xl" title={tooltip}>{value}</span>
       <span className="whitespace-nowrap text-xs text-muted-foreground md:text-base">{label}</span>
     </div>
   );
@@ -610,7 +611,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
   const stopsId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
+    <div data-testid="route-segment-card" className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Prominent next train callout - only for first segment */}
       {showNextTrain && (
         <div

@@ -11,9 +11,13 @@ import { orderLineStations } from "@/lib/route";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { StationCard } from "@/components/station-card";
+import { NetworkLineGrid } from "@/components/network-line-grid";
+import type { NetworkLineSummary } from "@/lib/line-seo";
 import { StationTimesheet } from "@/components/station-timesheet";
 import { StationDetail } from "@/components/station-detail";
 import { useConnectivity } from "@/lib/offline/use-connectivity";
+
+const STATION_BATCH = 24;
 
 const LINE_NUMBERS = Object.keys(LINE_COLORS)
   .map(Number)
@@ -21,13 +25,16 @@ const LINE_NUMBERS = Object.keys(LINE_COLORS)
 
 type Props = {
   lang: Lang;
+  networkLines: NetworkLineSummary[];
   onSetDest: (id: string) => void;
 };
 
-export function StationsTab({ lang, onSetDest }: Props) {
+export function StationsTab({ lang, networkLines, onSetDest }: Props) {
   const t = STRINGS[lang];
   const isFa = lang === "fa";
   const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(STATION_BATCH);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [lineFilter, setLineFilter] = useState<number | null>(null);
   const [branchIndex, setBranchIndex] = useState(0);
   const [timetableStation, setTimetableStation] = useState<MetroStation | null>(null);
@@ -114,10 +121,28 @@ export function StationsTab({ lang, onSetDest }: Props) {
     });
   }, [query, lineFilter, isFa, branchIndex, isForked, lineOrder]);
 
+  // Render a small initial batch instead of hydrating the entire city.
+  // Searches/line filters always operate on the full data, not the batch.
+  const limited = !query.trim() && lineFilter === null;
+  const visibleResults = limited ? results.slice(0, visibleCount) : results;
+  const hasMore = limited && visibleResults.length < results.length;
+  useEffect(() => {
+    const node = moreRef.current;
+    if (!node || !hasMore || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleCount(count => count + STATION_BATCH);
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, visibleCount]);
+
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-4 overflow-x-hidden p-4">
+    <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-4 overflow-x-hidden px-3 py-4 sm:px-6 lg:py-6">
+      <h1 className="text-xl font-extrabold sm:text-2xl">{isFa ? "ایستگاه‌های مترو تهران" : "Tehran metro stations"}</h1>
       <div className="relative">
-        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -127,7 +152,11 @@ export function StationsTab({ lang, onSetDest }: Props) {
         />
       </div>
 
-      <div>
+      {!query.trim() && lineFilter === null && <NetworkLineGrid lines={networkLines} lang={lang} offline={connectivity === "offline"}
+        onOfflineLine={number => { setLineFilter(Number(number)); setBranchIndex(0); }} />}
+
+      <div className="border-t border-border pt-4">
+        <h2 className="mb-3 text-base font-extrabold sm:text-lg">{t.networkAllStations}</h2>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t.filterLine}
         </p>
@@ -178,26 +207,48 @@ export function StationsTab({ lang, onSetDest }: Props) {
         {persianDigits(results.length, lang)} {isFa ? "ایستگاه" : "stations"}
       </p>
 
-      <ul className="no-scrollbar flex flex-col gap-3 overflow-x-hidden pb-2">
+      <ul className="no-scrollbar grid grid-cols-1 gap-3 overflow-x-hidden pb-2 lg:grid-cols-2">
         {results.length === 0 && (
-          <li className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+          <li className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground lg:col-span-2">
             {t.noResults}
           </li>
         )}
-        {results.map((s) => (
+        {visibleResults.map((s) => (
           <li key={s.id}>
             <StationCard
               station={s}
+              equalHeight
               lang={lang}
               onSetDest={() => onSetDest(s.id)}
               detailHref={s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? stationSeoPath(s.id) : undefined}
               detailIsOffline={connectivity === "offline"}
               detailOfflineFallback={() => setDetailStation(s)}
-              onShowTimetable={() => setTimetableStation(s)}
+              onShowTimetable={s.status === "operational" && getOperationalStationLines(s.id).length > 0 ? () => setTimetableStation(s) : undefined}
             />
           </li>
         ))}
       </ul>
+      {hasMore && (
+        <div ref={moreRef} className="flex justify-center">
+          <button type="button" onClick={() => setVisibleCount(count => count + STATION_BATCH)}
+            className="min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">
+            {t.loadMoreStations}
+          </button>
+        </div>
+      )}
+      {/* No-JS readers and crawlers can still reach the complete directory
+          without requiring scrolling, hydration or a remote API. */}
+      <noscript>
+        <ul className="grid gap-2 text-sm">
+          {results.slice(STATION_BATCH).filter(station =>
+            station.status === "operational" && getOperationalStationLines(station.id).length > 0
+          ).map(station => (
+            <li key={station.id}>
+              <a className="underline" href={stationSeoPath(station.id)}>{station.name[lang]}</a>
+            </li>
+          ))}
+        </ul>
+      </noscript>
 
       {detailStation && (
         <div

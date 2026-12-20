@@ -1,7 +1,9 @@
 "use client";
 
+import { viewDocumentTitle } from "@/lib/seo-metadata";
+
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { GuideLink } from "@/components/guide-link";
 import { useSearchParams } from "next/navigation";
 import {
   Loader2,
@@ -201,12 +203,8 @@ export function HomePage() {
   }, [isFa]);
 
   useEffect(() => {
-    // Match the server-rendered Tehran planner title; replacing it with
-    // a generic "مسیریابی مترو" weakens distinct Google sitelink labels.
-    const title = isFa ? "مسیریاب مترو تهران | زمان رسیدن و قطار بعدی" : "Tehran Metro Route Planner | Arrival Time & Next Train";
-    const suffix = isFa ? " | متو" : " | metto";
-    document.title = title + suffix;
-  }, [isFa]);
+    document.title = viewDocumentTitle("tehran", "route", lang);
+  }, [lang]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -615,7 +613,7 @@ function RouteView({
               onClick={locateOrigin}
               disabled={locating}
               aria-label={t.useMyLocation}
-              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-lg border border-border bg-background transition-colors hover:bg-accent disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="flex w-9 shrink-0 self-stretch items-center justify-center rounded-xl border border-border bg-card transition-colors hover:border-primary/30 hover:bg-accent active:bg-muted motion-reduce:transition-none disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               {locating ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -649,7 +647,7 @@ function RouteView({
             />
           )}
             onSwap={swap} />
-          <div ref={timeCardRef} className="scroll-mt-4">
+          <div ref={timeCardRef} className="mt-2 scroll-mt-4 md:mt-3">
             <TravelTimeCard
               lang={lang}
               timeMode={timeMode}
@@ -668,13 +666,13 @@ function RouteView({
               saved={walking.direct.saved || walking.access.saved || walking.egress.saved} />
           )}
           {hasMapSelection && (
-            <Link
+            <GuideLink
               href={mapHref}
-              className="flex items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:py-2.5 md:text-base"
+              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:py-2.5 md:text-base"
             >
               <MapIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
               {t.viewOnMap}
-            </Link>
+            </GuideLink>
           )}
         </div>
 

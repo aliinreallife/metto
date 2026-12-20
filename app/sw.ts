@@ -47,7 +47,19 @@ import {
 } from "../lib/schedule/sw-routes";
 import {
   CANONICAL_STATIC_DOCS,
+  MAX_CACHED_GUIDES,
+  OFFLINE_GUIDE_FALLBACK,
   canonicalDocFallbackFor,
+  canonicalGuideCacheUrl,
+  guideCacheNameForManifest,
+  guidePathsFromManifest,
+  guideDocFallbackFor,
+  isCacheableGuideResponse,
+  isGuideDocumentPath,
+  isGuideNavigationRequest,
+  isStaleGuideCacheName,
+  localFirstDocumentPath,
+  isLocalAppDocumentPath,
 } from "../lib/offline/document-fallback";
 
 declare global {
@@ -83,15 +95,49 @@ const cartoTileStrategy = new CacheFirst({
   ],
 });
 
-// Storage pressure: drop the optional tile cache first — core offline
-// data (precache) is never sacrificed for basemap tiles.
+// Build-scoped runtime cache for visited station and line guides.
+// Rotates automatically when `/_next/static/*` build assets change so cached
+// guide HTML can never reference deleted client chunks after an upgrade.
+const GUIDE_CACHE = guideCacheNameForManifest(self.__SW_MANIFEST ?? []);
+const GUIDE_FETCH_TIMEOUT_MS = 8000;
+
+async function putVisitedGuide(
+  cacheName: string,
+  cacheKey: string,
+  response: Response,
+): Promise<void> {
+  try {
+    const cache = await caches.open(cacheName);
+    await cache.put(cacheKey, response);
+    const keys = await cache.keys();
+    if (keys.length > MAX_CACHED_GUIDES) {
+      await Promise.all(
+        keys.slice(0, keys.length - MAX_CACHED_GUIDES).map((k) => cache.delete(k)),
+      );
+    }
+  } catch {
+    // Best-effort: storage pressure must never break navigation.
+  }
+}
+
+// Storage pressure: drop optional caches (basemap tiles, visited guides) first
+// — core offline shell and metro routing data (precache) are never sacrificed.
 registerQuotaErrorCallback(async () => {
   try {
-    await caches.delete(CARTO_TILE_CACHE);
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k === CARTO_TILE_CACHE || k === GUIDE_CACHE || isStaleGuideCacheName(k, GUIDE_CACHE))
+        .map((k) => caches.delete(k)),
+    );
   } catch {
     // Best-effort.
   }
 });
+
+// Any guide documents explicitly included in the precache manifest (empty in
+// normal builds now that guides are cached on demand in GUIDE_CACHE).
+const guidePaths = new Set(guidePathsFromManifest(self.__SW_MANIFEST ?? [], self.location.origin));
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -102,7 +148,8 @@ const serwist = new Serwist({
   // recovery flows — no user-facing update UI may depend on it.
   skipWaiting: false,
   clientsClaim: true,
-  navigationPreload: true,
+  // A ready cache must not start a speculative network navigation in parallel.
+  navigationPreload: false,
   runtimeCaching: [
     {
       // Opportunistic CARTO raster tiles the user actually viewed (Leaflet
@@ -262,6 +309,99 @@ const serwist = new Serwist({
       handler: new NetworkOnly(),
     },
     {
+      // A query-bearing app document can miss the ordinary precache route.
+      // Use the ACTIVE worker's exact version, never an arbitrary older
+      // response or the waiting worker's cache. Request URL stays intact.
+      matcher: ({ request, sameOrigin }) => sameOrigin && request.method === "GET" &&
+        localFirstDocumentPath({ mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin }, guidePaths) !== null,
+      handler: async ({ request }: { request: Request }): Promise<Response> => {
+        const path = new URL(request.url).pathname;
+        const cached = await serwist.matchPrecache(path);
+        if (cached?.ok && cached.headers.get("content-type")?.includes("text/html")) return cached;
+        // No matching installed version (eviction/incomplete install).
+        return fetch(request);
+      },
+    },
+    {
+      // Visited station and line guides: cached on demand in a build-scoped
+      // runtime cache (`metto-guides-<hash>`) keyed by canonical pathname so
+      // EN/FA queries share one copy. Already-visited guides serve locally
+      // with zero CDN requests within the active build; unvisited guides fetch
+      // once online (bounded timeout) and fall back to the precached
+      // `/offline-guide` page when offline or unreachable.
+      matcher: ({ request, sameOrigin }) =>
+        sameOrigin &&
+        request.method === "GET" &&
+        isGuideNavigationRequest({
+          mode: request.mode,
+          destination: request.destination,
+          url: request.url,
+          origin: self.location.origin,
+        }),
+      handler: async ({
+        request,
+        event,
+      }: {
+        request: Request;
+        event: ExtendableEvent;
+      }): Promise<Response> => {
+        const cacheKey = canonicalGuideCacheUrl(request.url, self.location.origin);
+        if (!cacheKey) return fetch(request);
+        try {
+          const cache = await caches.open(GUIDE_CACHE);
+          const cached = await cache.match(cacheKey);
+          if (cached?.ok && cached.headers.get("content-type")?.includes("text/html")) {
+            return cached;
+          }
+        } catch {
+          // Cache Storage unavailable — fall through to network.
+        }
+        try {
+          if (self.navigator.onLine === false) {
+            throw new Error("guide-offline");
+          }
+          // Pass the original FetchEvent request so the browser preserves
+          // navigation semantics, same-origin credentials, and offline state;
+          // race against a bounded timeout so lie-fi uplinks still fall back.
+          const fetchPromise = fetch(request);
+          fetchPromise.catch(() => {});
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          let response: Response;
+          try {
+            response = await Promise.race([
+              fetchPromise,
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(
+                  () => reject(new Error("guide-fetch-timeout")),
+                  GUIDE_FETCH_TIMEOUT_MS,
+                );
+              }),
+            ]);
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+          if (
+            isCacheableGuideResponse({
+              status: response.status,
+              type: response.type,
+              redirected: response.redirected,
+              contentType: response.headers.get("content-type"),
+            })
+          ) {
+            event.waitUntil(putVisitedGuide(GUIDE_CACHE, cacheKey, response.clone()));
+          }
+          return response;
+        } catch {
+          const fallback = await serwist.matchPrecache(OFFLINE_GUIDE_FALLBACK);
+          if (fallback?.ok && fallback.headers.get("content-type")?.includes("text/html")) {
+            return fallback;
+          }
+          return Response.error();
+        }
+      },
+    },
+    {
       // Same-origin navigations + App Router RSC. NetworkFirst keeps
       // deployments fresh. Offline, failed navigations resolve through the
       // pathname-aware fallback entries below (canonical precached
@@ -306,30 +446,55 @@ const serwist = new Serwist({
     // browser URL is never touched). Never `/` for other pages, never a
     // fallback for unknown routes, and never HTML for RSC (non-navigate
     // requests match no entry and fail normally).
-    entries: CANONICAL_STATIC_DOCS.map((pathname) => ({
+    entries: [...CANONICAL_STATIC_DOCS, ...guidePaths].map((pathname) => ({
       url: pathname,
       matcher: ({ request }: { request: Request }) =>
-        canonicalDocFallbackFor(
-          pathname as `/${string}`,
-          {
-            mode: request.mode,
-            destination: (request as Request).destination,
-            url: request.url,
-            origin: self.location.origin,
-          },
-        ) !== null,
+        (guidePaths.has(pathname) ? guideDocFallbackFor(pathname, {
+          mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin,
+        }, guidePaths) : canonicalDocFallbackFor(pathname as `/${string}`, {
+          mode: request.mode, destination: request.destination,
+          url: request.url, origin: self.location.origin,
+        })) !== null,
     })),
   },
 });
 
 // User-controlled update: only skip waiting on explicit page request.
 self.addEventListener("message", (event) => {
-  const data = event.data as { type?: string } | null;
+  const data = event.data as { type?: string; pathname?: string } | null;
   if (data?.type === "SKIP_WAITING") void self.skipWaiting();
+  if (data?.type === "METTO_GUIDE_READY" && event.ports[0]) {
+    // Ask the ACTIVE controller, not a waiting worker's cache. Old workers
+    // do not answer, so older installations retain the previous fallback.
+    const port = event.ports[0];
+    const pathname = data.pathname ?? "";
+    event.waitUntil((async () => {
+      let ready = false;
+      try {
+        if (guidePaths.has(pathname) || isLocalAppDocumentPath(pathname)) {
+          const cached = await serwist.matchPrecache(pathname);
+          ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
+        } else if (isGuideDocumentPath(pathname)) {
+          const cacheKey = canonicalGuideCacheUrl(pathname, self.location.origin);
+          if (cacheKey) {
+            const cache = await caches.open(GUIDE_CACHE);
+            const cached = await cache.match(cacheKey);
+            ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
+          }
+        }
+      } catch { /* storage may have been evicted */ }
+      port.postMessage({ ready });
+    })());
+  }
 });
 
-// One-time migration: remove the legacy hand-written worker's caches so a
-// stale `metto-v*` shell can never shadow the Serwist precache.
+// Safe cache lifecycle migration on activate:
+// - remove legacy hand-written `metto-v*` caches;
+// - remove stale build-scoped `metto-guides-*` caches from prior deploys;
+// - prune any guide HTML previously cached in `metto-pages` by older workers.
+// Serwist's own `handleActivate` also purges removed precache entries (including
+// the ~194 previously bulk-precached station/line guide HTML documents).
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
@@ -337,9 +502,29 @@ self.addEventListener("activate", (event) => {
         const keys = await caches.keys();
         await Promise.all(
           keys
-            .filter((k) => k === "metto-v3" || k.startsWith("metto-v"))
+            .filter(
+              (k) =>
+                k === "metto-v3" ||
+                k.startsWith("metto-v") ||
+                isStaleGuideCacheName(k, GUIDE_CACHE),
+            )
             .map((k) => caches.delete(k)),
         );
+        if (keys.includes("metto-pages")) {
+          const pagesCache = await caches.open("metto-pages");
+          const pageReqs = await pagesCache.keys();
+          await Promise.all(
+            pageReqs
+              .filter((req) => {
+                try {
+                  return isGuideDocumentPath(new URL(req.url).pathname);
+                } catch {
+                  return false;
+                }
+              })
+              .map((req) => pagesCache.delete(req)),
+          );
+        }
       } catch {
         // Cache cleanup is best-effort; precache integrity is unaffected.
       }

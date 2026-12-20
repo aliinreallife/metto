@@ -1,37 +1,19 @@
 import type { Metadata } from "next";
+import { viewMetadata } from "@/lib/seo-metadata";
+import { ViewFallback } from "@/components/seo-view-shell";
 import { Suspense } from "react";
 import { MapPage } from "./client";
 
+// The search-title experiment applies only to /map, not the regional alias.
+const title = "نقشه مترو تهران | خطوط و ایستگاه‌های تقاطعی";
+const faDocumentTitle = title + " | متو";
+const baseMetadata = viewMetadata("tehran", "map");
+
 export const metadata: Metadata = {
-  // TODO(multi-city): Tehran-scoped until /[city]/map lands.
-  title: "نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها",
-  description:
-    "نقشه آنلاین خطوط و ایستگاه‌های مترو تهران را ببین، ایستگاه‌ها و خطوط را بررسی کن و مستقیم از روی نقشه وارد مسیریابی شو.",
-  alternates: {
-    canonical: "/map",
-  },
-  openGraph: {
-    title: "نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو",
-    description:
-      "نقشه آنلاین خطوط و ایستگاه‌های مترو تهران با دسترسی مستقیم به اطلاعات ایستگاه و مسیریابی.",
-    url: "https://metto.ir/map",
-    images: [
-      {
-        url: "/socialprev.png",
-        width: 1731,
-        height: 909,
-        alt: "متو - مسیریاب مترو",
-        type: "image/png",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو",
-    description:
-      "نقشه آنلاین خطوط و ایستگاه‌های مترو تهران با دسترسی مستقیم به اطلاعات ایستگاه و مسیریابی.",
-    images: ["/socialprev.png"],
-  },
+  ...baseMetadata,
+  title,
+  openGraph: { ...baseMetadata.openGraph, title: faDocumentTitle },
+  twitter: { ...baseMetadata.twitter, title: faDocumentTitle },
 };
 
 export default function MapRoute() {
@@ -41,8 +23,8 @@ export default function MapRoute() {
       <p className="sr-only">
         نقشه آنلاین خطوط و ایستگاه‌های مترو تهران؛ ایستگاه را بررسی کن و مستقیم وارد مسیریابی شو.
       </p>
-      <Suspense>
-        <MapPage />
+      <Suspense fallback={<ViewFallback city="tehran" view="map" includeHeading={false} />}>
+        <MapPage faDocumentTitle={faDocumentTitle} />
       </Suspense>
     </>
   );

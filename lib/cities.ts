@@ -75,7 +75,7 @@ export function viewFromPath(path: string): CityView {
   if (path === "/cities") return "stations";
   const parts = path.split("/").filter(Boolean);
   // Station guides remain part of the existing Stations tab, not Route.
-  if (parts.length >= 3 && parts[1] === "stations" && getCityMeta(parts[0])) return "stations";
+  if (parts.length >= 3 && (parts[1] === "stations" || parts[1] === "lines") && getCityMeta(parts[0])) return "stations";
   const last = parts.at(-1);
   return last === "map" || last === "stations" || last === "nearby" ? last : "route";
 }

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   TrainFront,
   Globe,
@@ -28,6 +28,7 @@ import {
   type ConnectivityState,
 } from "@/lib/offline/use-connectivity";
 import { cn } from "@/lib/utils";
+import { navigateLocalFirst } from "@/lib/offline/guide-navigation";
 import { CitySwitcher } from "@/components/city-switcher";
 import { cityFromPath, cityHref, viewFromPath, getCityMeta } from "@/lib/cities";
 
@@ -38,27 +39,11 @@ const NAV_ITEMS = [
   { href: "/map", labelKey: "tabMap" as const, icon: MapIcon },
 ] as const;
 
-/**
- * Top-level tab link. When effectively online it uses normal Next client
- * navigation and its normal prefetch behavior for responsive tab switches.
- * Otherwise (offline, or still checking — the safe default since destinations
- * are precached), plain primary clicks on the four precached static tabs use a
- * native full-document navigation instead: client-side RSC fetches cannot
- * succeed offline and would abort the transition, while a document request is
- * served from the Serwist precache. Modifier/middle clicks, new-tab targets
- * and non-precached URLs keep normal browser semantics.
- *
- * Offline-ness is decided synchronously at event time from BOTH the shared
- * connectivity state and the live `navigator.onLine` getter: React state
- * can lag a just-fired offline event by a frame, and a tap landing in that
- * window must still take the safe path (a failed client navigation leaves
- * a broken intermediate tree). Bias is deliberate — full-document
- * navigation works online too for precached tabs, while a client
- * navigation while offline always breaks.
- */
+/** Use the active worker's installed documents before any server navigation,
+ * even on a slow connection which still reports online. Uncached online
+ * pages retain Next navigation. Modifier clicks stay native. */
 export function TabLink({
   href,
-  connectivity,
   className,
   ariaCurrent,
   ariaLabel,
@@ -71,9 +56,11 @@ export function TabLink({
   ariaLabel?: string;
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   return (
     <Link
       href={href}
+      prefetch={false}
       className={className}
       aria-current={ariaCurrent}
       aria-label={ariaLabel}
@@ -92,18 +79,8 @@ export function TabLink({
           return;
         }
         if (!isPrecachedTabUrl(href)) return;
-        const stateOffline = connectivity !== "online";
-        let linkOffline = false;
-        try {
-          linkOffline =
-            typeof navigator !== "undefined" && navigator.onLine === false;
-        } catch {
-          linkOffline = false;
-        }
-        // Normal Next behavior only when BOTH agree we are online.
-        if (!stateOffline && !linkOffline) return;
         e.preventDefault();
-        window.location.assign(href);
+        navigateLocalFirst(href, target => router.push(target));
       }}
     >
       {children}
@@ -149,9 +126,19 @@ function FooterLink({
 }
 
 export function AppNav() {
+  const searchParams = useSearchParams();
+  return <AppNavContent searchParams={searchParams} />;
+}
+
+// Static prerender must expose the same visible navigation as hydration.
+// The fallback deliberately uses bare canonical links rather than stale trip state.
+export function AppNavFallback() {
+  return <AppNavContent searchParams={null} />;
+}
+
+function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null }) {
   const { lang, setLang, originId, destId, originPlace, destPlace } = useMetro();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const t = STRINGS[lang];
   // One shared subscription for every tab link below.
   const { state: connectivity } = useConnectivity();
@@ -161,11 +148,13 @@ export function AppNav() {
   const currentView = viewFromPath(currentPath);
   const isMainTab = currentView === "route" && city !== "all";
 
+  const hasLiveSearchParams = searchParams !== null;
+
   // Hidden QA sequence for the installed app. Session-only and harmless if
   // storage is unavailable; no UI or persistent rating state is touched here.
   useEffect(() => {
-    noteRatingQaNavigation(currentPath);
-  }, [currentPath]);
+    if (hasLiveSearchParams) noteRatingQaNavigation(currentPath);
+  }, [currentPath, hasLiveSearchParams]);
 
   function getHref(base: string) {
     const view = viewFromPath(base);
@@ -173,6 +162,7 @@ export function AppNav() {
     // From station guides and /tehran/* aliases link consistently to those
     // originals; keep all other cities on their own city-specific paths.
     const destination = cityHref(city, view, city === "tehran" || !getCityMeta(currentPath.split("/")[1]));
+    if (searchParams === null) return destination;
     if (city !== "tehran") {
       const params = new URLSearchParams({ lang });
       for (const key of ["from", "to"]) {

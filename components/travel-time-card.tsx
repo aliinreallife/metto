@@ -59,7 +59,7 @@ export function TravelTimeCard({
         ? `${t.leaveAt} · ${planSummary.dateLabel}${sep}${planSummary.timeLabel}`
         : `${t.arriveShort} · ${planSummary.dateLabel}${sep}${planSummary.timeLabel}`;
   return (
-    <div data-testid="travel-time-card" className="overflow-hidden rounded-xl border border-border bg-background">
+    <div data-testid="travel-time-card" className="overflow-hidden rounded-xl border bg-card transition-colors motion-reduce:transition-none" style={{ borderColor: timeMode !== "now" ? "color-mix(in srgb, var(--color-primary) 28%, var(--color-border))" : "var(--color-border)" }}>
       <button
         type="button"
         onClick={onToggle}
@@ -67,7 +67,7 @@ export function TravelTimeCard({
         aria-controls="travel-time-panel"
         className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:text-base"
       >
-        <Clock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <Clock aria-hidden="true" className={cn("size-4 shrink-0", timeMode !== "now" ? "text-primary" : "text-muted-foreground")} />
         <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-start">
           <span className="flex items-center gap-1.5">
             <span className="font-semibold">{t.travelTime}</span>
@@ -80,14 +80,14 @@ export function TravelTimeCard({
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+            "size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
             expanded && "rotate-180",
           )}
         />
       </button>
       <div
         className={cn(
-          "grid transition-[grid-template-rows,visibility] duration-200 ease-out",
+          "grid transition-[grid-template-rows,visibility] duration-200 ease-out motion-reduce:transition-none",
           expanded ? "grid-rows-[1fr] visible" : "grid-rows-[0fr] invisible",
         )}
       >
@@ -161,8 +161,8 @@ function ModeOption({
       className={cn(
         "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[13px] font-semibold transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background",
         checked
-          ? "border-primary bg-primary/10 text-foreground"
-          : "border-border bg-background text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground",
+          ? "border-primary/70 bg-primary/10 text-foreground"
+          : "border-border bg-background text-muted-foreground hover:border-muted-foreground/40 hover:bg-muted/40 hover:text-foreground",
       )}
     >
       <input

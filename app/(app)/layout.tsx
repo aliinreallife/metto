@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { AppNav } from "../nav";
+import { AppNav, AppNavFallback } from "../nav";
 import AppLoading from "@/components/app-loading";
 import { AppSkipLink } from "./skip-link";
 
@@ -9,7 +9,7 @@ export default function AppLayout({ children, ssrContent = false }: { children: 
   return (
     <>
       <AppSkipLink />
-      <Suspense fallback={null}><AppNav /></Suspense>
+      <Suspense fallback={<AppNavFallback />}><AppNav /></Suspense>
       <main id="main-content" tabIndex={-1} className="relative min-h-0 flex-1 flex flex-col overflow-hidden pb-[60px] pb-[calc(60px+env(safe-area-inset-bottom))] md:pb-0">
         {ssrContent ? children : <Suspense fallback={<AppLoading />}>{children}</Suspense>}
       </main>
