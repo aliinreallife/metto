@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { GuideLink } from "@/components/guide-link";
 import { ArrowLeft, ArrowRight, TrainFront, ArrowLeftRight } from "lucide-react";
 import { useMetro } from "@/app/providers";
 import { getCityMeta } from "@/lib/cities";
 import { STRINGS, persianDigits } from "@/lib/i18n";
 import { canonicalViewPath } from "@/lib/seo-metadata";
-import type { LineGuide } from "@/lib/line-seo";
+import type { LineGuide, LineRiderGuide } from "@/lib/line-seo";
 import { CITY_LINES } from "@/lib/city-catalog";
 import { cityDataCredit } from "@/lib/data-credit";
 
@@ -21,7 +21,7 @@ function readableInk(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }
 
-export function LineGuideContent({ guide }: { guide: LineGuide }) {
+export function LineGuideContent({ guide, riderGuide }: { guide: LineGuide; riderGuide?: LineRiderGuide }) {
   const { lang } = useMetro();
   const fa = lang === "fa";
   const t = STRINGS[lang];
@@ -111,6 +111,16 @@ export function LineGuideContent({ guide }: { guide: LineGuide }) {
           </ol>
         </section>)}
       </section>
+      {riderGuide && <section aria-labelledby="line-rider-guide-title" className="mt-4 max-w-3xl" data-testid="line-rider-guide">
+        <h2 id="line-rider-guide-title" className="text-base font-extrabold">{t.lineGuideOverview}</h2>
+        {riderGuide.paragraphs.map((paragraph, index) => (
+          <p key={index} className="mt-2 text-sm leading-relaxed">
+            {paragraph.map(({ text, href }, part) => href
+              ? <GuideLink key={part} href={href + suffix} className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary">{text[lang]}</GuideLink>
+              : <Fragment key={part}>{text[lang]}</Fragment>)}
+          </p>
+        ))}
+      </section>}
       <p className="mt-4 text-xs leading-relaxed text-muted-foreground lg:max-w-3xl">{t.lineGuideSourceNote} <a className="underline focus-visible:outline-2 focus-visible:outline-primary" href={credit.url}>{credit.name}</a></p>
     </div>
   </div>;

@@ -16,4 +16,4 @@ for (const city of ["tehran", "isfahan", "tabriz", "mashhad"]) {
   }
 }
 if (!count) throw new Error("No prerendered guide documents found");
-console.log(`[offline guides] ${count} documents · ${(bytes / 1048576).toFixed(2)} MiB HTML · ${(gzipBytes / 1048576).toFixed(2)} MiB estimated gzip transfer (excludes headers/assets)`);
+console.log(`[prerendered guides] ${count} documents · ${(bytes / 1048576).toFixed(2)} MiB HTML · ${(gzipBytes / 1048576).toFixed(2)} MiB estimated gzip transfer (cached on visit, excluded from precache)`);

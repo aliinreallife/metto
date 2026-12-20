@@ -12,9 +12,8 @@ import AxeBuilder from "@axe-core/playwright";
 const ROUTES = ["/route", "/stations", "/nearby", "/map"] as const;
 
 async function waitForAppReady(page: import("@playwright/test").Page, route: string) {
-  // Readiness markers instead of fixed sleeps (#43 test hardening):
-  // main landmark + app chrome must be attached/visible, then hydration
-  // settles via network idle. Map needs longer for tile vectors.
+  // Readiness markers instead of fixed sleeps or networkidle (background SW
+  // precaching can delay networkidle without reflecting UI readiness).
   await page.goto(route, { waitUntil: "domcontentloaded" });
   const main = page.locator("main#main-content, main").first();
   await expect(main).toBeAttached({ timeout: 15_000 });
@@ -22,19 +21,21 @@ async function waitForAppReady(page: import("@playwright/test").Page, route: str
   // Footer is mobile-only (md:hidden) — assert attachment, not visibility,
   // so the gate works on both mobile and desktop viewports.
   await expect(page.locator("footer.fixed.bottom-0").first()).toBeAttached({ timeout: 15_000 });
-  try {
-    await page.waitForLoadState("networkidle", { timeout: route === "/map" ? 15_000 : 8_000 });
-  } catch {
-    // Offline-first precache can keep networkidle from firing; markers above are the gate.
-  }
-  if (route === "/map") {
+  if (route === "/route") {
+    await expect(page.locator("#origin-combobox")).toBeVisible({ timeout: 15_000 });
+  } else if (route === "/stations") {
+    await expect(
+      page.getByRole("textbox", { name: /جستجوی ایستگاه|Search stations/ }),
+    ).toBeVisible({ timeout: 15_000 });
+  } else if (route === "/nearby") {
+    await expect(
+      page.getByRole("main").locator('button[aria-haspopup="listbox"]').first(),
+    ).toBeVisible({ timeout: 15_000 });
+  } else if (route === "/map") {
     // Map vectors hydrate lazily — wait for canvas or Leaflet container.
-    const mapReady = page.locator(".leaflet-container, canvas").first();
-    try {
-      await expect(mapReady).toBeVisible({ timeout: 10_000 });
-    } catch {
-      // Fall through: axe gate still validates landmarks even if tiles are slow.
-    }
+    await expect(page.locator(".leaflet-container, canvas").first()).toBeVisible({
+      timeout: 15_000,
+    });
   }
 }
 
@@ -269,8 +270,7 @@ test.describe("a11y quick wins", () => {
   test("/stations search has an accessible name and filter chips toggle pressed state", async ({
     page,
   }) => {
-    await page.goto("/stations", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page, "/stations");
 
     // Search input exposes its localized name (not placeholder-only).
     const search = page.getByRole("textbox", { name: /جستجوی ایستگاه/ });
@@ -304,8 +304,7 @@ test.describe("a11y quick wins", () => {
   test("/nearby amenity chips expose pressed state once located", async ({
     page,
   }) => {
-    await page.goto("/nearby", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page, "/nearby");
 
     // Pick a station as the location so the amenity filter renders.
     const trigger = page.getByRole("main").locator('button[aria-haspopup="listbox"]').first();
@@ -335,8 +334,7 @@ test.describe("a11y quick wins", () => {
   test("/map mode toggle exposes pressed state and toggles", async ({
     page,
   }) => {
-    await page.goto("/map", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(4000);
+    await waitForAppReady(page, "/map");
 
     const satellite = page.getByRole("button", { name: /ماهواره‌ای|Satellite/ });
     const minimalist = page.getByRole("button", { name: /مینیمال|Minimalist/ });
@@ -351,8 +349,7 @@ test.describe("a11y quick wins", () => {
   test("app routes expose a skip link targeting the main content", async ({
     page,
   }) => {
-    await page.goto("/route", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page, "/route");
 
     const skip = page.getByRole("link", { name: /رفتن به محتوا|Skip to content/ });
     await expect(skip).toHaveAttribute("href", "#main-content");
@@ -370,8 +367,7 @@ test.describe("a11y quick wins", () => {
     test(`${route} syncs <html> lang/dir when switching FA/EN`, async ({
       page,
     }) => {
-      await page.goto(route, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(route === "/map" ? 4000 : 1500);
+      await waitForAppReady(page, route);
 
       // Default visit is Persian RTL.
       await expect.poll(async () =>
