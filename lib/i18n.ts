@@ -194,6 +194,13 @@ export const STRINGS = {
     placeSearchOffline: "Internet is required to search for places.",
     offlineNotPrepared:
       "Offline data hasn't finished downloading on this device. Connect to the Internet once to prepare metto for offline use.",
+    offlineGuideTitle: "This guide isn't saved offline yet",
+    offlineGuideBody:
+      "Open this page once while connected to the internet to save it for offline reading. Route planning, maps, and station lists already work offline.",
+    offlineGuideTryAgain: "Try again",
+    offlineGuideOpenStations: "Open stations list",
+    offlineGuidePlanRoute: "Plan a route",
+    offlineGuideOpenMap: "Open map",
     mapOfflineTitle: "You're offline",
     mapOfflineBody:
       "Areas you've viewed before may still be available. Connect to the internet to load new areas of the map.",
@@ -586,6 +593,13 @@ export const STRINGS = {
     ratePageBody: "فروشگاه خود را انتخاب کنید تا صفحه متو باز شود و امتیاز بدهید.",
     rateBazaar: "کافه‌بازار",
     rateMyket: "مایکت",
+    offlineGuideTitle: "این راهنما هنوز آفلاین ذخیره نشده است",
+    offlineGuideBody:
+      "برای خواندن آفلاین این صفحه، یک‌بار با اینترنت آن را باز کن. مسیریابی، نقشه و فهرست ایستگاه‌ها همین حالا آفلاین کار می‌کنند.",
+    offlineGuideTryAgain: "تلاش دوباره",
+    offlineGuideOpenStations: "فهرست ایستگاه‌ها",
+    offlineGuidePlanRoute: "مسیریابی",
+    offlineGuideOpenMap: "نقشه",
   },
 } as const;
 
