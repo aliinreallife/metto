@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -149,6 +149,57 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
   const isMainTab = currentView === "route" && city !== "all";
 
   const hasLiveSearchParams = searchParams !== null;
+  const footerRef = useRef<HTMLElement>(null);
+
+  // Keep <main>'s bottom padding synced to the actual rendered height (and
+  // edge-to-edge bottom occlusion) of the fixed mobile footer — including the
+  // /route credits strip, safe-area insets, and Android TWA nav-bar offsets.
+  useEffect(() => {
+    const root = document.documentElement;
+    const syncFooterClearance = () => {
+      const footer = footerRef.current;
+      if (!footer) {
+        root.style.removeProperty("--app-bottom-inset");
+        return;
+      }
+      const rect = footer.getBoundingClientRect();
+      if (rect.height <= 0) {
+        root.style.removeProperty("--app-bottom-inset");
+        return;
+      }
+      const vv = window.visualViewport;
+      const zoomed = vv ? vv.scale > 1.01 : false;
+      const containerBottom = Math.max(
+        document.documentElement.clientHeight,
+        document.body.getBoundingClientRect().bottom,
+      );
+      const occludedBottom =
+        !zoomed && rect.top > 0 && containerBottom > rect.top
+          ? Math.ceil(containerBottom - rect.top)
+          : Math.ceil(rect.height);
+      const rawClearance = Math.max(Math.ceil(rect.height), occludedBottom);
+      const clearance =
+        containerBottom > 0
+          ? Math.min(rawClearance, Math.floor(containerBottom * 0.45))
+          : rawClearance;
+      root.style.setProperty("--app-bottom-inset", `${clearance}px`);
+    };
+
+    syncFooterClearance();
+    const observer =
+      typeof ResizeObserver !== "undefined" && footerRef.current
+        ? new ResizeObserver(syncFooterClearance)
+        : null;
+    if (observer && footerRef.current) observer.observe(footerRef.current);
+    window.addEventListener("resize", syncFooterClearance);
+    window.visualViewport?.addEventListener("resize", syncFooterClearance);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", syncFooterClearance);
+      window.visualViewport?.removeEventListener("resize", syncFooterClearance);
+      root.style.removeProperty("--app-bottom-inset");
+    };
+  }, [isMainTab]);
 
   // Hidden QA sequence for the installed app. Session-only and harmless if
   // storage is unavailable; no UI or persistent rating state is touched here.
@@ -203,7 +254,7 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
 
   return (
     <>
-      <header className="z-20 flex items-center justify-between gap-3 border-b border-border bg-card/80 px-4 py-3 backdrop-blur md:px-6 md:py-4">
+      <header className="z-20 flex items-center justify-between gap-3 border-b border-border bg-card/80 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] backdrop-blur md:px-6 md:py-4">
         <div className="flex min-w-0 items-center gap-2.5 md:gap-3">
         <TabLink href={getHref("/route")} connectivity={connectivity} ariaLabel={t.appTitle} className="flex shrink-0 items-center">
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground md:size-10">
@@ -271,7 +322,7 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
       {/* mobile bottom tab bar - fixed to viewport bottom; credits sit
           directly on top with zero gap, main tab only. Single line, no
           wrap: contributor names truncate on narrow screens. */}
-      <footer className="fixed bottom-0 inset-x-0 z-20 flex flex-col border-t border-border bg-card md:hidden">
+      <footer ref={footerRef} className="fixed bottom-0 inset-x-0 z-20 flex flex-col border-t border-border bg-card md:hidden">
         {isMainTab && (
         <div className="flex flex-nowrap items-center justify-start gap-x-3 overflow-hidden px-4 py-1.5">
           <a

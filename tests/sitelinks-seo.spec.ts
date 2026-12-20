@@ -420,3 +420,79 @@ test("all published metro line cards survive a cold offline restart", async ({ p
     await context.setOffline(false);
   }
 });
+
+test("station cards keep Details aligned at the inline-end edge across badges", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const { lang, query, edge } of [
+    { lang: "fa", query: "آیت‌الله", edge: "left" as const },
+    { lang: "en", query: "Ayatollah", edge: "right" as const },
+  ]) {
+    await page.goto(`/stations?lang=${lang}`);
+    await page.getByLabel(lang === "fa" ? /جستجوی ایستگاه/ : /Search stations/).fill(query);
+    const details = page.getByTestId("station-card-details");
+    await expect(details).toHaveCount(2);
+    const rects = await details.evaluateAll(nodes =>
+      nodes.map(node => {
+        const card = node.closest('[data-testid="station-card"]')!.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        return {
+          leftInset: box.left - card.left,
+          rightInset: card.right - box.right,
+        };
+      }),
+    );
+    const key = edge === "left" ? "leftInset" : "rightInset";
+    expect(Math.abs(rects[0][key] - rects[1][key])).toBeLessThan(2);
+  }
+});
+
+test("mobile route view scrolls both action buttons clear of the fixed footer (including TWA inset)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/route?from=tajrish&to=azadegan&lang=fa&twa=android");
+  const actions = page.getByTestId("route-actions");
+  await expect(actions).toBeVisible({ timeout: 20_000 });
+  const footer = page.locator("footer.fixed.bottom-0");
+  await expect(footer).toBeVisible();
+
+  const assertButtonsClearOfFooter = async () => {
+    const result = await page.evaluate(() => {
+      const actionsEl = document.querySelector('[data-testid="route-actions"]') as HTMLElement | null;
+      const footerEl = document.querySelector("footer.fixed.bottom-0") as HTMLElement | null;
+      const scroller = actionsEl?.closest(".overflow-y-auto") as HTMLElement | null;
+      if (!actionsEl || !footerEl || !scroller) return null;
+      scroller.scrollTop = scroller.scrollHeight;
+      const footerRect = footerEl.getBoundingClientRect();
+      const buttons = [...actionsEl.querySelectorAll("a, button")].map(el => {
+        const rect = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return {
+          bottom: rect.bottom,
+          top: rect.top,
+          hitSelf: !!hit && (hit === el || el.contains(hit)),
+        };
+      });
+      return { footerTop: footerRect.top, buttons };
+    });
+    expect(result).not.toBeNull();
+    expect(result!.buttons).toHaveLength(2);
+    for (const button of result!.buttons) {
+      expect(button.bottom).toBeLessThanOrEqual(result!.footerTop);
+      expect(button.hitSelf).toBe(true);
+    }
+  };
+
+  await assertButtonsClearOfFooter();
+
+  // Simulate Android 15/16 edge-to-edge TWA 3-button nav bar safe-area inset (48px).
+  await page.evaluate(() => {
+    const nav = document.querySelector("footer.fixed.bottom-0 nav") as HTMLElement | null;
+    if (nav) nav.style.paddingBottom = "48px";
+  });
+  await expect.poll(async () => {
+    const val = await page.evaluate(() =>
+      parseInt(getComputedStyle(document.documentElement).getPropertyValue("--app-bottom-inset") || "0", 10),
+    );
+    return val;
+  }).toBeGreaterThanOrEqual(120);
+  await assertButtonsClearOfFooter();
+});
