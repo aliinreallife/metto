@@ -220,8 +220,8 @@ describe("on-demand visited guide caching and lifecycle helpers", () => {
     expect(OFFLINE_GUIDE_FALLBACK).toBe("/offline-guide");
   });
 
-  it("guards serwist.config.js against re-introducing bulk station/line guide precaching", () => {
-    const configSource = readFileSync(path.join(process.cwd(), "serwist.config.js"), "utf8");
+  it("guards serwist.config.mjs against re-introducing bulk station/line guide precaching", () => {
+    const configSource = readFileSync(path.join(process.cwd(), "serwist.config.mjs"), "utf8");
     expect(configSource).toContain(".next/server/app/*/stations/*.html");
     expect(configSource).toContain(".next/server/app/*/lines/*.html");
     expect(configSource).toContain(".next/server/app/tehran/route.html");
