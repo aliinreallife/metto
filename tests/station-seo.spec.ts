@@ -125,6 +125,10 @@ test.describe("station details within the app", () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href", `https://metto.ir/${station.city}/stations/${station.id}`,
     );
+    // The timetable button is server-rendered before its click handler is ready.
+    const departures = page.getByRole("region", { name: "حرکت‌های بعدی", exact: true });
+    await expect(departures).toBeVisible();
+    await expect(departures).not.toContainText("در حال بررسی حرکت‌های امروز...");
     await page.getByRole("button", { name: /نمایش برنامه کامل/ }).click();
     await expect(page.getByRole("button", { name: /بستن برنامه کامل/ })).toBeVisible();
     await expect(page.getByTestId("line-direction-after").getByText(station.terminal)).toBeVisible();
