@@ -186,4 +186,59 @@ describe("singleton connectivity store", () => {
     expect(env.registry.addedCounts.get("online")).toBe(1);
     store.__resetConnectivityStoreForTests();
   });
+
+  it("reuses a recent verified online session across full-document mounts while still probing on resync", async () => {
+    installBrowserStubs();
+    const map = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k),
+    });
+    let fetchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        fetchCalls += 1;
+        return { status: 204 };
+      }),
+    );
+
+    // First page mount probes live and records the session timestamp.
+    const store1 = await loadStore();
+    store1.subscribeConnectivity(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store1.getConnectivitySnapshot().state).toBe("online");
+    expect(fetchCalls).toBe(1);
+
+    // Simulated full-document tab navigation 5s later (fresh window, same sessionStorage)
+    // skips the redundant mount probe.
+    await vi.advanceTimersByTimeAsync(5_000);
+    const env2 = installBrowserStubs();
+    const store2 = await loadStore();
+    store2.subscribeConnectivity(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store2.getConnectivitySnapshot().state).toBe("online");
+    expect(fetchCalls).toBe(1);
+
+    // Foreground resync (pageshow) STILL probes unconditionally.
+    env2.window.dispatch("pageshow");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchCalls).toBe(2);
+
+    // After the 30s mount window expires, a fresh mount probes live again.
+    await vi.advanceTimersByTimeAsync(store2.CONNECTIVITY_MOUNT_COOLDOWN_MS + 1_000);
+    const env3 = installBrowserStubs();
+    const store3 = await loadStore();
+    store3.subscribeConnectivity(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchCalls).toBe(3);
+
+    // Going offline clears the session shortcut immediately.
+    env3.setOnLine(false);
+    env3.window.dispatch("offline");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(map.get(store3.CONNECTIVITY_LAST_ONLINE_KEY)).toBeUndefined();
+    store3.__resetConnectivityStoreForTests();
+  });
 });

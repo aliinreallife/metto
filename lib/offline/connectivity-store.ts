@@ -49,13 +49,54 @@ function readVisible(): boolean {
   }
 }
 
+export const CONNECTIVITY_LAST_ONLINE_KEY = "metto.connectivity.lastOnlineMs";
+/** Mount-only cooldown across full-document tab switches (ms). Resyncs
+ * (pageshow/visibilitychange) and online/offline events always probe live. */
+export const CONNECTIVITY_MOUNT_COOLDOWN_MS = 30_000;
+
+function readRecentlyVerifiedOnline(): boolean {
+  try {
+    if (typeof sessionStorage === "undefined") return false;
+    const raw = sessionStorage.getItem(CONNECTIVITY_LAST_ONLINE_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    const now = Date.now();
+    return Number.isFinite(ts) && ts > 0 && now >= ts && now - ts < CONNECTIVITY_MOUNT_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
+
+function writeVerifiedOnline(): void {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(CONNECTIVITY_LAST_ONLINE_KEY, String(Date.now()));
+    }
+  } catch {
+    // Optional storage.
+  }
+}
+
+function clearVerifiedOnline(): void {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(CONNECTIVITY_LAST_ONLINE_KEY);
+    }
+  } catch {
+    // Optional storage.
+  }
+}
+
 export function ensureConnectivityStore(): ConnectivityMachine {
   if (machine) return machine;
   const created = createConnectivityMachine({
     getNavigatorOnline: readLink,
     isDocumentVisible: readVisible,
     probe: fetchConnectivity,
+    isRecentlyVerifiedOnline: readRecentlyVerifiedOnline,
+    onVerifiedOnline: writeVerifiedOnline,
     onChange: (snapshot) => {
+      if (snapshot.state === "offline") clearVerifiedOnline();
       machineSnapshot = snapshot;
       machineListeners.forEach((listener) => {
         try {
@@ -116,4 +157,5 @@ export function __resetConnectivityStoreForTests(): void {
   machine = null;
   machineSnapshot = SERVER_SNAPSHOT;
   machineListeners.clear();
+  clearVerifiedOnline();
 }

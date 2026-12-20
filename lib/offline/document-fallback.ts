@@ -44,9 +44,30 @@ export const CANONICAL_STATIC_DOCS: ReadonlyArray<string> = [
   "/cities/nearby",
 ];
 
+/** Tehran tab aliases whose offline fallback reuses the canonical root tab
+ * precache entry instead of bulk-precaching 4 duplicate HTML documents. */
+export const TEHRAN_ALIAS_TO_CANONICAL: Readonly<Record<string, `/${string}`>> = {
+  "/tehran/route": "/route",
+  "/tehran/map": "/map",
+  "/tehran/stations": "/stations",
+  "/tehran/nearby": "/nearby",
+};
+
 /** Exact-match check against the canonical static documents. */
 export function isCanonicalStaticDoc(pathname: string): boolean {
   return (CANONICAL_STATIC_DOCS as ReadonlyArray<string>).includes(pathname);
+}
+
+/** True for Tehran tab aliases deduplicated out of the SW precache manifest. */
+export function isTehranTabAlias(pathname: string): boolean {
+  return Object.prototype.hasOwnProperty.call(TEHRAN_ALIAS_TO_CANONICAL, pathname);
+}
+
+/** Resolve the precached document path for a static app route (mapping Tehran
+ * tab aliases to their canonical root tab HTML). */
+export function precachePathForDocument(pathname: string): `/${string}` | null {
+  if (isTehranTabAlias(pathname)) return TEHRAN_ALIAS_TO_CANONICAL[pathname];
+  return isCanonicalStaticDoc(pathname) ? (pathname as `/${string}`) : null;
 }
 
 export interface DocumentFallbackRequestShape {
@@ -77,7 +98,7 @@ export function canonicalDocFallbackFor(
   }
   if (url.origin !== req.origin) return null;
   if (url.pathname !== pathname) return null;
-  return isCanonicalStaticDoc(pathname) ? pathname : null;
+  return precachePathForDocument(pathname);
 }
 
 /** Only actual emitted, published guide paths may enter the offline document

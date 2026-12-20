@@ -203,7 +203,7 @@ export default function RootLayout({
         </MetroProvider>
         </SerwistProvider>
         <Analytics />
-        <SpeedInsights />
+        <SpeedInsights sampleRate={0.1} />
       </body>
     </html>
   );

@@ -60,6 +60,8 @@ import {
   isStaleGuideCacheName,
   localFirstDocumentPath,
   isLocalAppDocumentPath,
+  isTehranTabAlias,
+  precachePathForDocument,
 } from "../lib/offline/document-fallback";
 
 declare global {
@@ -312,12 +314,29 @@ const serwist = new Serwist({
       // A query-bearing app document can miss the ordinary precache route.
       // Use the ACTIVE worker's exact version, never an arbitrary older
       // response or the waiting worker's cache. Request URL stays intact.
-      matcher: ({ request, sameOrigin }) => sameOrigin && request.method === "GET" &&
-        localFirstDocumentPath({ mode: request.mode, destination: request.destination,
-          url: request.url, origin: self.location.origin }, guidePaths) !== null,
+      // Tehran tab aliases (`/tehran/{route,map,stations,nearby}`) are not
+      // duplicated in precache: online they fall through to NetworkFirst so
+      // distinct alias metadata/titles stay intact, while offline they serve
+      // the canonical precached root tab immediately.
+      matcher: ({ request, sameOrigin }) => {
+        if (!sameOrigin || request.method !== "GET") return false;
+        const path = localFirstDocumentPath(
+          {
+            mode: request.mode,
+            destination: request.destination,
+            url: request.url,
+            origin: self.location.origin,
+          },
+          guidePaths,
+        );
+        if (path === null) return false;
+        if (isTehranTabAlias(path) && self.navigator.onLine !== false) return false;
+        return true;
+      },
       handler: async ({ request }: { request: Request }): Promise<Response> => {
         const path = new URL(request.url).pathname;
-        const cached = await serwist.matchPrecache(path);
+        const precachePath = precachePathForDocument(path) ?? path;
+        const cached = await serwist.matchPrecache(precachePath);
         if (cached?.ok && cached.headers.get("content-type")?.includes("text/html")) return cached;
         // No matching installed version (eviction/incomplete install).
         return fetch(request);
@@ -447,7 +466,7 @@ const serwist = new Serwist({
     // fallback for unknown routes, and never HTML for RSC (non-navigate
     // requests match no entry and fail normally).
     entries: [...CANONICAL_STATIC_DOCS, ...guidePaths].map((pathname) => ({
-      url: pathname,
+      url: precachePathForDocument(pathname) ?? pathname,
       matcher: ({ request }: { request: Request }) =>
         (guidePaths.has(pathname) ? guideDocFallbackFor(pathname, {
           mode: request.mode, destination: request.destination,
@@ -473,7 +492,8 @@ self.addEventListener("message", (event) => {
       let ready = false;
       try {
         if (guidePaths.has(pathname) || isLocalAppDocumentPath(pathname)) {
-          const cached = await serwist.matchPrecache(pathname);
+          const precachePath = precachePathForDocument(pathname) ?? pathname;
+          const cached = await serwist.matchPrecache(precachePath);
           ready = cached?.ok === true && !!cached.headers.get("content-type")?.includes("text/html");
         } else if (isGuideDocumentPath(pathname)) {
           const cacheKey = canonicalGuideCacheUrl(pathname, self.location.origin);
