@@ -127,7 +127,7 @@ export function RouteActions({
   }
 
   return (
-    <div className="grid grid-cols-5 gap-2 md:gap-3">
+    <div data-testid="route-actions" className="grid grid-cols-5 gap-2 md:gap-3">
       <a
         href={directionsHref}
         target="_blank"

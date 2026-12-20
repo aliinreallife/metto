@@ -233,9 +233,9 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
     {!embedded && <AppSkipLink />}
     <div className="flex size-full min-h-0 flex-col">
     <Container id={embedded ? undefined : "main-content"} tabIndex={-1} data-testid="city-path-preview"
-      className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain p-4 md:items-center md:p-8 lg:p-10"
+      className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 p-4 md:items-center md:p-8 lg:p-10"
       lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}>
-      <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-2xl md:gap-5">
+      <div className="flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
         <h1 className="sr-only">{getCityMeta(city)!.name[lang]} · {t.findRoute}</h1>
         {!embedded && <button type="button" className={control} onClick={() => {
           const next = lang === "fa" ? "en" : "fa"; setSelectedLang(next); setLang(next);
@@ -303,7 +303,6 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
           {(!reviewOnly || hasTimetable) && <div className="mt-3"><RouteActions origin={{ name: byId.get(from)!.names, location: byId.get(from)!.location }} lang={lang} /></div>}
         </section>}
         {city === "mashhad" && <TimetableHelpNotice lang={lang} />}
-        <div className="h-16 shrink-0 md:hidden" aria-hidden="true" />
       </div>
     </Container>
     {embedded && hasTimetable && <footer role="contentinfo" className="hidden flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-card/90 px-4 py-2 backdrop-blur md:flex">

@@ -580,8 +580,8 @@ function RouteView({
   });
 
   return (
-    <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain p-4 md:items-center md:p-8 lg:p-10">
-      <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-2xl md:gap-5">
+    <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 p-4 md:items-center md:p-8 lg:p-10">
+      <div className="flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
         <div className="flex flex-col gap-2.5">
           <RouteFields lang={lang} originId="origin-combobox" destinationId="dest-combobox"
             origin={<StationCombobox
@@ -782,8 +782,6 @@ function RouteView({
           </p>
         )}
 
-        {/* clearance so scrolled-to-bottom content isn't hidden behind the fixed mobile credits */}
-        <div aria-hidden className="h-7 shrink-0 md:hidden" />
       </div>
     </div>
   );

@@ -86,9 +86,14 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const constructionId = `station-card-${station.id}-${uid}-construction`;
 
+  const hasPartialOpenLines = lines.length > boardableCount && station.status === "operational";
+  const hasInterchange = boardableCount > 1;
+  const showDistanceInMeta = distance !== undefined && Boolean(detailHref);
+  const hasStatusMeta = reviewOnly || underConstruction || hasInterchange || hasPartialOpenLines || showDistanceInMeta;
+
   return (
     <div data-testid="station-card" className={"flex flex-col rounded-xl border border-border bg-card overflow-hidden" + (equalHeight ? " lg:h-full" : "")}>
-      {/* Header with colored line accent */}
+      {/* Header with colored line accent; Details stays anchored at inline-end */}
       <div className="flex items-center gap-3 px-4 py-3">
         <div className="flex shrink-0 gap-1">
           {lines.map((l) => (
@@ -106,7 +111,7 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
             <h3>
               <GuideLink href={detailHref} onOfflineFallback={detailOfflineFallback}
                 aria-label={isFa ? `جزئیات ایستگاه ${station.name.fa}` : `Station details: ${station.name.en}`}
-                className="group flex min-h-11 items-center justify-between gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="group flex min-h-11 items-center justify-between gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold leading-tight group-hover:text-primary">
@@ -116,24 +121,34 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
                     {secondaryName ?? (isFa ? station.name.en : station.name.fa)}
                   </span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary">
+                <span data-testid="station-card-details" className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary">
                   <Info aria-hidden="true" className="size-3.5" />
                   {isFa ? "جزئیات" : "Details"}
                 </span>
               </GuideLink>
             </h3>
           ) : (
-            <>
-              <h3 className="truncate text-sm font-bold leading-tight">
-                {isFa ? station.name.fa : station.name.en}
-              </h3>
-              <p className="truncate text-xs text-muted-foreground">
-                {secondaryName ?? (isFa ? station.name.en : station.name.fa)}
-              </p>
-            </>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-sm font-bold leading-tight">
+                  {isFa ? station.name.fa : station.name.en}
+                </h3>
+                <p className="truncate text-xs text-muted-foreground">
+                  {secondaryName ?? (isFa ? station.name.en : station.name.fa)}
+                </p>
+              </div>
+              {distance !== undefined && (
+                <span className="shrink-0 text-[10px] text-muted-foreground">
+                  {formatDistance(distance, lang)}
+                </span>
+              )}
+            </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+      </div>
+
+      {hasStatusMeta && (
+        <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2">
           {reviewOnly && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-foreground/80">{t.cityPreviewLabel}</span>}
           {underConstruction && (
             <span id={constructionId} className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">
@@ -141,23 +156,23 @@ export function StationCardView({ station, lang, distance, onSetDest, onShowTime
               {t.underConstruction}
             </span>
           )}
-          {boardableCount > 1 && (
+          {hasInterchange && (
             <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-foreground/80">
               {t.interchange}
             </span>
           )}
-          {lines.length > boardableCount && station.status === "operational" && (
+          {hasPartialOpenLines && (
             <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-foreground/80">
               {isFa ? "برخی خطوط هنوز فعال نیستند" : "Some lines not open"}
             </span>
           )}
-          {distance !== undefined && (
-            <span className="text-[10px] text-muted-foreground">
+          {showDistanceInMeta && distance !== undefined && (
+            <span className="inline-flex items-center rounded-full bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground">
               {formatDistance(distance, lang)}
             </span>
           )}
         </div>
-      </div>
+      )}
 
       {reviewOnly && <p className="px-4 pb-2 text-xs text-muted-foreground">{station.status === "review_disputed" ? t.cityBoardingDisputed : t.cityBoardingUnknown}</p>}
       {reportedAmenities && <p className="px-4 pb-2 text-[10px] text-muted-foreground">{t.amenitiesReported}</p>}
