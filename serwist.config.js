@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { serwist } from "@serwist/next/config";
+import { adapterPrecacheEntries, collectPrerenderedAppHtml } from "./scripts/prerendered-html.mjs";
 
 // Revision for the dynamic /manifest.webmanifest route (not a static file,
 // so Serwist cannot hash it automatically). Tied to the manifest source.
@@ -17,6 +18,17 @@ try {
     .slice(0, 12);
 } catch {
   // Source unreadable — fall back to a static revision.
+}
+
+// On Vercel builds with Next 16.3.5+ Build Adapter, prerendered HTML lives in
+// `.next/server/route-cache/APP_PAGE/<hash>/$/...` rather than `.next/server/app`.
+// Mirror those App Router shells into additionalPrecacheEntries so Vercel
+// precaches the exact same offline shell set as local/CI builds (fail-closed if
+// neither layout contains prerendered HTML).
+const { source: htmlSource } = collectPrerenderedAppHtml(".next");
+const adapterHtmlEntries = adapterPrecacheEntries(".next");
+if (htmlSource === "none") {
+  throw new Error("serwist.config.js: no prerendered App Router HTML found in .next/server/app or .next/server/route-cache");
 }
 
 export default serwist({
@@ -66,5 +78,6 @@ export default serwist({
   ],
   additionalPrecacheEntries: [
     { url: "/manifest.webmanifest", revision: manifestRevision },
+    ...adapterHtmlEntries,
   ],
 });
