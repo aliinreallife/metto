@@ -52,7 +52,7 @@ const RealMap = dynamic(
   },
 );
 
-export function MapPage() {
+export function MapPage({ faDocumentTitle }: { faDocumentTitle?: string }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const {
@@ -71,8 +71,8 @@ export function MapPage() {
   const isFa = lang === "fa";
 
   useEffect(() => {
-    document.title = viewDocumentTitle("tehran", "map", lang);
-  }, [lang]);
+    document.title = (lang === "fa" ? faDocumentTitle : undefined) ?? viewDocumentTitle("tehran", "map", lang);
+  }, [lang, faDocumentTitle]);
 
   // Map-local clear gate: after an explicit clear, context place pins must
   // not resurrect as ghost pins. Context itself is never nulled here — that

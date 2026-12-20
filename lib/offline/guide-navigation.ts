@@ -35,16 +35,28 @@ export function guideDirectoryFallback(href: string): string {
 
 /** Explicit in-app navigation, independent of the reachability probe when
  * the active worker confirms the exact local document. Preserve native
- * browser semantics at the caller for modifier clicks and new tabs. */
-export function navigateLocalFirst(href: string, push: (href: string) => void, offlineFallback?: () => void): void {
+ * browser semantics at the caller for modifier clicks and new tabs.
+ *
+ * When `preferDocumentNavigation` is true (published station/line guides),
+ * online uncached clicks use a full document navigation so the service worker
+ * caches the visited guide HTML in its build-scoped guide cache (1 request,
+ * zero RSC request) instead of fetching an uncacheable Flight payload. */
+export function navigateLocalFirst(
+  href: string,
+  push: (href: string) => void,
+  offlineFallback?: () => void,
+  options?: { preferDocumentNavigation?: boolean },
+): void {
+  const preferDoc = options?.preferDocumentNavigation === true;
   const navigateUncached = () => {
     const state = getConnectivitySnapshot().state;
     if (navigator.onLine === false || state === "offline") {
       if (offlineFallback) offlineFallback();
       else window.location.assign(href);
-    } else if (state === "checking") {
+    } else if (preferDoc || state === "checking") {
       // An unverified connection is not an offline failure. Allow the
-      // browser to navigate to the actual requested page on a first visit.
+      // browser to navigate to the actual requested page on a first visit;
+      // for guides, this also lets the SW cache the visited HTML on demand.
       window.location.assign(href);
     } else push(href);
   };

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 // Station guides are part of Metto's original app structure, not a second website.
 test.describe("station details within the app", () => {
@@ -124,6 +125,10 @@ test.describe("station details within the app", () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href", `https://metto.ir/${station.city}/stations/${station.id}`,
     );
+    // The timetable button is server-rendered before its click handler is ready.
+    const departures = page.getByRole("region", { name: "حرکت‌های بعدی", exact: true });
+    await expect(departures).toBeVisible();
+    await expect(departures).not.toContainText("در حال بررسی حرکت‌های امروز...");
     await page.getByRole("button", { name: /نمایش برنامه کامل/ }).click();
     await expect(page.getByRole("button", { name: /بستن برنامه کامل/ })).toBeVisible();
     await expect(page.getByTestId("line-direction-after").getByText(station.terminal)).toBeVisible();
@@ -189,45 +194,75 @@ test.describe("station details within the app", () => {
     expect(response.status()).toBe(404);
   });
 
-  test("fresh offline installation opens unvisited station and line pages", async ({ page, context }) => {
+  test("fresh offline installation skips bulk guide precaching, caches visited guides, and shows explicit fallback for unvisited guides", async ({ page, context }) => {
     await page.goto("/stations?lang=en", { waitUntil: "load" });
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 120_000 }).toBe(true);
     await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
-    // No guide was visited while online. The active worker must have downloaded
-    // every published guide, not just the last few visited documents.
-    const paths = await page.evaluate(async () => {
-      const xml = await (await fetch("/sitemap.xml")).text();
-      return [...xml.matchAll(/<loc>https:\/\/metto\.ir(\/[^/]+\/(?:stations|lines)\/[^<]+)<\/loc>/g)].map(m => m[1]);
-    });
-    expect(paths.length).toBeGreaterThan(100);
-    const missing = await page.evaluate(async urls => {
-      const result: string[] = [];
-      for (const url of urls) {
-        const cached = await caches.match(url, { ignoreSearch: true });
-        if (!cached?.ok || !cached.headers.get("content-type")?.includes("text/html")) result.push(url);
+
+    // Clean install must NOT bulk-precache the ~194 station/line guides.
+    const precachedGuides = await page.evaluate(async () => {
+      const found: string[] = [];
+      for (const name of await caches.keys()) {
+        if (!name.includes("precache")) continue;
+        const cache = await caches.open(name);
+        for (const req of await cache.keys()) {
+          const p = new URL(req.url).pathname;
+          if (/^\/[^/]+\/(?:stations|lines)\/[^/]+$/.test(p)) found.push(p);
+        }
       }
-      return result;
-    }, paths);
-    expect(missing).toEqual([]);
+      return found;
+    });
+    expect(precachedGuides).toEqual([]);
+
+    // Visit one station guide and one line guide online so they enter the
+    // build-scoped visited-guide cache (canonical pathname, query-stripped).
     await page.getByLabel(/Search stations/).fill("Tajrish");
-    await context.setOffline(true);
     await page.getByRole("link", { name: "Station details: Tajrish", exact: true }).click();
     await expect(page).toHaveURL(/\/tehran\/stations\/tajrish$/);
     await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
-    await expect(page.locator("#station-timetable")).toBeVisible();
     await page.getByTestId("station-line-badges").getByRole("link", { name: "View Line 1", exact: true }).click();
     await expect(page).toHaveURL(/\/tehran\/lines\/1\?lang=en$/);
     await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+
+    // Go offline: visited guides open in both EN and FA from the canonical cache.
+    await context.setOffline(true);
+    await page.goto("/tehran/stations/tajrish?lang=en");
+    await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+    await expect(page.locator("#station-timetable")).toBeVisible();
+    await page.goto("/tehran/stations/tajrish?lang=fa");
+    await expect(page.getByRole("heading", { name: "ایستگاه مترو تجریش" })).toBeVisible();
+    await page.goto("/tehran/lines/1?lang=en");
+    await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+
+    // Unvisited station guide offline -> explicit bilingual fallback keeping URL + working offline links.
     await page.goto("/isfahan/stations/qods?lang=en");
-    await expect(page.locator("#station-timetable")).toBeVisible();
-    await page.goto("/tabriz/stations/sahand?lang=fa");
-    await expect(page.locator("#station-timetable")).toBeVisible();
-    await page.goto("/mashhad/lines/1?lang=en");
-    await expect(page.getByTestId("line-station-timeline")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/isfahan/stations/qods");
+    const fallback = page.locator("#main-content").getByTestId("offline-guide-fallback");
+    await expect(fallback).toBeVisible();
+    await expect(fallback.getByRole("heading", { name: /isn't saved offline yet/i })).toBeVisible();
+    await expect(fallback).toContainText("Qods");
+    await expect(fallback.getByRole("button", { name: "Try again" })).toBeVisible();
+    const enAudit = await new AxeBuilder({ page }).analyze();
+    expect(enAudit.violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    await fallback.getByRole("link", { name: "Open stations list" }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/isfahan/stations");
+
+    // Unvisited line guide offline (FA) -> explicit Persian fallback.
+    await page.goto("/tehran/lines/5?lang=fa");
+    expect(new URL(page.url()).pathname).toBe("/tehran/lines/5");
+    const faFallback = page.locator("#main-content").getByTestId("offline-guide-fallback");
+    await expect(faFallback).toBeVisible();
+    await expect(faFallback.getByRole("heading", { name: /هنوز آفلاین ذخیره نشده/ })).toBeVisible();
+    const faAudit = await new AxeBuilder({ page }).analyze();
+    expect(faAudit.violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+
+    // From the precached Stations directory offline, clicking an unvisited line card
+    // uses the in-page line filter fallback (no broken navigation).
     await page.goto("/stations?lang=en");
     await page.getByTestId("network-line-grid").locator('a[href="/tehran/lines/5?lang=en"]').click();
-    await expect(page.getByRole("heading", { name: "Tehran Metro Line 5" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Line 5", exact: true })).toHaveAttribute("aria-pressed", "true");
 
+    await context.setOffline(false);
   });
 });
 
@@ -286,10 +321,16 @@ test("station header breadcrumb links the actual published lines", async ({ page
 });
 
 
-test("installed guide navigation uses local HTML even when the browser has connectivity", async ({ page, context }) => {
+test("visited guide navigation uses local HTML even when the browser has connectivity", async ({ page, context }) => {
+  await page.goto("/stations?lang=en");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  // Visit Tajrish and Line 1 once online so both are cached for this build.
+  await page.goto("/tehran/stations/tajrish?lang=en");
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  await page.goto("/tehran/lines/1?lang=en");
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
   await page.goto("/stations?lang=en");
   await page.getByLabel(/Search stations/).fill("Tajrish");
-  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __mettoOffline?: { connectivity?: string } }).__mettoOffline?.connectivity)).toBe("online");
   // Simulate an unusable uplink which still reports navigator.onLine=true.
   // Keep the real worker and cache: no network mock of the guide response.
@@ -306,14 +347,17 @@ test("installed guide navigation uses local HTML even when the browser has conne
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
 });
 
-test("installed guides remain usable with a slow connected browser", async ({ page, context }) => {
+test("visited guides remain usable with a slow connected browser", async ({ page, context }) => {
   await page.goto("/stations?lang=en");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  // Visit Tajrish once online to populate the visited-guide cache.
+  await page.goto("/tehran/stations/tajrish?lang=en");
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  await page.goto("/stations?lang=en");
   await page.getByLabel(/Search stations/).fill("Tajrish");
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
-  // Throttle only after offline preparation: this is a warm installed app,
-  // not a claim that a first download can work at zero throughput.
+  // Throttle only after the guide has been visited and cached.
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false, latency: 1500,
     downloadThroughput: 50 * 1024, uploadThroughput: 20 * 1024,
@@ -334,11 +378,18 @@ test("installed guides remain usable with a slow connected browser", async ({ pa
 });
 
 
-test("offline guide navigation and timetable interactions remain usable after a worker wakes slowly", async ({ page, context }) => {
+test("offline visited guide navigation and timetable interactions remain usable after a worker wakes slowly", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
   await page.goto("/stations?lang=en");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  // Visit Tajrish and Line 1 once online so they are cached in this build;
+  // leave neighbor station unvisited to verify its explicit offline fallback too.
+  await page.goto("/tehran/stations/tajrish?lang=en");
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station", exact: true })).toBeVisible();
+  await page.goto("/tehran/lines/1?lang=en");
+  await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
+  await page.goto("/stations?lang=en");
   await page.getByLabel(/Search stations/).fill("Tajrish");
   // Emulate an Android service worker waking slowly. Delay only the cache
   // capability message, not the response or native document request.
@@ -365,12 +416,16 @@ test("offline guide navigation and timetable interactions remain usable after a 
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await expand.click();
   await expect(page.locator("#station-guide-full-timetable li").first()).toBeVisible();
-  // Neighbor link -> line badge -> station on the timeline -> breadcrumb.
+  // Unvisited neighbor link -> explicit offline fallback, then Back returns to Tajrish.
   const neighbor = page.locator("section[aria-labelledby=station-line-context] ol a").first();
   const neighborPath = await neighbor.getAttribute("href");
   expect(neighborPath).toMatch(/\/tehran\/stations\//);
   await neighbor.click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(neighborPath!.split("?")[0]);
+  await expect(page.locator("#main-content").getByTestId("offline-guide-fallback")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
+  // Visited line badge -> station on the timeline -> Route -> Map -> breadcrumb.
   await page.getByTestId("station-line-badges").getByRole("link", { name: "View Line 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
   await page.getByTestId("line-station-timeline").locator('a[href="/tehran/stations/tajrish?lang=en"]').click();
@@ -388,7 +443,7 @@ test("offline guide navigation and timetable interactions remain usable after a 
   await page.getByTestId("station-line-breadcrumb").getByRole("link", { name: "Tehran Metro", exact: true }).click();
   await expect(page).toHaveURL(/\/tehran\?lang=en$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // City landing footer can return to its line pages without a server Flight fetch.
+  // City landing footer can return to its visited line page without a server Flight fetch.
   await page.locator('a[href="/tehran/lines/1?lang=en"]').first().click();
   await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
   await page.reload();

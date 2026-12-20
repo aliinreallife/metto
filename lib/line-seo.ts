@@ -18,6 +18,65 @@ export function lineSeoPath(city: CityId, number: string) {
   return `/${city}/lines/${number}`;
 }
 
+type RiderText = { text: CityStation["names"]; href?: string };
+export type LineRiderGuide = { paragraphs: RiderText[][]; descriptionFa?: string };
+
+/** Rider guidance for the published Tehran lines. The timetable, not the
+ * ends of the track, distinguishes the main directions and short turns. */
+export function lineRiderGuide(guide: LineGuide, published: readonly LineGuide[]): LineRiderGuide | undefined {
+  if (guide.city !== "tehran" || !["1", "2", "5"].includes(guide.number)) return;
+
+  const stations = guide.groups.flatMap(group => group.stations);
+  const stationHref = (id: string) => stations.find(station => station.localId === id)?.href ?? undefined;
+  const transferHref = (id: string, number: string) => {
+    const target = published.find(line => line.city === guide.city && line.number === number);
+    if (!stations.some(station => station.localId === id && station.transfers.includes(number)) ||
+        !target?.groups.some(group => group.stations.some(station => station.localId === id))) return;
+    return lineSeoPath(guide.city, number);
+  };
+  const part = (fa: string, en: string, href?: string): RiderText => ({ text: { fa, en }, href });
+
+  switch (guide.number) {
+    case "1":
+      return {
+        descriptionFa: "مسیر و ترتیب ایستگاه‌های خط ۱ مترو تهران از تجریش تا کهریزک، مسیر پرند از شاهد - باقرشهر و ایستگاه‌های تقاطعی.",
+        paragraphs: [
+          [part("مسیر اصلی خط ۱ از تجریش تا کهریزک است. بعضی قطارهای جنوب‌رو فقط تا شهر ری می‌روند. برای کهریزک، قبل از سوار شدن مقصد قطار را چک کن.",
+                "Line 1 runs between Tajrish and Kahrizak. Some southbound trains end at Shahr-e Rey. If you're going to Kahrizak, check the train's destination before boarding.")],
+          [part("برای پرند، در ایستگاه ", "For Parand, change trains at "),
+           part("شاهد - باقرشهر", "Shahed - BagherShahr", stationHref("shahed-baghershahr")),
+           part(" قطار عوض کن. در ایستگاه امام خمینی می‌توانی به ", ". Change to "),
+           part("خط ۲", "Line 2", transferHref("imam-khomeini", "2")),
+           part(" بروی.", " at Imam Khomeini station.")],
+        ],
+      };
+    case "5":
+      return {
+        descriptionFa: "مسیر و ترتیب ایستگاه‌های خط ۵ مترو تهران از صادقیه به کرج و گلشهر، با تقاطع خط ۲ در صادقیه و خط ۴ در ارم سبز.",
+        paragraphs: [
+          [part("از تهران (صادقیه) قطار به‌سمت گلشهر را بگیر و برای رفتن به کرج در ", "From Tehran (Sadeghiyeh), take a train toward Golshahr and get off at "),
+           part("ایستگاه کرج", "Karaj station", stationHref("karaj")),
+           part(" پیاده شو. برای برگشت از کرج، قطار به‌سمت تهران (صادقیه) را بگیر.", ". From Karaj, the return direction is Tehran (Sadeghiyeh).")],
+          [part("در تهران (صادقیه) می‌توانی به ", "Change to "),
+           part("خط ۲", "Line 2", transferHref("tehran-sadeghiyeh", "2")),
+           part(" و در ارم سبز به ", " at Tehran (Sadeghiyeh) or "),
+           part("خط ۴", "Line 4", transferHref("eram-e-sabz", "4")),
+           part(" بروی.", " at Eram-e Sabz.")],
+        ],
+      };
+    case "2":
+      return {
+        paragraphs: [
+          [part("برای تجریش یا کهریزک، در ایستگاه امام خمینی به ", "For Tajrish or Kahrizak, change at Imam Khomeini to "),
+           part("خط ۱", "Line 1", transferHref("imam-khomeini", "1")),
+           part(" برو. برای کرج یا گلشهر، در تهران (صادقیه) به ", ". For Karaj or Golshahr, change at Tehran (Sadeghiyeh) to "),
+           part("خط ۵", "Line 5", transferHref("tehran-sadeghiyeh", "5")),
+           part(" برو.", ".")],
+        ],
+      };
+  }
+}
+
 const stationById = new Map(CITY_STATIONS.map(station => [station.id, station]));
 
 // Preserve the source's route/branch boundaries. Split at unavailable track;
