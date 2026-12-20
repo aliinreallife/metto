@@ -4,7 +4,7 @@ Use a hosting plan appropriate for actual traffic; do not rotate accounts to byp
 
 ## Configuration
 - Repository: aliinreallife/metto, production branch main, root directory ./, Next.js preset.
-- Node 22.x (package.json engines), pnpm as pinned in package.json; default install/build commands (the full build script generates data and the service worker).
+- Node 24.x (package.json engines), pnpm as pinned in package.json; default install/build commands (the full build script generates data and the service worker).
 - Keep a private encrypted backup of environment files, not in Git or CI artifacts. Use .env.production.local locally. The committed .env.example contains placeholders only.
 - Set these environment variables in the hosting dashboard before building:
 
