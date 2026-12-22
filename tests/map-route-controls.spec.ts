@@ -169,9 +169,6 @@ test.describe("map route controls", () => {
     await expect(pick.locator("h3")).toHaveText("نقطه انتخاب‌شده روی نقشه");
 
     await pick.getByRole("button", { name: "تنظیم به‌عنوان مبدأ" }).click();
-    // router.replace commits asynchronously; poll for the params instead
-    // of reading page.url() in the same tick as the click.
-    await expect(page).toHaveURL(/[?&]from=/);
 
     const url = new URL(page.url());
     expect(url.pathname).toBe("/map");
@@ -211,7 +208,6 @@ test.describe("map route controls", () => {
     const pick = page.getByTestId("map-pick-card");
     // Origin already present → destination is the emphasized primary.
     await pick.getByRole("button", { name: "تنظیم به‌عنوان مقصد" }).click();
-    await expect(page).toHaveURL(/[?&]to=/);
 
     const url = new URL(page.url());
     expect(url.pathname).toBe("/map");

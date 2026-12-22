@@ -45,7 +45,7 @@ export default function manifest(): LocalizedManifest {
     background_color: "#0a0a0a",
     theme_color: "#cc0e2d",
     orientation: "any",
-    categories: ["travel", "navigation", "maps", "utilities"],
+    categories: ["travel", "navigation", "maps"],
     // Lets the web UI detect the installed Android wrapper via
     // navigator.getInstalledRelatedApps() (see lib/twa.ts) so the native
     // "Turn on location" action only appears inside the TWA.

@@ -39,16 +39,8 @@ export function viewDocumentTitle(city: CityId, view: CityView, lang: Lang) {
   return getViewSeo(city, view, lang).title + (lang === "fa" ? " | متو" : " | metto");
 }
 
-// Search and share descriptions only. ViewFallback also renders getViewSeo() on screen.
-const tehranHeadDescriptions: Partial<Record<CityView, string>> = {
-  route: "برای محاسبه مدت زمان سفر با مترو تهران، مبدأ و مقصد را انتخاب کن. زمان تقریبی رسیدن به مقصد، محل تعویض خط و زمان حرکت قطار بعدی را ببین.",
-  map: "نقشه مترو تهران را بزرگ کن تا خطوط و ایستگاه‌های تقاطعی را ببینی. برای دیدن امکانات و جزئیات هر ایستگاه، آن را روی نقشه انتخاب کن.",
-  nearby: "با موقعیت مکانی خودت یا انتخاب دستی یک ایستگاه، نزدیک‌ترین ایستگاه‌های مترو تهران را پیدا کن. فاصله‌ها را ببین و نتایج را بر اساس امکانات فیلتر کن.",
-};
-
 export function viewMetadata(city: CityId, view: CityView): Metadata {
-  const { title, description: defaultDescription, canonical } = getViewSeo(city, view);
-  const description = city === "tehran" ? (tehranHeadDescriptions[view] ?? defaultDescription) : defaultDescription;
+  const { title, description, canonical } = getViewSeo(city, view);
   const socialTitle = viewDocumentTitle(city, view, "fa");
   const image = { url: "/socialprev.png", width: 1731, height: 909, alt: "متو - مسیریاب مترو", type: "image/png" };
   return {

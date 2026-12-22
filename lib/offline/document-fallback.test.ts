@@ -1,22 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import {
   CANONICAL_STATIC_DOCS,
-  GUIDE_CACHE_PREFIX,
-  OFFLINE_GUIDE_FALLBACK,
   canonicalDocFallbackFor,
-  canonicalGuideCacheUrl,
-  guideCacheNameForManifest,
-  isCacheableGuideResponse,
   isCanonicalStaticDoc,
-  isGuideNavigationRequest,
-  isStaleGuideCacheName,
-  isTehranTabAlias,
   guidePathsFromManifest,
   guideDocFallbackFor,
   localFirstDocumentPath,
-  precachePathForDocument,
 } from "./document-fallback";
 
 const ORIGIN = "https://metto.ir";
@@ -33,15 +22,8 @@ describe("isCanonicalStaticDoc", () => {
     }
     for (const p of ["/tehran", "/tehran/map", "/tehran/route", "/tehran/stations", "/tehran/nearby", "/cities", "/cities/map", "/mashhad/map", "/isfahan", "/isfahan/map", "/isfahan/route", "/isfahan/stations", "/isfahan/nearby"]) {
       expect(isCanonicalStaticDoc(p)).toBe(true);
-      expect(canonicalDocFallbackFor(p as `/${string}`, nav(`${ORIGIN}${p}?lang=en`))).toBe(precachePathForDocument(p));
+      expect(canonicalDocFallbackFor(p as `/${string}`, nav(`${ORIGIN}${p}?lang=en`))).toBe(p);
     }
-    expect(isTehranTabAlias("/tehran/map")).toBe(true);
-    expect(isTehranTabAlias("/tehran")).toBe(false);
-    expect(precachePathForDocument("/tehran/route")).toBe("/route");
-    expect(precachePathForDocument("/tehran/map")).toBe("/map");
-    expect(precachePathForDocument("/tehran/stations")).toBe("/stations");
-    expect(precachePathForDocument("/tehran/nearby")).toBe("/nearby");
-    expect(precachePathForDocument("/tehran")).toBe("/tehran");
   });
 
   it("rejects everything else", () => {
@@ -163,73 +145,5 @@ describe("local-first document lookup", () => {
       nav("https://example.com/tehran/lines/1"),
       nav(ORIGIN+"/?from=ahang&to=aliabad"),
     ]) expect(localFirstDocumentPath(request, published)).toBeNull();
-  });
-});
-
-describe("on-demand visited guide caching and lifecycle helpers", () => {
-  it("matches only same-origin document navigations to published guide URLs", () => {
-    expect(isGuideNavigationRequest(nav(ORIGIN + "/tehran/stations/tajrish"))).toBe(true);
-    expect(isGuideNavigationRequest(nav(ORIGIN + "/tehran/stations/tajrish?lang=en"))).toBe(true);
-    expect(isGuideNavigationRequest(nav(ORIGIN + "/isfahan/lines/1?lang=fa"))).toBe(true);
-    expect(isGuideNavigationRequest(nav(ORIGIN + "/tehran/stations/directory"))).toBe(false);
-    expect(isGuideNavigationRequest(nav(ORIGIN + "/tehran/stations"))).toBe(false);
-    expect(isGuideNavigationRequest(nav(ORIGIN + "/tehran/stations/tajrish?_rsc=1", "cors", ""))).toBe(false);
-    expect(isGuideNavigationRequest(nav("https://evil.example/tehran/stations/tajrish"))).toBe(false);
-  });
-
-  it("canonicalizes visited guide cache keys by stripping query and hash", () => {
-    expect(canonicalGuideCacheUrl(ORIGIN + "/tehran/stations/tajrish?lang=en#top", ORIGIN))
-      .toBe(ORIGIN + "/tehran/stations/tajrish");
-    expect(canonicalGuideCacheUrl("/isfahan/lines/1?lang=fa", ORIGIN))
-      .toBe(ORIGIN + "/isfahan/lines/1");
-    expect(canonicalGuideCacheUrl(ORIGIN + "/stations?lang=en", ORIGIN)).toBeNull();
-    expect(canonicalGuideCacheUrl("https://evil.example/tehran/lines/1", ORIGIN)).toBeNull();
-  });
-
-  it("only caches clean 200 same-origin HTML responses", () => {
-    expect(isCacheableGuideResponse({ status: 200, type: "basic", redirected: false, contentType: "text/html; charset=utf-8" })).toBe(true);
-    expect(isCacheableGuideResponse({ status: 404, type: "basic", redirected: false, contentType: "text/html" })).toBe(false);
-    expect(isCacheableGuideResponse({ status: 200, type: "basic", redirected: true, contentType: "text/html" })).toBe(false);
-    expect(isCacheableGuideResponse({ status: 200, type: "opaque", redirected: false, contentType: "text/html" })).toBe(false);
-    expect(isCacheableGuideResponse({ status: 200, type: "basic", redirected: false, contentType: "application/json" })).toBe(false);
-    expect(isCacheableGuideResponse({ status: 200, type: "basic", redirected: false, contentType: null })).toBe(false);
-  });
-
-  it("rotates guide cache name when static build entries change and identifies stale caches", () => {
-    const buildA = guideCacheNameForManifest([
-      { url: "/_next/static/buildA/_buildManifest.js" },
-      { url: "/_next/static/chunks/abc.js" },
-      { url: "/route", revision: "rev1" },
-    ]);
-    const buildASameStatic = guideCacheNameForManifest([
-      { url: "/_next/static/chunks/abc.js" },
-      { url: "/_next/static/buildA/_buildManifest.js" },
-      { url: "/route", revision: "rev2" },
-    ]);
-    const buildB = guideCacheNameForManifest([
-      { url: "/_next/static/buildB/_buildManifest.js" },
-      { url: "/_next/static/chunks/def.js" },
-    ]);
-    expect(buildA.startsWith(GUIDE_CACHE_PREFIX)).toBe(true);
-    expect(buildA).toBe(buildASameStatic);
-    expect(buildA).not.toBe(buildB);
-    expect(isStaleGuideCacheName(buildA, buildB)).toBe(true);
-    expect(isStaleGuideCacheName("metto-guides", buildB)).toBe(true);
-    expect(isStaleGuideCacheName(buildB, buildB)).toBe(false);
-    expect(isStaleGuideCacheName("metto-pages", buildB)).toBe(false);
-    expect(OFFLINE_GUIDE_FALLBACK).toBe("/offline-guide");
-  });
-
-  it("guards serwist.config.mjs against re-introducing bulk station/line guide precaching", () => {
-    const configSource = readFileSync(path.join(process.cwd(), "serwist.config.mjs"), "utf8");
-    expect(configSource).toContain(".next/server/app/*/stations/*.html");
-    expect(configSource).toContain(".next/server/app/*/lines/*.html");
-    expect(configSource).toContain(".next/server/app/tehran/route.html");
-    expect(configSource).toContain(".next/server/app/tehran/map.html");
-    expect(configSource).toContain(".next/server/app/tehran/stations.html");
-    expect(configSource).toContain(".next/server/app/tehran/nearby.html");
-    expect(configSource).toContain("public/socialprev.png");
-    expect(configSource).toContain("public/openapi.json");
-    expect(configSource).toContain("public/llms.txt");
   });
 });

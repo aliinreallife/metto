@@ -120,7 +120,6 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
-  viewportFit: "cover",
 };
 
 const websiteJsonLd = {
@@ -204,7 +203,7 @@ export default function RootLayout({
         </MetroProvider>
         </SerwistProvider>
         <Analytics />
-        <SpeedInsights sampleRate={0.1} />
+        <SpeedInsights />
       </body>
     </html>
   );

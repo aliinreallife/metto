@@ -1,0 +1,50 @@
+// @ts-check
+// Serwist Configurator mode (Next 16, bundler-agnostic).
+// `next build && serwist build`: Serwist runs AFTER prerendering so it can
+// deterministically precache prerendered HTML + hashed _next/static assets.
+// Docs: https://serwist.pages.dev/docs/next/config
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { serwist } from "@serwist/next/config";
+
+// Revision for the dynamic /manifest.webmanifest route (not a static file,
+// so Serwist cannot hash it automatically). Tied to the manifest source.
+let manifestRevision = "v1";
+try {
+  manifestRevision = createHash("sha1")
+    .update(readFileSync(new URL("./app/manifest.ts", import.meta.url)))
+    .digest("hex")
+    .slice(0, 12);
+} catch {
+  // Source unreadable — fall back to a static revision.
+}
+
+export default serwist({
+  swSrc: "app/sw.ts",
+  swDest: "public/sw.js",
+  // schedule-data.json is ~5.4MB; the Workbox default 2MB cap would skip it.
+  maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+  // Search-console verification HTML is never part of the offline core; its
+  // transformed precache URL would 404 and fail the whole install.
+  // holidays.version.json is intentionally NOT precached: the client polls
+  // it at startup to discover dataset updates, so it must revalidate over
+  // the network (runtime NetworkFirst) instead of serving a frozen copy.
+  // metro-data-manifest.json is the same kind of update pointer for the
+  // hot-updatable timetable — same treatment, same reason.
+  // public/data/* (content-addressed schedule/station chunks) is update-only:
+  // the bare precached /schedule-data.json monolith stays the offline
+  // bootstrap, so precaching every chunk too would duplicate ~5MB. Chunks
+  // are cached on demand by the runtime CacheFirst route instead.
+  globIgnores: [
+    // All published station and line guide HTML is now part of the versioned
+    // offline build. Exclude the legacy redirect alias, not real guides.
+    ".next/server/app/*/stations/directory.html",
+    "public/google*.html",
+    "public/holidays.version.json",
+    "public/metro-data-manifest.json",
+    "public/data/*",
+  ],
+  additionalPrecacheEntries: [
+    { url: "/manifest.webmanifest", revision: manifestRevision },
+  ],
+});

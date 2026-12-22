@@ -291,7 +291,7 @@ change, and no APK rebuild:
 
 ## CI / release
 
-- `android-ci.yml` (PRs + main, no secrets): Node 24 + JDK 17 + Android
+- `android-ci.yml` (PRs + main, no secrets): Node 22 + JDK 17 + Android
   SDK; runs `check-android-config.mjs`, `validate-assetlinks.mjs`
   (pending-tolerant), `android-version.mjs v0.1.0` smoke, and
   `./gradlew -p android lint assembleDebug` on the committed project.

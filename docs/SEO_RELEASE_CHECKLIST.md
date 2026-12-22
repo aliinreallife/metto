@@ -4,24 +4,9 @@ Run after any release that touches routes, redirects, metadata, sitemap,
 or the landing page. Background: `/` is the landing, `/route` the planner;
 old URLs redirect permanently (`/welcome` → `/`, `/?from&to` → `/route`).
 `seo-routes.test.ts` locks this structure in CI — this checklist covers
-live deployment verification and the follow-up checks in Search Console.
+what only a human with Search Console access can verify.
 
 ## 1. Crawlability (5 min, once per relevant release)
-
-Run the read-only parity check first against the exact release candidate, then
-against the public domain after release:
-
-```sh
-node scripts/check-seo-deployment.mjs http://localhost:3000
-node scripts/check-seo-deployment.mjs https://metto.ir
-```
-
-Use a local production build or a reachable candidate origin. On a failure,
-verify the commit actually serving the domain before editing metadata or asking
-Google to recrawl. A healthy sitemap lists canonical routes and indexable
-guides, not duplicate Tehran tabs. Do not change deployment protection to run
-the checker.
-
 
 - `curl -s https://metto.ir/sitemap.xml` lists `/`, `/route`,
   `/stations`, `/map`, `/nearby` and no `/welcome`.

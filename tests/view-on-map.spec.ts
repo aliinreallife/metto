@@ -14,29 +14,17 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const city of cityRoutes) {
-  test(`${city.name} shows View on map per its selection rules`, async ({ page }) => {
+  test(`${city.name} shows View on map only after a valid route exists`, async ({ page }) => {
     const mapLink = page.getByRole("link", { name: "View on map", exact: true });
-    // Tehran shows the link for any single selection (single landmarks and
-    // same-station places open the map without a full route); the city
-    // planners still require a computed route.
-    const singleSelectionShowsMap = city.name === "Tehran";
 
     await page.goto(`${city.route}?lang=en`);
     await expect(mapLink).toHaveCount(0);
 
     await page.goto(`${city.route}?from=${encodeURIComponent(city.from)}&lang=en`);
-    if (singleSelectionShowsMap) {
-      await expect(mapLink).toBeVisible();
-    } else {
-      await expect(mapLink).toHaveCount(0);
-    }
+    await expect(mapLink).toHaveCount(0);
 
     await page.goto(`${city.route}?from=${encodeURIComponent(city.from)}&to=${encodeURIComponent(city.from)}&lang=en`);
-    if (singleSelectionShowsMap) {
-      await expect(mapLink).toBeVisible();
-    } else {
-      await expect(mapLink).toHaveCount(0);
-    }
+    await expect(mapLink).toHaveCount(0);
 
     await page.goto(`${city.route}?from=${encodeURIComponent(city.from)}&to=${encodeURIComponent(city.to)}&lang=en`);
     await expect(mapLink).toBeVisible();
@@ -80,11 +68,9 @@ test("Past planned departures still permit viewing a connected route", async ({ 
   }
 });
 
-test("Disconnected IDs never enable the map action in city planners; Tehran keeps its single-selection link", async ({ page }) => {
-  // Tehran: a valid origin alone opens the map, even when the destination
-  // ID is unknown — the map shows the single selected place.
+test("Invalid or disconnected station IDs never enable the map action", async ({ page }) => {
   await page.goto("/route?from=tajrish&to=unknown-station&lang=en");
-  await expect(page.getByRole("link", { name: "View on map", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View on map", exact: true })).toHaveCount(0);
 
   await page.goto("/tabriz/route?from=tabriz:station:el-goli&to=mashhad:station:airport&lang=en");
   await expect(page.getByRole("link", { name: "View on map", exact: true })).toHaveCount(0);

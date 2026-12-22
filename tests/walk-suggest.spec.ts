@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { haversineKm } from "../lib/geo";
-import { STRINGS } from "../lib/i18n";
 import { mockWalkingApi, unavailableWalkingApi } from "./helpers/walking";
 
 // Walk suggestion: when walking the whole way beats the metro journey, the
@@ -117,7 +116,7 @@ test.describe("walk suggestion", () => {
     await page.goto(`/isfahan/route?${params}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("walk-suggest")).toContainText("Walk between these places");
     await expect(page.getByTestId("walking-route-info"))
-      .toContainText(STRINGS.en.walkRouteMeasured, { timeout: 15_000 });
+      .toContainText("Available walking distances and times use mapped footpaths.", { timeout: 15_000 });
     await page.locator("header").getByRole("link", { name: "Map", exact: true }).click();
     await expect(page.locator("path.metto-walking-path")).toHaveCount(1, { timeout: 15_000 });
     await expect(page.getByTestId("map-place-card")).toContainText("Walk between these places");

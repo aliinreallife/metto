@@ -1,29 +1,5 @@
 let lastCheck = 0;
-
-/** Persisted in localStorage so mobile app switches and cold relaunches share
- * the update-check cadence instead of hitting /sw.js (max-age=0) every minute. */
-export const SW_UPDATE_CHECK_KEY = "metto.worker.lastCheck";
-export const SW_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
-
-function readLastCheck(): number {
-  try {
-    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(SW_UPDATE_CHECK_KEY) : null;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function writeLastCheck(now: number): void {
-  try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(SW_UPDATE_CHECK_KEY, String(now));
-    }
-  } catch {
-    /* optional storage */
-  }
-}
+const CHECK_KEY = "metto.worker.lastCheck";
 
 /** Silent, throttled update checks after returning from an offline session.
  * Never skip waiting or reload: close old clients before activation. */
@@ -31,19 +7,18 @@ export function watchForAppUpdates(): () => void {
   if (!("serviceWorker" in navigator)) return () => {};
   const check = () => {
     if (!navigator.onLine || document.hidden) return;
-    lastCheck = Math.max(lastCheck, readLastCheck());
+    try { lastCheck = Math.max(lastCheck, Number(sessionStorage.getItem(CHECK_KEY)) || 0); } catch { /* optional storage */ }
     const now = Date.now();
-    if (now >= lastCheck && now - lastCheck < SW_UPDATE_CHECK_INTERVAL_MS) return;
+    if (now >= lastCheck && now - lastCheck < 60_000) return;
     lastCheck = now;
-    writeLastCheck(now);
+    try { sessionStorage.setItem(CHECK_KEY, String(now)); } catch { /* optional storage */ }
     void navigator.serviceWorker.getRegistration().then(reg => {
       if (reg?.active && !reg.installing && !reg.waiting) return reg.update();
     }).catch(() => {});
   };
   // A hydrated PWA can mount after pageshow has already fired. Check on
   // launch too, without competing with initial rendering or activating a
-  // waiting worker. The persisted throttle also applies across tab switches
-  // and relaunches.
+  // waiting worker. The session throttle also applies across tab switches.
   const startup = window.setTimeout(check, 2000);
   window.addEventListener("online", check);
   document.addEventListener("visibilitychange", check);
@@ -54,16 +29,4 @@ export function watchForAppUpdates(): () => void {
     document.removeEventListener("visibilitychange", check);
     window.removeEventListener("pageshow", check);
   };
-}
-
-/** Test-only: reset in-memory throttle state between tests. */
-export function __resetAppUpdateCheckForTests(): void {
-  lastCheck = 0;
-  try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.removeItem(SW_UPDATE_CHECK_KEY);
-    }
-  } catch {
-    /* optional storage */
-  }
 }

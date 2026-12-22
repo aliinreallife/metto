@@ -332,10 +332,7 @@ test.describe("Offline bottom navigation", () => {
     await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
     await page.getByRole("option", { name: "همهٔ شهرها", exact: true }).click();
     await expect(page).toHaveURL(/\/cities\/nearby\?lang=fa/);
-    // Next can also keep a hidden streamed copy outside the active main.
-    const explorer = page.getByRole("main").getByTestId("city-explorer");
-    await expect(explorer).toBeVisible();
-    await expect(explorer.getByRole("heading", { name: "همهٔ شهرها · نزدیک من", exact: true })).toBeVisible();
+    await expect(page.getByTestId("city-explorer")).toBeVisible();
     await page.getByRole("combobox", { name: "انتخاب شهر", exact: true }).click();
     await page.getByRole("option", { name: "تهران", exact: true }).click();
     await expect(page).toHaveURL(/\/tehran\/nearby\?lang=fa/);

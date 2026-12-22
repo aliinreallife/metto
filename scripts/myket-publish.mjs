@@ -32,7 +32,7 @@
 //     script; the worst case is an uncommitted draft row.
 //   - --dry-run performs zero Myket mutations and needs no token.
 //
-// Node builtins only (plus global fetch/FormData/Blob on Node 24).
+// Node builtins only (plus global fetch/FormData/Blob on Node 22).
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { androidVersionFromTag } from "./android-version.mjs";

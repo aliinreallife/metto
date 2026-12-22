@@ -54,7 +54,7 @@ passes Mashhad, timetable and language to the form. The combined portal uses
 Vercel Functions and its existing private Neon/Postgres database; GitHub Actions
 publishes reports with temporary job credentials. No credentials belong in this app.
 
-With Node 24 and the repository's pinned pnpm:
+With Node 22 and the repository's pinned pnpm:
 
 ```sh
 pnpm install --frozen-lockfile

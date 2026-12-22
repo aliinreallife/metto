@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLineGuides, lineRiderGuide, lineSeoPath, networkLineSummaries as physicalSummaries } from "./line-seo";
+import { buildLineGuides, lineSeoPath, networkLineSummaries as physicalSummaries } from "./line-seo";
 import { CITY_STATIONS } from "./city-catalog";
 import { getSeoCityStation } from "./station-seo";
 import sitemap from "../app/sitemap";
@@ -38,35 +38,6 @@ describe("metro line SEO", () => {
       expect(urls).toContain("https://metto.ir" + lineSeoPath(guide.city, guide.number));
     }
     expect(new Set(urls).size).toBe(urls.length);
-  });
-});
-
-describe("Tehran line rider guide", () => {
-  const guides = buildLineGuides(["tehran", "mashhad", "isfahan", "tabriz"]);
-  const line = (number: string) => guides.find(guide => guide.city === "tehran" && guide.number === number)!;
-  const links = (number: string, published = guides) =>
-    lineRiderGuide(line(number), published)?.paragraphs.flat().flatMap(part => part.href ? [part.href] : []);
-
-  it("links the related station and transfer guides, including links into Lines 1 and 5 from Line 2", () => {
-    expect(links("1")).toEqual(["/tehran/stations/shahed-baghershahr", "/tehran/lines/2"]);
-    expect(links("2")).toEqual(["/tehran/lines/1", "/tehran/lines/5"]);
-    expect(links("5")).toEqual(["/tehran/stations/karaj", "/tehran/lines/2", "/tehran/lines/4"]);
-    expect(links("2", guides.filter(guide => guide !== line("5")))).toEqual(["/tehran/lines/1"]);
-    for (const guide of guides.filter(guide => guide.city !== "tehran" || !["1", "2", "5"].includes(guide.number))) {
-      expect(lineRiderGuide(guide, guides)).toBeUndefined();
-    }
-  });
-
-  it("matches the main, short-turn and branch destinations in the bundled timetable", () => {
-    function destinations(stationId: string, line: number) {
-      return [...new Set(getTehranStationDirectionsSync(stationId)
-        .filter(direction => direction.line === line)
-        .map(direction => direction.destinationId))].sort();
-    }
-    expect(destinations("tajrish", 1)).toEqual(["kahrizak", "shahr-e-rey"]);
-    expect(destinations("shahed-baghershahr", 1)).toContain("shahr-e-parand");
-    expect(destinations("tehran-sadeghiyeh", 5)).toEqual(["golshahr"]);
-    expect(destinations("karaj", 5)).toEqual(["golshahr", "tehran-sadeghiyeh"]);
   });
 });
 

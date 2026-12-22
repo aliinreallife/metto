@@ -175,20 +175,15 @@ test("opening Map automatically routes both searched landmarks to their stations
 
   // The requests must follow the journey directions: start point -> first
   // station and last station -> destination point, not the reverse.
-  // Pin coordinates ride through tab links re-encoded to 4 decimals
-  // (encodePlacePin), while the route tab fetches at full precision — so
-  // compare numerically with a tolerance instead of exact 5-decimal strings.
-  const closeTo = (value: string | null, expected: number) =>
-    value !== null && Math.abs(Number(value) - expected) < 0.00006;
   expect(calls.some((url) => {
     const q = new URL(url).searchParams;
-    return closeTo(q.get("fromLat"), originPin.lat) &&
-      closeTo(q.get("toLat"), originStation.lat);
+    return q.get("fromLat") === originPin.lat.toFixed(5) &&
+      q.get("toLat") === originStation.lat.toFixed(5);
   })).toBe(true);
   expect(calls.some((url) => {
     const q = new URL(url).searchParams;
-    return closeTo(q.get("fromLat"), destStation.lat) &&
-      closeTo(q.get("toLat"), destPin.lat);
+    return q.get("fromLat") === destStation.lat.toFixed(5) &&
+      q.get("toLat") === destPin.lat.toFixed(5);
   })).toBe(true);
 });
 
@@ -205,10 +200,7 @@ test("unroutable landmark never shows a straight dashed line or invented walking
   await page.goto(`/map?from=tajrish&op=${pin}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("map-place-card")).toContainText("MallLandmark");
   await expect(page.getByTestId("map-walking-unavailable")).toContainText(STRINGS.en.walkRouteUnavailableLabel, { timeout: 15_000 });
-  // The unavailable label also renders during the initial connectivity
-  // "checking" window, before the first fetch fires — poll for the request
-  // instead of asserting the counter in the same tick.
-  await expect.poll(() => requests).toBeGreaterThan(0);
+  expect(requests).toBeGreaterThan(0);
   await expect(page.locator("path.metto-walking-path")).toHaveCount(0);
   await expect(page.locator("path.metto-walking-approximation")).toHaveCount(0);
   const card = page.getByTestId("map-place-card");
@@ -246,7 +238,7 @@ test("street geometry and distances persist offline; uncached endpoints stay app
   expect(calls.length).toBe(initialRequests);
   await page.goto(mapUrl(0.01), { waitUntil: "domcontentloaded" });
   await expect(page.locator('[aria-label="Metro on real map"]')).toBeVisible();
-  await expect(page.getByTestId("walking-route-info")).toContainText(STRINGS.en.walkRouteApproximate);
+  await expect(page.getByTestId("walking-route-info")).toContainText("approximate");
   await expect(path).toHaveCount(0);
   await expect(card).toContainText("Approximate");
   await expect(page.locator("path.metto-walking-approximation")).toHaveCount(0);
@@ -323,7 +315,7 @@ test("provider failure leaves dashed approximations and does not retry in a loop
   });
   await page.goto(mapUrl(), { waitUntil: "domcontentloaded" });
   await preparedOffline(page);
-  await expect(page.getByTestId("walking-route-info")).toContainText(STRINGS.en.walkRouteApproximate);
+  await expect(page.getByTestId("walking-route-info")).toContainText("approximate");
   await expect(page.locator("path.metto-walking-path")).toHaveCount(0);
   await expect(page.getByTestId("map-place-card")).toContainText(STRINGS.en.straightLineDistance);
   await expect(page.getByTestId("map-walking-unavailable")).toContainText(STRINGS.en.walkRouteUnavailableLabel);

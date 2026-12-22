@@ -6,13 +6,8 @@ __v0_jsx-dev-runtime.ts
 .v0-trash/
 .vercel/
 
-# Environment variables (never commit populated backups)
-.env
-.env.*
+# Environment variables
 .env*.local
-*.env
-*.env.*
-!.env.example
 
 # Common ignores
 node_modules

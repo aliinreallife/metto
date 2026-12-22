@@ -5,14 +5,11 @@ import { useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
 import { shouldInterceptOfflineNav } from "@/lib/offline/use-connectivity";
 import { isGuideDocumentPath, isLocalAppDocumentPath } from "@/lib/offline/document-fallback";
-import { navigateLocalFirst } from "@/lib/offline/guide-navigation";
+import { guideDirectoryFallback, navigateLocalFirst } from "@/lib/offline/guide-navigation";
 
-/** Public guide anchors are crawlable; an already-cached document is
- * local-first even when navigator.onLine is true. Uncached online guide clicks
- * use a full document navigation so the active service worker caches visited
- * guides on demand; unvisited offline clicks invoke any caller-provided
- * in-page fallback (e.g. station detail modal or line filter) or fall through
- * to the service worker's explicit `/offline-guide` fallback page. */
+/** Public guide anchors are crawlable; an installed, revision-matched
+ * guide is local-first even when navigator.onLine is true. If unavailable,
+ * retain online Next navigation and older-install offline fallbacks. */
 export function GuideLink({ href, onOfflineFallback, ...props }: Omit<ComponentProps<typeof Link>, "href" | "onClick" | "prefetch"> & {
   href: string;
   onOfflineFallback?: () => void;
@@ -28,11 +25,6 @@ export function GuideLink({ href, onOfflineFallback, ...props }: Omit<ComponentP
     const guide = isGuideDocumentPath(path);
     if (!guide && !isLocalAppDocumentPath(path)) return;
     event.preventDefault();
-    navigateLocalFirst(
-      target,
-      () => router.push(href),
-      guide ? onOfflineFallback : undefined,
-      { preferDocumentNavigation: guide },
-    );
+    navigateLocalFirst(target, () => router.push(href), guide ? onOfflineFallback ?? (() => window.location.assign(guideDirectoryFallback(target))) : undefined);
   }} />;
 }

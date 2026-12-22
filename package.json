@@ -5,11 +5,11 @@
   "packageManager": "pnpm@12.3.4",
   "license": "AGPL-3.0-only",
   "engines": {
-    "node": "24.x"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-metto-data.mjs && node scripts/check-city-preview.mjs && node scripts/check-isfahan-service.mjs && node scripts/generate-metro-data.mjs && next build && node scripts/report-offline-guides.mjs && serwist build serwist.config.mjs",
+    "build": "node scripts/check-metto-data.mjs && node scripts/check-city-preview.mjs && node scripts/check-isfahan-service.mjs && node scripts/generate-metro-data.mjs && next build && node scripts/report-offline-guides.mjs && serwist build",
     "estimates:evaluate": "node scripts/evaluate-route-estimates.mjs",
     "metro-data:generate": "node scripts/generate-metro-data.mjs",
     "metro-data:validate": "node scripts/generate-metro-data.mjs --check",
@@ -31,7 +31,7 @@
     "metro-data:import": "node scripts/import-metto-data.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "@types/leaflet": "^1.9.21",
     "@upstash/redis": "^1.38.4",
     "@vercel/analytics": "1.6.1",
@@ -42,7 +42,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.16.0",
     "mcp-handler": "^1.1.0",
-    "next": "16.3.8",
+    "next": "16.3.4",
     "react": "^19",
     "react-dom": "^19",
     "react-leaflet": "^5.0.0",
@@ -62,7 +62,7 @@
     "@types/react-dom": "^19",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.3.4",
     "postcss": "^8.5",
     "serwist": "9.5.12",
     "shadcn": "^4.13.0",

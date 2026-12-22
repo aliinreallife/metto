@@ -4,9 +4,6 @@ import { expect, test } from "@playwright/test";
 // site signals Google can use: a unique page H1, a meaningful page title,
 // and real internal links with descriptive, visible anchor text.
 test.describe("descriptive site links", () => {
-  const mapTitle = "نقشه مترو تهران | خطوط و ایستگاه‌های تقاطعی | متو";
-  const mapAliasTitle = "نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو";
-
   test("every Tehran app tab has its own H1 and meaningful title without JavaScript", async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {
@@ -31,33 +28,6 @@ test.describe("descriptive site links", () => {
           await expect(page.locator(`nav a[href="${tab}"]`).first()).toBeAttached();
         }
         await page.close();
-      }
-    } finally {
-      await context.close();
-    }
-  });
-
-  test("only /map has the new Tehran map title in server-rendered metadata", async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    try {
-      const page = await context.newPage();
-      const description = "نقشه مترو تهران را بزرگ کن تا خطوط و ایستگاه‌های تقاطعی را ببینی. برای دیدن امکانات و جزئیات هر ایستگاه، آن را روی نقشه انتخاب کن.";
-      for (const { path, title, heading } of [
-        { path: "/map", title: mapTitle, heading: "نقشه مترو تهران" },
-        { path: "/tehran/map", title: mapAliasTitle, heading: "نقشه مترو تهران آنلاین" },
-      ]) {
-        const response = await page.goto(path, { waitUntil: "domcontentloaded" });
-        expect(response?.status()).toBe(200);
-        await expect(page).toHaveTitle(title);
-        await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", title);
-        await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", title);
-        await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", description);
-        const canonical = page.locator('link[rel="canonical"]');
-        await expect(canonical).toHaveCount(1);
-        await expect(canonical).toHaveAttribute("href", "https://metto.ir/map");
-        const mainHeading = page.getByRole("heading", { level: 1, includeHidden: true });
-        await expect(mainHeading).toHaveCount(1);
-        await expect(mainHeading).toHaveText(heading);
       }
     } finally {
       await context.close();
@@ -101,19 +71,8 @@ test.describe("descriptive site links", () => {
     await expect(page).toHaveTitle("مسیریاب مترو تهران | محاسبه زمان سفر و قطار بعدی | متو");
     await expect(page.locator("header h1")).toHaveCount(0);
     await page.goto("/map", { waitUntil: "load" });
-    await expect(page.getByTestId("map-route-state")).toBeVisible();
-    await expect(page).toHaveTitle(mapTitle);
+    await expect(page).toHaveTitle("نقشه مترو تهران آنلاین | خطوط و ایستگاه‌ها | متو");
     await expect(page.locator("header h1")).toHaveCount(0);
-
-    const language = page.getByRole("button", { name: /تغییر زبان|Toggle language/ });
-    await language.click();
-    await expect(page).toHaveTitle("Tehran Metro Map | Lines & Stations | metto");
-    await language.click();
-    await expect(page).toHaveTitle(mapTitle);
-
-    await page.goto("/tehran/map", { waitUntil: "load" });
-    await expect(page.getByTestId("map-route-state")).toBeVisible();
-    await expect(page).toHaveTitle(mapAliasTitle);
   });
 });
 
@@ -373,11 +332,8 @@ test("all published metro line cards survive a cold offline restart", async ({ p
   await page.goto("/route?lang=en");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  // Visit one line guide online to verify visited line guides open offline;
-  // leave all other line guides unvisited so they use the in-page offline
-  // line filter without bulk precaching.
-  await page.goto("/tehran/lines/1?lang=en");
-  await expect(page.getByTestId("line-station-timeline")).toBeVisible();
+  // No directory or line guide has been opened online. Use a new page in the
+  // installed browser context after disconnecting, not an in-memory tree.
   await context.setOffline(true);
   await page.close();
   const offlinePage = await context.newPage();
@@ -389,27 +345,20 @@ test("all published metro line cards survive a cold offline restart", async ({ p
       for (const lang of ["fa", "en"]) {
         const response = await offlinePage.goto(directory + "?lang=" + lang);
         expect(response?.fromServiceWorker()).toBe(true);
-        const grid = offlinePage.locator("#main-content").getByTestId("network-line-grid");
+        const grid = offlinePage.getByTestId("network-line-grid");
         await expect(grid).toBeVisible();
         await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
         for (const path of expected) {
           await expect(grid.locator(`a[href="${path}${lang === "en" ? "?lang=en" : ""}"]`)).toBeVisible();
         }
+        // Verify an actual click, then browser Back restores the directory.
         const first = grid.getByTestId("network-line-card").first();
         const href = (await first.getAttribute("href"))!;
-        const targetPath = href.split("?")[0];
         await first.click();
-        if (targetPath === "/tehran/lines/1") {
-          // Visited guide opens directly from the build-scoped guide cache.
-          await expect.poll(() => new URL(offlinePage.url()).pathname).toBe(targetPath);
-          await expect(offlinePage.getByTestId("line-station-timeline")).toBeVisible();
-          await offlinePage.goBack();
-          await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
-        } else {
-          // Unvisited line card filters the offline stations directory in-place.
-          expect(new URL(offlinePage.url()).pathname).toBe(directory);
-          await expect(offlinePage.getByRole("button", { name: lang === "fa" ? /^خط / : /^Line / }).first()).toHaveAttribute("aria-pressed", "true");
-        }
+        await expect.poll(() => new URL(offlinePage.url()).pathname).toBe(href.split("?")[0]);
+        await expect(offlinePage.getByTestId("line-station-timeline")).toBeVisible();
+        await offlinePage.goBack();
+        await expect(grid.getByTestId("network-line-card")).toHaveCount(expected.length);
       }
     }
     // Also cover the legacy Tehran city alias, not only the canonical path.
@@ -419,80 +368,4 @@ test("all published metro line cards survive a cold offline restart", async ({ p
     await offlinePage.close();
     await context.setOffline(false);
   }
-});
-
-test("station cards keep Details aligned at the inline-end edge across badges", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const { lang, query, edge } of [
-    { lang: "fa", query: "آیت‌الله", edge: "left" as const },
-    { lang: "en", query: "Ayatollah", edge: "right" as const },
-  ]) {
-    await page.goto(`/stations?lang=${lang}`);
-    await page.getByLabel(lang === "fa" ? /جستجوی ایستگاه/ : /Search stations/).fill(query);
-    const details = page.getByTestId("station-card-details");
-    await expect(details).toHaveCount(2);
-    const rects = await details.evaluateAll(nodes =>
-      nodes.map(node => {
-        const card = node.closest('[data-testid="station-card"]')!.getBoundingClientRect();
-        const box = node.getBoundingClientRect();
-        return {
-          leftInset: box.left - card.left,
-          rightInset: card.right - box.right,
-        };
-      }),
-    );
-    const key = edge === "left" ? "leftInset" : "rightInset";
-    expect(Math.abs(rects[0][key] - rects[1][key])).toBeLessThan(2);
-  }
-});
-
-test("mobile route view scrolls both action buttons clear of the fixed footer (including TWA inset)", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto("/route?from=tajrish&to=azadegan&lang=fa&twa=android");
-  const actions = page.getByTestId("route-actions");
-  await expect(actions).toBeVisible({ timeout: 20_000 });
-  const footer = page.locator("footer.fixed.bottom-0");
-  await expect(footer).toBeVisible();
-
-  const assertButtonsClearOfFooter = async () => {
-    const result = await page.evaluate(() => {
-      const actionsEl = document.querySelector('[data-testid="route-actions"]') as HTMLElement | null;
-      const footerEl = document.querySelector("footer.fixed.bottom-0") as HTMLElement | null;
-      const scroller = actionsEl?.closest(".overflow-y-auto") as HTMLElement | null;
-      if (!actionsEl || !footerEl || !scroller) return null;
-      scroller.scrollTop = scroller.scrollHeight;
-      const footerRect = footerEl.getBoundingClientRect();
-      const buttons = [...actionsEl.querySelectorAll("a, button")].map(el => {
-        const rect = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        return {
-          bottom: rect.bottom,
-          top: rect.top,
-          hitSelf: !!hit && (hit === el || el.contains(hit)),
-        };
-      });
-      return { footerTop: footerRect.top, buttons };
-    });
-    expect(result).not.toBeNull();
-    expect(result!.buttons).toHaveLength(2);
-    for (const button of result!.buttons) {
-      expect(button.bottom).toBeLessThanOrEqual(result!.footerTop);
-      expect(button.hitSelf).toBe(true);
-    }
-  };
-
-  await assertButtonsClearOfFooter();
-
-  // Simulate Android 15/16 edge-to-edge TWA 3-button nav bar safe-area inset (48px).
-  await page.evaluate(() => {
-    const nav = document.querySelector("footer.fixed.bottom-0 nav") as HTMLElement | null;
-    if (nav) nav.style.paddingBottom = "48px";
-  });
-  await expect.poll(async () => {
-    const val = await page.evaluate(() =>
-      parseInt(getComputedStyle(document.documentElement).getPropertyValue("--app-bottom-inset") || "0", 10),
-    );
-    return val;
-  }).toBeGreaterThanOrEqual(120);
-  await assertButtonsClearOfFooter();
 });

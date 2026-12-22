@@ -20,15 +20,6 @@
 
 import { CITIES } from "../cities";
 
-/** Precached explicit offline fallback for unvisited station and line guides. */
-export const OFFLINE_GUIDE_FALLBACK = "/offline-guide" as const;
-
-/** Prefix for build-scoped runtime caches of visited station and line guides. */
-export const GUIDE_CACHE_PREFIX = "metto-guides-";
-
-/** Maximum number of visited guide documents retained per build cache. */
-export const MAX_CACHED_GUIDES = 64;
-
 // Candidate documents are cached only when included in that deployment's
 // static build. Inactive cities have no document to fall back to.
 export const CANONICAL_STATIC_DOCS: ReadonlyArray<string> = [
@@ -44,30 +35,9 @@ export const CANONICAL_STATIC_DOCS: ReadonlyArray<string> = [
   "/cities/nearby",
 ];
 
-/** Tehran tab aliases whose offline fallback reuses the canonical root tab
- * precache entry instead of bulk-precaching 4 duplicate HTML documents. */
-export const TEHRAN_ALIAS_TO_CANONICAL: Readonly<Record<string, `/${string}`>> = {
-  "/tehran/route": "/route",
-  "/tehran/map": "/map",
-  "/tehran/stations": "/stations",
-  "/tehran/nearby": "/nearby",
-};
-
 /** Exact-match check against the canonical static documents. */
 export function isCanonicalStaticDoc(pathname: string): boolean {
   return (CANONICAL_STATIC_DOCS as ReadonlyArray<string>).includes(pathname);
-}
-
-/** True for Tehran tab aliases deduplicated out of the SW precache manifest. */
-export function isTehranTabAlias(pathname: string): boolean {
-  return Object.prototype.hasOwnProperty.call(TEHRAN_ALIAS_TO_CANONICAL, pathname);
-}
-
-/** Resolve the precached document path for a static app route (mapping Tehran
- * tab aliases to their canonical root tab HTML). */
-export function precachePathForDocument(pathname: string): `/${string}` | null {
-  if (isTehranTabAlias(pathname)) return TEHRAN_ALIAS_TO_CANONICAL[pathname];
-  return isCanonicalStaticDoc(pathname) ? (pathname as `/${string}`) : null;
 }
 
 export interface DocumentFallbackRequestShape {
@@ -98,7 +68,7 @@ export function canonicalDocFallbackFor(
   }
   if (url.origin !== req.origin) return null;
   if (url.pathname !== pathname) return null;
-  return precachePathForDocument(pathname);
+  return isCanonicalStaticDoc(pathname) ? pathname : null;
 }
 
 /** Only actual emitted, published guide paths may enter the offline document
@@ -149,78 +119,4 @@ export function localFirstDocumentPath(req: DocumentFallbackRequestShape, publis
     // App tabs and public city landing pages; retain root legacy redirects.
     return isLocalAppDocumentPath(path) ? path : null;
   } catch { return null; }
-}
-
-/** True for same-origin full-document navigations to a published station or line guide. */
-export function isGuideNavigationRequest(req: DocumentFallbackRequestShape): boolean {
-  if (req.mode !== "navigate") return false;
-  if (req.destination !== "" && req.destination !== "document") return false;
-  try {
-    const url = new URL(req.url, req.origin);
-    return url.origin === req.origin && isGuideDocumentPath(url.pathname);
-  } catch {
-    return false;
-  }
-}
-
-/** Canonical cache URL for a visited guide (strips query/hash so EN/FA share one entry). */
-export function canonicalGuideCacheUrl(reqUrl: string, origin: string): string | null {
-  try {
-    const url = new URL(reqUrl, origin);
-    if (url.origin !== origin || !isGuideDocumentPath(url.pathname)) return null;
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return null;
-  }
-}
-
-/** Only store clean 200 same-origin HTML responses in the visited-guide cache. */
-export function isCacheableGuideResponse(res: {
-  status: number;
-  type: string;
-  redirected: boolean;
-  contentType: string | null;
-}): boolean {
-  if (res.status !== 200 || res.redirected) return false;
-  if (res.type !== "basic" && res.type !== "default") return false;
-  return Boolean(res.contentType?.toLowerCase().includes("text/html"));
-}
-
-/**
- * Deterministic build-scoped cache name for visited guides.
- *
- * Hashes the immutable `/_next/static/*` build entries in the SW manifest
- * (which include Next's build-specific `_buildManifest.js` and hashed chunks),
- * so every new deployment rotates the guide cache automatically while
- * identical client builds keep previously visited guides intact.
- */
-export function guideCacheNameForManifest(
-  entries: readonly (string | { url: string; revision?: string | null })[],
-): string {
-  const tokens: string[] = [];
-  for (const entry of entries) {
-    const url = typeof entry === "string" ? entry : entry.url;
-    if (url.startsWith("/_next/static/")) {
-      tokens.push(url);
-    }
-  }
-  tokens.sort();
-  let hash = 0x811c9dc5;
-  for (const token of tokens) {
-    for (let i = 0; i < token.length; i++) {
-      hash ^= token.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    hash ^= 0x0a;
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `${GUIDE_CACHE_PREFIX}${(hash >>> 0).toString(16).padStart(8, "0")}`;
-}
-
-/** True for obsolete visited-guide caches that should be deleted on SW activate. */
-export function isStaleGuideCacheName(name: string, activeCacheName: string): boolean {
-  return (
-    name !== activeCacheName &&
-    (name === "metto-guides" || name.startsWith(GUIDE_CACHE_PREFIX))
-  );
 }

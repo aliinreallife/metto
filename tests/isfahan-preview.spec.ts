@@ -11,9 +11,6 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-03T06:30:00Z"));
   const response = await page.goto("/isfahan/map?lang=en");
   expect(response?.status()).toBe(200);
-  // Guard against silent Deployment Protection SSO redirects (which return HTTP 200
-  // on vercel.com/login and otherwise surface 20s later as missing timetable locators).
-  expect(new URL(page.url()).pathname).toBe("/isfahan/map");
   await expect(page.getByTestId("city-preview-notice")).toHaveCount(0);
 });
 
