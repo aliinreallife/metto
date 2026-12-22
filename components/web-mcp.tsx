@@ -34,6 +34,9 @@ export function WebMcpRegistrar(): null {
   useEffect(() => {
     const modelContext = getModelContext();
     if (!modelContext) return;
+    // Native WebMCP returns void and ties registration to this signal.
+    // Keep handle cleanup for older implementations and polyfills.
+    const lifetime = new AbortController();
     const cleanups: Array<() => void> = [];
     for (const name of ALL_TOOL_NAMES) {
       if (registeredTools.has(name)) continue;
@@ -48,7 +51,7 @@ export function WebMcpRegistrar(): null {
             const { executeWebMcpTool } = await import("@/lib/mcp/client-executors");
             return executeWebMcpTool(name, args, { signal: context?.signal });
           },
-        });
+        }, { signal: lifetime.signal });
       } catch {
         // Unsupported shape or denied registration — skip this tool only.
         continue;
@@ -60,6 +63,7 @@ export function WebMcpRegistrar(): null {
       });
     }
     return () => {
+      lifetime.abort();
       for (const cleanup of cleanups) cleanup();
     };
   }, []);
