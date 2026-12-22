@@ -37,6 +37,7 @@ describe("MCP Registry manifest & Server Card (/.well-known/mcp/server-card.json
     };
 
     expect(card.name).toBe("ir.metto/mcp");
+    expect((card as unknown as { protocolVersion: string }).protocolVersion).toBe("2025-11-25");
     expect(card.authentication.required).toBe(false);
     expect(card.transport).toEqual({
       type: "streamable-http",

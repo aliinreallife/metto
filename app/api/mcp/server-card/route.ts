@@ -1,3 +1,7 @@
+import {
+  LATEST_PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from "@modelcontextprotocol/sdk/types.js";
 import serverManifest from "../../../../server.json";
 import {
   ALL_TOOL_NAMES,
@@ -34,8 +38,8 @@ export function buildMcpServerCard() {
     repository: serverManifest.repository,
     icons: serverManifest.icons,
     remotes: serverManifest.remotes,
-    protocolVersion: "2025-06-18",
-    supportedProtocolVersions: ["2025-06-18", "2025-03-26", "2024-11-05"],
+    protocolVersion: LATEST_PROTOCOL_VERSION,
+    supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
     serverInfo: {
       name: "metto-metro",
       title: serverManifest.title,

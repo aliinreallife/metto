@@ -35,6 +35,10 @@ const nextConfig = {
         source: "/.well-known/mcp/server-card.json",
         destination: "/api/mcp/server-card",
       },
+      {
+        source: "/.well-known/mcp.json",
+        destination: "/api/mcp/server-card",
+      },
     ];
   },
   // Landing/app URL scheme (landing at /, planner at /route):
