@@ -84,7 +84,12 @@ test("routes the two-line scope without timing, Tehran tools or selection leakag
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://metto.ir/mashhad/route");
   const selections = await page.evaluate(() => [localStorage.getItem("route.from"), localStorage.getItem("route.to")]);
   expect(selections).toEqual(["tajrish", "tehran-sadeghiyeh"]);
-  expect(await page.evaluate(() => (window as typeof window & { registeredMetroTools: string[] }).registeredMetroTools)).toEqual([]);
+  expect(await page.evaluate(() => (window as typeof window & { registeredMetroTools: string[] }).registeredMetroTools.slice().sort())).toEqual([
+    "find_nearby",
+    "get_route",
+    "get_station",
+    "list_stations",
+  ]);
   await page.reload();
   await expect(page.getByRole("main").getByTestId("city-route-result")).toContainText("Transfer to Line 2 via Shariati");
 });

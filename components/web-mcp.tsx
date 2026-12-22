@@ -1,11 +1,13 @@
 "use client";
 
 // Progressive-enhancement WebMCP registration. Renders nothing. If the
-// browser lacks `document.modelContext`, this is a no-op and metto works
-// exactly as before. Tools execute via client-safe domain functions
-// (lib/mcp/client-executors.ts) — no network, offline-capable.
+// browser lacks `document.modelContext` / `navigator.modelContext`, this is a
+// no-op and metto works exactly as before. Tools execute via client-safe
+// multi-city domain functions (lib/mcp/client-executors.ts) — no network,
+// offline-capable.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import type { CityId } from "@/lib/cities";
 import {
   ALL_TOOL_NAMES,
   METRO_TOOL_ANNOTATIONS,
@@ -30,7 +32,18 @@ function release(handle: WebMCPRegistration): void {
   }
 }
 
-export function WebMcpRegistrar(): null {
+export function WebMcpRegistrar({
+  defaultCity,
+  enabledCities,
+}: {
+  defaultCity?: CityId;
+  enabledCities?: readonly CityId[];
+}): null {
+  const scopeRef = useRef({ defaultCity, enabledCities });
+  useEffect(() => {
+    scopeRef.current = { defaultCity, enabledCities };
+  }, [defaultCity, enabledCities]);
+
   useEffect(() => {
     const modelContext = getModelContext();
     if (!modelContext) return;
@@ -46,7 +59,12 @@ export function WebMcpRegistrar(): null {
           annotations: { ...METRO_TOOL_ANNOTATIONS },
           execute: async (args, context) => {
             const { executeWebMcpTool } = await import("@/lib/mcp/client-executors");
-            return executeWebMcpTool(name, args, { signal: context?.signal });
+            const { defaultCity: activeCity, enabledCities: cities } = scopeRef.current;
+            return executeWebMcpTool(name, args, {
+              signal: context?.signal,
+              defaultCity: activeCity,
+              enabledCities: cities,
+            });
           },
         });
       } catch {

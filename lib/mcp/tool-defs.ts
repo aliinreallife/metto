@@ -24,6 +24,21 @@ export const ALL_TOOL_NAMES = [
   TOOL_FIND_NEARBY,
 ] as const;
 
+export const SUPPORTED_CITY_IDS = [
+  "tehran",
+  "mashhad",
+  "isfahan",
+  "tabriz",
+] as const;
+
+export const CITY_FILTER_VALUES = [
+  "tehran",
+  "mashhad",
+  "isfahan",
+  "tabriz",
+  "all",
+] as const;
+
 // ---- Read-only annotations (v1 tools are non-consequential) ----
 
 export const METRO_TOOL_ANNOTATIONS = {
@@ -36,32 +51,42 @@ export const METRO_TOOL_ANNOTATIONS = {
 // ---- Descriptions ----
 
 export const GET_ROUTE_DESCRIPTION =
-  "Plan a metro route between two stations. Returns stops, transfers, travel time, and path. " +
+  "Plan a metro route between two stations in Tehran, Mashhad, Isfahan, or Tabriz. " +
+  "Returns stops, transfers, path, and (for Tehran, Isfahan, and Tabriz) timetable-backed travel times and per-stop arrival times (Asia/Tehran HH:MM). " +
+  "Mashhad returns a verified station-by-station path only (no timetable timing). " +
   "Departure is an absolute instant: metto automatically derives the correct Iran (Asia/Tehran) " +
   "weekday, Thursday, or Friday/official-holiday timetable from it — never pass a day type. " +
-  "Pass arrive_by instead of depart_at to get the latest feasible journey arriving at or before a deadline. " +
-  "Each leg also reports per-stop arrival times (Tehran HH:MM) from the timetable when available.";
+  "Pass arrive_by instead of depart_at to get the latest feasible journey arriving at or before a deadline.";
 
 export const LIST_STATIONS_DESCRIPTION =
-  "List all metro stations. Optionally filter by line number or search query.";
+  "List metro stations for a city (tehran, mashhad, isfahan, tabriz, or all). Optionally filter by line number or search query.";
 
 export const GET_STATION_DESCRIPTION =
-  "Get full details for a single station.";
+  "Get full details for a single metro station in Tehran, Mashhad, Isfahan, or Tabriz.";
 
 export const FIND_NEARBY_DESCRIPTION =
-  "Find the closest metro stations to a GPS coordinate.";
+  "Find the closest metro stations to a GPS coordinate across all supported cities (or filtered to one city).";
 
 // ---- Property descriptions (shared by zod mirrors + JSON schemas) ----
 
+export const CITY_DESCRIPTION =
+  "City slug (tehran, mashhad, isfahan, tabriz). Defaults to tehran, or auto-detected from namespaced station IDs such as 'isfahan:station:qods'.";
+
+export const CITY_LIST_FILTER_DESCRIPTION =
+  "City slug (tehran, mashhad, isfahan, tabriz, or all). Defaults to tehran.";
+
+export const CITY_NEARBY_FILTER_DESCRIPTION =
+  "Optional city filter (tehran, mashhad, isfahan, tabriz, or all). Defaults to all supported cities.";
+
 export const FROM_DESCRIPTION =
-  "Origin station ID (stable slug, e.g. 'tajrish'; legacy English names accepted)";
+  "Origin station ID (e.g. 'tajrish' in Tehran, or 'isfahan:station:qods' / 'qods' with city='isfahan'; station names also accepted)";
 
 export const TO_DESCRIPTION =
-  "Destination station ID (stable slug, e.g. 'tehran-sadeghiyeh'; legacy English names accepted)";
+  "Destination station ID (e.g. 'tehran-sadeghiyeh' in Tehran, or 'isfahan:station:azadi' / 'azadi' with city='isfahan'; station names also accepted)";
 
 export const DEPART_AT_DESCRIPTION =
   "ISO-8601 departure datetime with explicit timezone offset or Z " +
-  "(e.g. '2026-09-07T14:00:00+03:30'). Defaults to now. " +
+  "(e.g. '2026-09-07T14:00:00+03:30'). Defaults to now (not supported for Mashhad, which is path-only). " +
   "metto derives the Iran (Asia/Tehran) weekday/Thursday/Friday-or-official-holiday timetable " +
   "automatically from this instant.";
 
@@ -70,14 +95,15 @@ export const ARRIVE_BY_DESCRIPTION =
   "(e.g. '2026-09-07T14:00:00+03:30'). metto returns the latest feasible " +
   "journey reaching the destination at or before this instant, derived from " +
   "the real timetable (never duration subtraction). Mutually exclusive with " +
-  "depart_at.";
+  "depart_at and not supported for Mashhad.";
 
-export const LINE_FILTER_DESCRIPTION = "Filter by line number (1-7)";
+export const LINE_FILTER_DESCRIPTION =
+  "Filter by line number (e.g. 1-7 in Tehran, 1-2 in Mashhad, 1 in Isfahan/Tabriz)";
 
 export const SEARCH_DESCRIPTION = "Search by name (English or Farsi)";
 
 export const STATION_ID_DESCRIPTION =
-  "Station ID (stable slug, e.g. 'tajrish'; legacy English names accepted)";
+  "Station ID (e.g. 'tajrish' in Tehran, or 'mashhad:station:airport' / 'airport' with city='mashhad'; station names also accepted)";
 
 export const LAT_DESCRIPTION = "Latitude";
 
@@ -89,7 +115,10 @@ export const LIMIT_DESCRIPTION = "Max results (default 5, max 20)";
 
 export type JsonInputSchema = {
   type: "object";
-  properties: Record<string, { type: string; description: string }>;
+  properties: Record<
+    string,
+    { type: string; description: string; enum?: readonly string[] }
+  >;
   required: readonly string[];
   additionalProperties: false;
 };
@@ -97,6 +126,11 @@ export type JsonInputSchema = {
 export const GET_ROUTE_INPUT_SCHEMA: JsonInputSchema = {
   type: "object",
   properties: {
+    city: {
+      type: "string",
+      enum: SUPPORTED_CITY_IDS,
+      description: CITY_DESCRIPTION,
+    },
     from: { type: "string", description: FROM_DESCRIPTION },
     to: { type: "string", description: TO_DESCRIPTION },
     depart_at: { type: "string", description: DEPART_AT_DESCRIPTION },
@@ -109,6 +143,11 @@ export const GET_ROUTE_INPUT_SCHEMA: JsonInputSchema = {
 export const LIST_STATIONS_INPUT_SCHEMA: JsonInputSchema = {
   type: "object",
   properties: {
+    city: {
+      type: "string",
+      enum: CITY_FILTER_VALUES,
+      description: CITY_LIST_FILTER_DESCRIPTION,
+    },
     line: { type: "number", description: LINE_FILTER_DESCRIPTION },
     search: { type: "string", description: SEARCH_DESCRIPTION },
   },
@@ -119,6 +158,11 @@ export const LIST_STATIONS_INPUT_SCHEMA: JsonInputSchema = {
 export const GET_STATION_INPUT_SCHEMA: JsonInputSchema = {
   type: "object",
   properties: {
+    city: {
+      type: "string",
+      enum: SUPPORTED_CITY_IDS,
+      description: CITY_DESCRIPTION,
+    },
     id: { type: "string", description: STATION_ID_DESCRIPTION },
   },
   required: ["id"],
@@ -128,6 +172,11 @@ export const GET_STATION_INPUT_SCHEMA: JsonInputSchema = {
 export const FIND_NEARBY_INPUT_SCHEMA: JsonInputSchema = {
   type: "object",
   properties: {
+    city: {
+      type: "string",
+      enum: CITY_FILTER_VALUES,
+      description: CITY_NEARBY_FILTER_DESCRIPTION,
+    },
     lat: { type: "number", description: LAT_DESCRIPTION },
     lng: { type: "number", description: LNG_DESCRIPTION },
     limit: { type: "number", description: LIMIT_DESCRIPTION },
@@ -179,6 +228,12 @@ export const INVALID_ARRIVE_BY_ERROR =
 export const CONFLICTING_TIMES_ERROR =
   "Specify only one of depart_at / arrive_by, not both.";
 
+export const MASHHAD_TIMING_UNAVAILABLE_ERROR =
+  "Timetable timing is unavailable for Mashhad; omit depart_at / arrive_by (REST: departAt / arriveBy) to get the station-by-station path.";
+
+export const CROSS_CITY_ROUTE_ERROR =
+  "Origin and destination must belong to the same city.";
+
 export function stationListNotFoundText(available: string[]): string {
   return `Station not found. Available: ${available.join(", ")}`;
 }
@@ -188,24 +243,28 @@ export function stationNotFoundText(id: string, available: string[]): string {
 }
 
 export function formatRouteSummary(args: {
+  city?: string;
   originFa: string;
   originEn: string;
   destFa: string;
   destEn: string;
   stops: number;
   transfers: number;
-  travelTimeMinutes: number;
+  travelTimeMinutes: number | null;
   path: string[];
   scheduleNote: string;
-  departedAt?: string;
+  departedAt?: string | null;
   estimatedArrival?: string | null;
 }): string {
   return [
+    ...(args.city && args.city !== "tehran" ? [`City: ${args.city}`] : []),
     `Route: ${args.originFa} (${args.originEn}) → ${args.destFa} (${args.destEn})`,
     `Stops: ${args.stops}`,
     `Transfers: ${args.transfers}`,
-    `Travel time: ~${args.travelTimeMinutes} min`,
-    ...(args.departedAt !== undefined
+    ...(args.travelTimeMinutes !== null
+      ? [`Travel time: ~${args.travelTimeMinutes} min`]
+      : []),
+    ...(args.departedAt !== undefined && args.departedAt !== null
       ? [`Depart: ${args.departedAt} → Arrive: ${args.estimatedArrival ?? "—"}`]
       : []),
     `Path: ${args.path.join(" → ")}`,
@@ -315,8 +374,13 @@ export function formatNearbyText(
 
 // ---- Canonical agent handoff URLs (existing app conventions) ----
 
-/** Shareable route URL — mirrors the web UI (`/?from=&to=`). No departAt: the app has no time-in-URL convention. */
-export function buildCanonicalRouteUrl(from: string, to: string): string {
+/** Shareable route URL — mirrors the web UI (`/?from=&to=` for Tehran, `/<city>/route?from=&to=` for other cities). */
+export function buildCanonicalRouteUrl(
+  from: string,
+  to: string,
+  city: string = "tehran",
+): string {
   const params = new URLSearchParams({ from, to });
-  return `https://metto.ir/?${params.toString()}`;
+  if (city === "tehran") return `https://metto.ir/?${params.toString()}`;
+  return `https://metto.ir/${encodeURIComponent(city)}/route?${params.toString()}`;
 }

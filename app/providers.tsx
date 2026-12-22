@@ -65,11 +65,12 @@ export function useMetro() {
 export function MetroProvider({ children, cityIds = ["tehran"] }: { children: ReactNode; cityIds?: CityId[] }) {
   const enabledCityIds = useMemo(() => CITIES.filter(c => cityIds.includes(c.slug)).map(c => c.slug), [cityIds]);
   const pathname = usePathname();
-  // The new city preview has its own data and no timetable/MCP integration.
-  // Never advertise Tehran tools or prime its timetable on another city's screen.
+  const activePathCity = cityFromPath(pathname ?? "/");
+  // Never prime Tehran's timetable on another city's screen or review preview.
   const tehranScope =
-    !pathname?.startsWith("/preview/") &&
-    cityFromPath(pathname ?? "/") === "tehran";
+    !pathname?.startsWith("/preview/") && activePathCity === "tehran";
+  const webMcpEnabled = !pathname?.startsWith("/preview/");
+  const webMcpDefaultCity = activePathCity === "all" ? undefined : activePathCity;
   const [lang, setLangState] = useState<Lang>("fa");
   const [mapMode, setMapModeState] = useState<"satellite" | "minimalist">("minimalist");
   const [originId, setOriginId] = useState<string | null>(null);
@@ -196,7 +197,12 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
 
   return (
     <MetroContext.Provider value={{ cityIds: enabledCityIds, lang, setLang, mapMode, setMapMode, originId, setOriginId, destId, setDestId, originPlace, setOriginPlace, destPlace, setDestPlace }}>
-      {tehranScope && <WebMcpRegistrar />}
+      {webMcpEnabled && (
+        <WebMcpRegistrar
+          defaultCity={webMcpDefaultCity}
+          enabledCities={enabledCityIds}
+        />
+      )}
       {children}
     </MetroContext.Provider>
   );

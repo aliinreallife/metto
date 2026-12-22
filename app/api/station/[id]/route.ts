@@ -1,49 +1,64 @@
 import { NextRequest, NextResponse } from "next/server";
+import { availableCityIds } from "@/lib/city-availability";
 import {
-  getStation,
-  getStationLines,
-  getStationNeighbors,
-  resolveStationId,
-} from "@/lib/metro/selectors";
-import { STATION_ALIASES } from "@/lib/metro/aliases";
-import { STATION_MAP } from "@/lib/route";
-
-function legacyIdsFor(slug: string): string[] {
-  return Object.entries(STATION_ALIASES)
-    .filter(([, v]) => v === slug)
-    .map(([k]) => k);
-}
+  findCityStation,
+  getCityStationNeighbors,
+  getLegacyStationIds,
+  listAvailableStationIds,
+  parseCityParam,
+  resolveCityForStation,
+} from "@/lib/mcp/city-service";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const slug = resolveStationId(decodeURIComponent(id));
-  const station = slug ? getStation(slug) : undefined;
+  const decodedId = decodeURIComponent(id);
+  const enabledCities = availableCityIds();
+  const parsedCity = parseCityParam(
+    request.nextUrl.searchParams.get("city"),
+    enabledCities,
+  );
+  if (!parsedCity.ok) {
+    return NextResponse.json({ error: parsedCity.error }, { status: 400 });
+  }
 
+  const explicitCity =
+    parsedCity.city && parsedCity.city !== "all" ? parsedCity.city : undefined;
+  const resolved = resolveCityForStation({
+    explicitCity,
+    id: decodedId,
+    enabledCities,
+  });
+  if (!resolved.ok) {
+    return NextResponse.json({ error: resolved.error }, { status: 400 });
+  }
+
+  const station = findCityStation(resolved.city, decodedId);
   if (!station) {
     return NextResponse.json(
       {
         error: "Station not found",
-        hint: "Use stable station IDs like 'tajrish', 'darvazeh-dolat', 'tehran-sadeghiyeh' (legacy English names still accepted)",
-        availableStations: Array.from(STATION_MAP.keys()).slice(0, 20),
+        city: resolved.city,
+        hint: `Use station IDs for '${resolved.city}' (e.g. '${listAvailableStationIds(resolved.city, 3).join("', '")}')`,
+        availableStations: listAvailableStationIds(resolved.city, 20),
       },
       { status: 404 },
     );
   }
 
-  const lines = getStationLines(station.id);
   return NextResponse.json({
     id: station.id,
-    legacyIds: legacyIdsFor(station.id),
-    name: station.name.en,
-    fa: station.name.fa,
-    lines,
-    lat: station.location.lat,
-    lng: station.location.lng,
+    city: station.city,
+    legacyIds: getLegacyStationIds(station.city, station.id),
+    name: station.name,
+    fa: station.fa,
+    lines: station.lines,
+    lat: station.lat,
+    lng: station.lng,
     status: station.status,
-    neighbors: getStationNeighbors(station.id),
+    neighbors: getCityStationNeighbors(station.city, station.id),
     amenities: station.amenities,
   });
 }

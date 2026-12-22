@@ -71,6 +71,7 @@ describe("shared MCP server parity", () => {
     expect(schema.required?.sort()).toEqual(["from", "to"]);
     expect(Object.keys(schema.properties ?? {}).sort()).toEqual([
       "arrive_by",
+      "city",
       "depart_at",
       "from",
       "to",

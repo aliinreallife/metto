@@ -2,9 +2,9 @@
 //
 // WebMCP is experimental and not yet in TypeScript's DOM lib, so this is the
 // smallest local declaration needed. Shapes below follow the documented
-// `document.modelContext.registerTool` draft API; if the spec changes, only
-// this file and components/web-mcp.tsx need updating. Everything degrades to
-// a no-op when `document.modelContext` is absent.
+// `document.modelContext.registerTool` draft API and fall back to the earlier
+// `navigator.modelContext` Chrome preview surface. Everything degrades to a
+// no-op when neither is present.
 
 export type WebMCPContentItem = { type: "text"; text: string };
 
@@ -48,10 +48,26 @@ declare global {
   interface Document {
     readonly modelContext?: ModelContext;
   }
+  interface Navigator {
+    readonly modelContext?: ModelContext;
+  }
 }
 
 /** Feature detection: null when WebMCP is unsupported (progressive enhancement). */
 export function getModelContext(): ModelContext | null {
-  if (typeof document === "undefined") return null;
-  return document.modelContext ?? null;
+  if (
+    typeof document !== "undefined" &&
+    document.modelContext &&
+    typeof document.modelContext.registerTool === "function"
+  ) {
+    return document.modelContext;
+  }
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.modelContext &&
+    typeof navigator.modelContext.registerTool === "function"
+  ) {
+    return navigator.modelContext;
+  }
+  return null;
 }
