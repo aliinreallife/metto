@@ -9,11 +9,12 @@ import { availableCityIds } from "@/lib/city-availability";
 import {
   getStationTimetableSummarySync, getRegionalStationTimetableSummarySync,
 } from "@/lib/station-seo-timetable";
+import { unconfirmedLineOne } from "@/lib/station-guide-timing";
 import { persianDigits } from "@/lib/i18n";
 import { getCityMeta } from "@/lib/cities";
 import {
   SEO_CITY_STATIONS, absoluteSeoUrl, breadcrumbsJsonLd,
-  getSeoCityStation, safeJsonLd, cityStationBreadcrumbs,
+  getSeoCityStation, safeJsonLd, cityStationBreadcrumbs, stationLabelFa, stationPosition,
   cityStationJsonLd, cityStationPageJsonLd, cityStationSeoPath, cityStationSeoSlug,
 } from "@/lib/station-seo";
 
@@ -45,14 +46,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const city = getCityMeta(station.cityId)!;
   const lines = station.operationalLineIds.map(line => `خط ${persianDigits(line.split(":").at(-1)!, "fa")}`);
   const lineLabel = lines.join(" و ");
-  const stationLabel = station.cityId === "tehran" && station.localId === "karaj" ? "کرج" : `${station.names.fa} ${city.name.fa}`;
-  const title = `ایستگاه مترو ${stationLabel} | ${lineLabel} و ساعت حرکت`;
+  const stationLabel = stationLabelFa(station);
+  const uncertain = station.cityId === "tehran" && unconfirmedLineOne(station.localId);
+  const title = `ایستگاه مترو ${stationLabel} | ${lineLabel}${uncertain ? " و نقشه" : " و ساعت حرکت"}`;
   const sourceStatus = station.cityId === "tabriz"
     ? " زمان‌بندی منتشرشده تبریز در حال بررسی و تأیید است."
     : station.cityId === "isfahan"
       ? " برنامه جمعه و تعطیلات موقت است."
       : "";
-  const description = `ایستگاه مترو ${stationLabel}، ${lineLabel}؛ برنامه حرکت قطارها، موقعیت روی نقشه، ایستگاه‌های مجاور و مسیریابی در متو.${sourceStatus}`;
+  const position = stationPosition(station, buildStationGuideModel(station), "fa");
+  const timetable = uncertain
+    ? "زمان حرکت قطارهای خط ۱ در این ایستگاه تأیید نشده است."
+    : station.cityId === "tehran" && getStationTimetableSummarySync(station.localId)
+      ? "ساعت اولین و آخرین قطار هر مقصد را به تفکیک روز ببین."
+      : `برنامه حرکت قطارها را ببین.${sourceStatus}`;
+  const description = `${position} ${timetable} مسیرت را روی نقشه پیدا کن.`;
   const url = absoluteSeoUrl(cityStationSeoPath(city.slug, station.localId));
   return {
     title,

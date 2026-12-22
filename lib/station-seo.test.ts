@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { buildStationGuideModel } from "./station-guide-model";
 import { STATIONS } from "./metro/stations";
 import { getOperationalStationLines } from "./metro/selectors";
 import {
-  SEO_STATIONS, absoluteSeoUrl,
+  SEO_STATIONS, absoluteSeoUrl, SEO_CITY_STATIONS, getSeoCityStation, stationPosition,
   breadcrumbsJsonLd, getSeoStation, safeJsonLd,
   stationBreadcrumbs, stationJsonLd, stationPageJsonLd, stationSeoPath,
 } from "./station-seo";
@@ -66,5 +67,38 @@ describe("indexable Tehran station guides", () => {
     const json = safeJsonLd({ name: "</script><script>evil()</script>" });
     expect(json).not.toContain("<");
     expect(JSON.parse(json).name).toContain("</script>");
+  });
+});
+
+describe("station answers", () => {
+  it("does not use the network name as a suburban station address", () => {
+    for (const id of ["karaj", "mohammadshahr", "golshahr", "shahr-e-parand"]) {
+      const station = getSeoStation(id)!;
+      const schema = stationJsonLd(station);
+      expect(schema.address).not.toHaveProperty("addressLocality");
+      expect(schema).not.toHaveProperty("containedInPlace");
+      expect(schema.geo.latitude).toBe(station.location.lat);
+      expect(stationPageJsonLd(station).name).toBe("ایستگاه مترو " + station.name.fa);
+    }
+  });
+
+  it("describes adjacent stops, transfers and branches without inventing connections", () => {
+    const position = (id: string, lang: "fa" | "en") => {
+      const station = getSeoCityStation("tehran", id)!;
+      return stationPosition(station, buildStationGuideModel(station), lang);
+    };
+    expect(position("karaj", "fa")).toContain("بین ایستگاه‌های اتمسفر و محمدشهر");
+    expect(position("shahid-haghani", "fa")).toContain("خط ۱ مترو تهران");
+    expect(position("tehran-sadeghiyeh", "en")).toContain("change between Tehran Metro lines 2 and 5");
+    expect(position("shahed-baghershahr", "en")).not.toContain("between");
+    expect(position("tajrish", "fa")).not.toContain("بین");
+    for (const station of SEO_CITY_STATIONS) {
+      const model = buildStationGuideModel(station);
+      for (const lang of ["fa", "en"] as const) {
+        const answer = stationPosition(station, model, lang);
+        expect(answer).toContain(station.names[lang]);
+        expect(answer).not.toContain("undefined");
+      }
+    }
   });
 });

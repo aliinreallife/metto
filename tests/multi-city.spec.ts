@@ -211,3 +211,42 @@ test("Mashhad source amenities are visible and remain explicitly unverified", as
   await page.getByRole("button", { name: "Free Wi-Fi", exact: true }).click();
   await expect(page.locator("li[data-station-id]")).toHaveCount(0);
 });
+
+test("WebMCP stays available with city-aware tools across city changes", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Cached city documents trigger full navigation, which hides stale registrations.
+    Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
+    // Use native discovery when enabled. Older CI browsers emulate the
+    // signal-based API, which returns no unregister handle.
+    if (typeof (document.modelContext as { getTools?: unknown })?.getTools === "function") return;
+    const tools = new Set<string>();
+    Object.defineProperty(document, "modelContext", {
+      configurable: true,
+      value: {
+        registerTool({ name }: { name: string }, options?: { signal?: AbortSignal }) {
+          if (tools.has(name)) throw new Error("Duplicate registration");
+          tools.add(name);
+          options?.signal?.addEventListener("abort", () => tools.delete(name), { once: true });
+        },
+        getTools: () => Array.from(tools, name => ({ name })),
+      },
+    });
+  });
+  await page.goto("/route?lang=en");
+  const names = () => page.evaluate(async () => {
+    const context = document.modelContext as typeof document.modelContext & {
+      getTools(): Promise<Array<{ name: string }>>;
+    };
+    return (await context.getTools()).map(tool => tool.name).sort();
+  });
+  const expected = ["find_nearby", "get_route", "get_station", "list_stations"];
+  await expect.poll(names).toEqual(expected);
+  const originalDocument = await page.evaluateHandle(() => document);
+  for (const city of ["Mashhad", "Tehran"]) {
+    await page.getByRole("combobox", { name: "Choose city" }).click();
+    await page.getByRole("option", { name: city, exact: true }).click();
+    await expect(page).toHaveURL(city === "Mashhad" ? /\/mashhad\/route\b/ : /\/tehran\/route\b/);
+    await expect.poll(names).toEqual(expected);
+    expect(await originalDocument.evaluate(doc => doc === document)).toBe(true);
+  }
+});

@@ -449,3 +449,39 @@ test("offline visited guide navigation and timetable interactions remain usable 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
 });
+
+test("Karaj publishes separate first and last trains for all service days without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 640 } });
+  try {
+    const page = await context.newPage();
+    await page.goto("/tehran/stations/karaj", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /خط ۵.*اتمسفر و محمدشهر.*اولین و آخرین/);
+    await expect(page.getByRole("table")).toHaveCount(3);
+    const weekdays = page.getByRole("table", { name: /کرج.*شنبه تا چهارشنبه/ });
+    await expect(weekdays.getByRole("row").filter({ hasText: "صادقیه" }).getByRole("cell")).toHaveText(["۵:۲۹", "۲۲:۱۱"]);
+    await expect(weekdays.getByRole("row").filter({ hasText: "گلشهر" }).getByRole("cell")).toHaveText(["۶:۱۵", "۲۲:۴۵"]);
+    const holidays = page.getByRole("table", { name: /جمعه/ });
+    await expect(holidays.getByRole("row").filter({ hasText: "گلشهر" }).getByRole("cell")).toHaveText(["۶:۵۷", "۲۲:۴۲"]);
+    expect(await page.locator("table").evaluateAll(tables =>
+      tables.every(table => table.scrollWidth <= table.clientWidth + 1))).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+test("day selection uses the same destination as the full timetable and excludes unconfirmed times", async ({ page }) => {
+  await page.goto("/tehran/stations/karaj?lang=en");
+  await expect(page.getByRole("button", { name: /View full timetable/ })).toBeVisible();
+  await page.getByRole("button", { name: "Thursday" }).click();
+  const table = page.getByRole("table", { name: /Karaj.*Thursday/ });
+  await expect(table.getByRole("row").filter({ hasText: "Sadeghiyeh" }).getByRole("cell")).toHaveText(["5:31", "22:11"]);
+  await page.getByRole("button", { name: /View full timetable/ }).click();
+  const trains = page.locator("#station-guide-full-timetable h3").filter({ hasText: "Sadeghiyeh" }).locator("../..").locator("li");
+  await expect(trains.first()).toHaveText("5:31");
+  await expect(trains.last()).toHaveText("22:11");
+  await page.goto("/tehran/stations/imam-khomeini?lang=en");
+  await expect(page.getByText(/cannot verify Line 1/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /View full timetable/ })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("rowheader")).toHaveCount(2);
+  await expect(page.getByRole("table").getByRole("rowheader")).toHaveText([/Line 2/, /Line 2/]);
+});
