@@ -1,31 +1,41 @@
 // Client-safe WebMCP executors (browser + offline capable).
 //
 // Same tool surface and wording as the remote MCP servers, but execution goes
-// through the client-safe domain path directly (findRoute + selectors +
-// nearestStations over the precached schedule/holiday datasets) — never by
-// tunneling to /mcp. Server-only schedule-server.ts is NOT imported here.
+// through the client-safe domain path directly (findRoute / regional planners /
+// city catalog over bundled & precached datasets) — never by tunneling to /mcp.
+// Server-only schedule-server.ts is NOT imported here.
 //
-// Temporal input contract (mirrors remote MCP exactly): `depart_at` is the
-// ONLY caller-supplied temporal input — an optional ISO-8601 instant with
-// explicit offset/Z, defaulting to now. The Tehran service-day timetable is
+// Temporal input contract (mirrors remote MCP exactly): `depart_at` / `arrive_by`
+// are the ONLY caller-supplied temporal inputs — optional ISO-8601 instants with
+// explicit offset/Z, defaulting to now. The Asia/Tehran service-day timetable is
 // derived internally per routing leg. No day_type/is_holiday/weekday input
 // exists or is accepted.
 
-import { STATION_MAP, findRoute } from "../route";
+import type { CityId } from "../cities";
+import { findRoute } from "../route";
 import { planRoute, type RouteTimePreference } from "../route-planning";
-import { nearestStations } from "../geo";
-import {
-  getAllStations,
-  getStationLines,
-  getStationNeighbors,
-} from "../metro/selectors";
 import type { IsHolidayDate } from "../holidays/types";
-import { getLocalIsHolidayDate } from "../holidays/use-holiday-data";
+import {
+  getLocalHolidayDataset,
+  getLocalIsHolidayDate,
+} from "../holidays/use-holiday-data";
+import {
+  findCityStation,
+  findNearbyCityStations,
+  getCityStationNeighbors,
+  listAvailableStationIds,
+  listCityStations,
+  parseCityParam,
+  planRegionalCityRoute,
+  resolveCityForRoute,
+  resolveCityForStation,
+} from "./city-service";
 import type { WebMCPToolResult } from "./webmcp-types";
 import {
   CONFLICTING_TIMES_ERROR,
   INVALID_ARRIVE_BY_ERROR,
   INVALID_DEPART_AT_ERROR,
+  SUPPORTED_CITY_IDS,
   TOOL_FIND_NEARBY,
   TOOL_GET_ROUTE,
   TOOL_GET_STATION,
@@ -51,6 +61,10 @@ export type ClientExecutorOptions = {
   now?: Date;
   /** Injectable holiday resolver (tests). Defaults to the local dataset. */
   isHolidayDate?: IsHolidayDate;
+  /** Active page city when called from WebMCP; falls back to "tehran". */
+  defaultCity?: CityId;
+  /** Enabled cities in the current deployment. Defaults to all supported cities. */
+  enabledCities?: readonly CityId[];
 };
 
 function textResult(text: string, structuredContent?: unknown): WebMCPToolResult {
@@ -80,6 +94,12 @@ function asNonEmptyString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function resolveEnabledCities(opts: ClientExecutorOptions): readonly CityId[] {
+  return opts.enabledCities && opts.enabledCities.length > 0
+    ? opts.enabledCities
+    : SUPPORTED_CITY_IDS;
+}
+
 function executeGetRoute(
   args: Record<string, unknown>,
   opts: ClientExecutorOptions,
@@ -87,35 +107,107 @@ function executeGetRoute(
   const cancelled = checkCancelled(opts.signal);
   if (cancelled) return cancelled;
 
+  const enabledCities = resolveEnabledCities(opts);
+  const parsedCity = parseCityParam(args.city, enabledCities);
+  if (!parsedCity.ok) return errorResult(parsedCity.error);
+
   const from = asNonEmptyString(args.from);
   const to = asNonEmptyString(args.to);
   if (!from || !to) {
     return errorResult("Missing required parameters: 'from' and 'to' station IDs.");
   }
 
-  const origin = STATION_MAP.get(from);
-  const dest = STATION_MAP.get(to);
+  const resolvedCity = resolveCityForRoute({
+    explicitCity: parsedCity.city === "all" ? undefined : parsedCity.city,
+    from,
+    to,
+    defaultCity: opts.defaultCity,
+    enabledCities,
+  });
+  if (!resolvedCity.ok) return errorResult(resolvedCity.error);
+  const city = resolvedCity.city;
+
+  const origin = findCityStation(city, from);
+  const dest = findCityStation(city, to);
   if (!origin || !dest) {
-    const available = Array.from(STATION_MAP.keys()).slice(0, 30);
+    const available = listAvailableStationIds(city, 30);
     return textResult(stationListNotFoundText(available));
   }
 
+  if (args.depart_at !== undefined && typeof args.depart_at !== "string") {
+    return errorResult(INVALID_DEPART_AT_ERROR);
+  }
+  if (args.arrive_by !== undefined && typeof args.arrive_by !== "string") {
+    return errorResult(INVALID_ARRIVE_BY_ERROR);
+  }
+
+  if (city !== "tehran") {
+    const regional = planRegionalCityRoute({
+      city,
+      fromId: origin.id,
+      toId: dest.id,
+      departAtParam: args.depart_at as string | undefined,
+      arriveByParam: args.arrive_by as string | undefined,
+      now: opts.now,
+      holidays: getLocalHolidayDataset(),
+      isHolidayDate: opts.isHolidayDate,
+    });
+    if (!regional) {
+      return textResult(
+        formatNoRouteText(origin.fa, origin.name, dest.fa, dest.name),
+      );
+    }
+    if (!regional.ok) return errorResult(regional.error);
+
+    const { route } = regional;
+    const canonicalUrl = buildCanonicalRouteUrl(origin.id, dest.id, city);
+    const summary = formatRouteSummary({
+      city: route.city,
+      originFa: origin.fa,
+      originEn: origin.name,
+      destFa: dest.fa,
+      destEn: dest.name,
+      stops: route.stops,
+      transfers: route.transfers,
+      travelTimeMinutes: route.travelTimeMinutes,
+      path: route.path,
+      scheduleNote: route.scheduleNote,
+      departedAt: route.departedAt,
+      estimatedArrival: route.estimatedArrival,
+    });
+    return textResult(`${summary}\nOpen in metto: ${canonicalUrl}`, {
+      city: route.city,
+      route: `${origin.fa} (${origin.name}) → ${dest.fa} (${dest.name})`,
+      status: route.status,
+      timing: route.timing,
+      stops: route.stops,
+      transfers: route.transfers,
+      travelTimeMinutes: route.travelTimeMinutes,
+      path: route.path,
+      hops: route.hops,
+      departedAt: route.departedAt,
+      estimatedArrival: route.estimatedArrival,
+      legs: route.legs,
+      scheduleNote: route.scheduleNote,
+      canonicalUrl,
+    });
+  }
+
+  // Tehran route planning.
   let departAt = opts.now ?? new Date();
   let arriveBy: Date | null = null;
   if (args.depart_at !== undefined && args.arrive_by !== undefined) {
     return errorResult(CONFLICTING_TIMES_ERROR);
   }
   if (args.depart_at !== undefined) {
-    if (typeof args.depart_at !== "string" || !parseDepartAtParam(args.depart_at)) {
-      return errorResult(INVALID_DEPART_AT_ERROR);
-    }
-    departAt = parseDepartAtParam(args.depart_at) as Date;
+    const parsed = parseDepartAtParam(args.depart_at as string);
+    if (!parsed) return errorResult(INVALID_DEPART_AT_ERROR);
+    departAt = parsed;
   }
   if (args.arrive_by !== undefined) {
-    if (typeof args.arrive_by !== "string" || !parseDepartAtParam(args.arrive_by)) {
-      return errorResult(INVALID_ARRIVE_BY_ERROR);
-    }
-    arriveBy = parseDepartAtParam(args.arrive_by) as Date;
+    const parsed = parseDepartAtParam(args.arrive_by as string);
+    if (!parsed) return errorResult(INVALID_ARRIVE_BY_ERROR);
+    arriveBy = parsed;
   }
 
   const isHolidayDate = opts.isHolidayDate ?? getLocalIsHolidayDate();
@@ -133,7 +225,7 @@ function executeGetRoute(
       : planRoute(origin.id, dest.id, pref, { isHolidayDate });
   if (!route) {
     return textResult(
-      formatNoRouteText(origin.name.fa, origin.name.en, dest.name.fa, dest.name.en),
+      formatNoRouteText(origin.fa, origin.name, dest.fa, dest.name),
     );
   }
 
@@ -145,12 +237,13 @@ function executeGetRoute(
     isHolidayDate,
     route.legTiming,
   );
-  const canonicalUrl = buildCanonicalRouteUrl(origin.id, dest.id);
+  const canonicalUrl = buildCanonicalRouteUrl(origin.id, dest.id, "tehran");
   const summary = formatRouteSummary({
-    originFa: origin.name.fa,
-    originEn: origin.name.en,
-    destFa: dest.name.fa,
-    destEn: dest.name.en,
+    city: "tehran",
+    originFa: origin.fa,
+    originEn: origin.name,
+    destFa: dest.fa,
+    destEn: dest.name,
     stops: route.numStops,
     transfers: route.numTransfers,
     travelTimeMinutes: minutes,
@@ -160,7 +253,10 @@ function executeGetRoute(
     estimatedArrival: route.estimatedArrival,
   });
   return textResult(`${summary}\nOpen in metto: ${canonicalUrl}`, {
-    route: `${origin.name.fa} (${origin.name.en}) → ${dest.name.fa} (${dest.name.en})`,
+    city: "tehran",
+    route: `${origin.fa} (${origin.name}) → ${dest.fa} (${dest.name})`,
+    status: route.status,
+    timing: "timetable",
     stops: route.numStops,
     transfers: route.numTransfers,
     travelTimeMinutes: minutes,
@@ -181,34 +277,39 @@ function executeListStations(
   const cancelled = checkCancelled(opts.signal);
   if (cancelled) return cancelled;
 
+  const enabledCities = resolveEnabledCities(opts);
+  const parsedCity = parseCityParam(args.city, enabledCities, { allowAll: true });
+  if (!parsedCity.ok) return errorResult(parsedCity.error);
+
   const { line, search } = args;
   if (line !== undefined && (typeof line !== "number" || !Number.isFinite(line))) {
-    return errorResult("Invalid 'line' (expected a line number 1-7).");
+    return errorResult("Invalid 'line' (expected a line number).");
   }
   if (search !== undefined && typeof search !== "string") {
     return errorResult("Invalid 'search' (expected a string).");
   }
 
-  let results = getAllStations();
-  if (line !== undefined) {
-    results = results.filter((s) => getStationLines(s.id).includes(line));
-  }
-  if (search) {
-    const q = (search as string).toLowerCase();
-    results = results.filter(
-      (s) => s.name.en.toLowerCase().includes(q) || s.name.fa.includes(search as string),
-    );
-  }
-  const list = results.map(
-    (s) => `${s.name.fa} (${s.name.en}) — Lines: ${getStationLines(s.id).join(", ")}`,
+  const targetCity = parsedCity.city ?? opts.defaultCity ?? "tehran";
+  const { stations: results } = listCityStations({
+    city: targetCity,
+    line,
+    search,
+    enabledCities,
+  });
+  const list = results.map((s) =>
+    targetCity === "all"
+      ? `[${s.city}] ${s.fa} (${s.name}) — Lines: ${s.lines.join(", ")}`
+      : `${s.fa} (${s.name}) — Lines: ${s.lines.join(", ")}`,
   );
   return textResult(formatStationListText(results.length, list), {
+    city: targetCity,
     count: results.length,
     stations: results.map((s) => ({
       id: s.id,
-      name: s.name.en,
-      fa: s.name.fa,
-      lines: getStationLines(s.id),
+      city: s.city,
+      name: s.name,
+      fa: s.fa,
+      lines: s.lines,
     })),
   });
 }
@@ -220,32 +321,48 @@ function executeGetStation(
   const cancelled = checkCancelled(opts.signal);
   if (cancelled) return cancelled;
 
+  const enabledCities = resolveEnabledCities(opts);
+  const parsedCity = parseCityParam(args.city, enabledCities);
+  if (!parsedCity.ok) return errorResult(parsedCity.error);
+
   const id = asNonEmptyString(args.id);
   if (!id) return errorResult("Missing required parameter: 'id' station ID.");
-  const station = STATION_MAP.get(id);
+
+  const resolvedCity = resolveCityForStation({
+    explicitCity: parsedCity.city === "all" ? undefined : parsedCity.city,
+    id,
+    defaultCity: opts.defaultCity,
+    enabledCities,
+  });
+  if (!resolvedCity.ok) return errorResult(resolvedCity.error);
+  const city = resolvedCity.city;
+
+  const station = findCityStation(city, id);
   if (!station) {
-    const available = Array.from(STATION_MAP.keys()).slice(0, 30);
+    const available = listAvailableStationIds(city, 30);
     return textResult(stationNotFoundText(id, available));
   }
   const amenityList = Object.entries(station.amenities)
     .filter(([, v]) => v === true)
     .map(([k]) => k);
+  const neighbors = getCityStationNeighbors(city, station.id);
   return textResult(
     formatStationText({
-      fa: station.name.fa,
-      en: station.name.en,
-      lines: getStationLines(station.id),
-      lat: station.location.lat,
-      lng: station.location.lng,
+      fa: station.fa,
+      en: station.name,
+      lines: station.lines,
+      lat: station.lat,
+      lng: station.lng,
       amenities: amenityList,
     }),
     {
       id: station.id,
-      name: station.name.en,
-      fa: station.name.fa,
-      lines: getStationLines(station.id),
-      coordinates: { lat: station.location.lat, lng: station.location.lng },
-      connectedTo: getStationNeighbors(station.id).map((n) => n.stationId),
+      city: station.city,
+      name: station.name,
+      fa: station.fa,
+      lines: station.lines,
+      coordinates: { lat: station.lat, lng: station.lng },
+      connectedTo: neighbors.map((n) => n.stationId),
       amenities: amenityList,
     },
   );
@@ -257,6 +374,10 @@ function executeFindNearby(
 ): WebMCPToolResult {
   const cancelled = checkCancelled(opts.signal);
   if (cancelled) return cancelled;
+
+  const enabledCities = resolveEnabledCities(opts);
+  const parsedCity = parseCityParam(args.city, enabledCities, { allowAll: true });
+  if (!parsedCity.ok) return errorResult(parsedCity.error);
 
   const { lat, lng, limit } = args;
   // Location is used ONLY from explicit tool input — never browser geolocation.
@@ -273,13 +394,25 @@ function executeFindNearby(
     return errorResult("Invalid 'limit' (expected a number, max 20).");
   }
   const clamped = Math.min(Math.max(Math.floor(limit ?? 5), 1), 20);
-  const results = nearestStations(lat, lng, { limit: clamped });
+  const results = findNearbyCityStations({
+    lat,
+    lng,
+    city: parsedCity.city ?? "all",
+    limit: clamped,
+    enabledCities,
+  });
   const list = results.map(
-    (r) => `${r.station.name.fa} (${r.station.name.en}) — ${r.km.toFixed(2)} km`,
+    (r) =>
+      `${r.station.fa} (${r.station.name}, ${r.station.city}) — ${r.km.toFixed(2)} km`,
   );
   return textResult(formatNearbyText(lat, lng, list), {
     results: results.map((r) => ({
-      station: { id: r.station.id, name: r.station.name.en, fa: r.station.name.fa },
+      station: {
+        id: r.station.id,
+        city: r.station.city,
+        name: r.station.name,
+        fa: r.station.fa,
+      },
       distanceKm: r.km,
     })),
   });

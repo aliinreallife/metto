@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "metto — Metro API",
-    "description": "Free API for metro route planning, station data, and nearby station lookup (currently Tehran).",
-    "version": "1.0.0",
+    "description": "Free API for metro route planning, station data, and nearby station lookup across Tehran, Mashhad, Isfahan, and Tabriz.",
+    "version": "1.1.0",
     "contact": {
       "name": "aliinreallife",
       "url": "https://github.com/aliinreallife"
@@ -16,12 +16,28 @@
     }
   ],
   "paths": {
+    "/api/cities": {
+      "get": {
+        "summary": "List supported cities",
+        "description": "List all enabled metro cities with station/line counts, bounds, and timetable availability.",
+        "operationId": "getCities",
+        "responses": {
+          "200": { "description": "City list" }
+        }
+      }
+    },
     "/api/route": {
       "get": {
         "summary": "Plan a metro route",
         "description": "Find the fastest route between two stations. Supports station names or GPS coordinates. Time-aware: pass departAt for a departure time or arriveBy for an arrival deadline (mutually exclusive); omit both to route from now.",
         "operationId": "getRoute",
         "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "description": "City slug (tehran, mashhad, isfahan, tabriz). Defaults to tehran or auto-detected from namespaced station IDs like 'isfahan:station:qods'.",
+            "schema": { "type": "string", "enum": ["tehran", "mashhad", "isfahan", "tabriz"] }
+          },
           {
             "name": "from",
             "in": "query",
@@ -104,6 +120,12 @@
         "operationId": "getStations",
         "parameters": [
           {
+            "name": "city",
+            "in": "query",
+            "description": "City slug (tehran, mashhad, isfahan, tabriz, or all). Defaults to tehran.",
+            "schema": { "type": "string", "enum": ["tehran", "mashhad", "isfahan", "tabriz", "all"] }
+          },
+          {
             "name": "line",
             "in": "query",
             "description": "Filter by line number (1-7)",
@@ -142,6 +164,12 @@
         "operationId": "getStation",
         "parameters": [
           {
+            "name": "city",
+            "in": "query",
+            "description": "City slug (tehran, mashhad, isfahan, tabriz). Defaults to tehran or auto-detected from namespaced station IDs.",
+            "schema": { "type": "string", "enum": ["tehran", "mashhad", "isfahan", "tabriz"] }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -169,6 +197,12 @@
         "description": "Find the closest metro stations to a GPS coordinate, with optional amenity filters.",
         "operationId": "getNearby",
         "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Optional city filter (tehran, mashhad, isfahan, tabriz, or all). Defaults to all supported cities.",
+            "schema": { "type": "string", "enum": ["tehran", "mashhad", "isfahan", "tabriz", "all"] }
+          },
           {
             "name": "lat",
             "in": "query",

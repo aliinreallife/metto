@@ -1,42 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAllStations, getStationLines } from "@/lib/metro/selectors";
-import { LINES } from "@/lib/metro/lines";
+import { availableCityIds } from "@/lib/city-availability";
+import { listCityStations, parseCityParam } from "@/lib/mcp/city-service";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
-  const line = searchParams.get("line");
-  const search = searchParams.get("search");
+  const enabledCities = availableCityIds();
+  const parsedCity = parseCityParam(searchParams.get("city"), enabledCities, {
+    allowAll: true,
+  });
+  if (!parsedCity.ok) {
+    return NextResponse.json({ error: parsedCity.error }, { status: 400 });
+  }
+  const city = parsedCity.city ?? "tehran";
 
-  let results = getAllStations();
-
-  if (line) {
-    const lineNum = parseInt(line, 10);
-    if (!Number.isFinite(lineNum)) {
-      return NextResponse.json({ error: "Invalid line number" }, { status: 400 });
+  const lineParam = searchParams.get("line");
+  const search = searchParams.get("search") ?? undefined;
+  let line: number | undefined;
+  if (lineParam !== null && lineParam !== "") {
+    const parsed = parseInt(lineParam, 10);
+    if (!Number.isFinite(parsed)) {
+      return NextResponse.json(
+        { error: "Invalid line number" },
+        { status: 400 },
+      );
     }
-    results = results.filter((s) => getStationLines(s.id).includes(lineNum));
+    line = parsed;
   }
 
-  if (search) {
-    const q = search.toLowerCase();
-    results = results.filter(
-      (s) =>
-        s.name.en.toLowerCase().includes(q) || s.name.fa.includes(search),
-    );
-  }
+  const result = listCityStations({
+    city,
+    line,
+    search,
+    enabledCities,
+  });
 
   return NextResponse.json({
-    count: results.length,
-    lines: LINES.map((l) => l.id),
-    stations: results.map((s) => ({
-      id: s.id,
-      name: s.name.en,
-      fa: s.name.fa,
-      lines: getStationLines(s.id),
-      lat: s.location.lat,
-      lng: s.location.lng,
-      status: s.status,
-      amenities: s.amenities,
-    })),
+    city: result.city,
+    count: result.stations.length,
+    lines: result.lines,
+    stations: result.stations,
   });
 }

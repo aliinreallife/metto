@@ -212,7 +212,7 @@ test("Mashhad source amenities are visible and remain explicitly unverified", as
   await expect(page.locator("li[data-station-id]")).toHaveCount(0);
 });
 
-test("WebMCP releases Tehran tools on city change and restores them on return", async ({ page }) => {
+test("WebMCP stays available with city-aware tools across city changes", async ({ page }) => {
   await page.addInitScript(() => {
     // Cached city documents trigger full navigation, which hides stale registrations.
     Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
@@ -246,7 +246,7 @@ test("WebMCP releases Tehran tools on city change and restores them on return", 
     await page.getByRole("combobox", { name: "Choose city" }).click();
     await page.getByRole("option", { name: city, exact: true }).click();
     await expect(page).toHaveURL(city === "Mashhad" ? /\/mashhad\/route\b/ : /\/tehran\/route\b/);
-    await expect.poll(names).toEqual(city === "Mashhad" ? [] : expected);
+    await expect.poll(names).toEqual(expected);
     expect(await originalDocument.evaluate(doc => doc === document)).toBe(true);
   }
 });
