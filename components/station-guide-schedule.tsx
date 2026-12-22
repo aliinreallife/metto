@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { CalendarDays, ChevronDown, Clock3, TrainFront, Zap } from "lucide-react";
 import { getStation, getOperationalStationLines } from "@/lib/metro/selectors";
 import { LINE_COLORS, lineOnColor } from "@/lib/metro/lines";
 import type { MetroStation } from "@/lib/metro/types";
-import { persianDigits, type Lang } from "@/lib/i18n";
+import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import {
   getAllDepartures, getCurrentDayType, getStationDepartures,
   type DayType, type Departure,
 } from "@/lib/schedule-utils";
+import { useRouteClock } from "@/lib/use-route-clock";
 import { useScheduleData } from "@/lib/use-schedule-data";
 import { useHolidayData } from "@/lib/holidays/use-holiday-data";
 import { cn } from "@/lib/utils";
-import type { StationTimetableSummary } from "@/lib/station-seo-timetable";
+import { canShowGuideTimes, unconfirmedLineOne } from "@/lib/station-guide-timing";
+import type { TehranDaySummary, StationTimetableSummary } from "@/lib/station-seo-timetable";
 
 const DAY_TYPES: DayType[] = ["saturday_wednesday", "thursday", "friday"];
 
@@ -35,6 +37,48 @@ function directionLabel(departure: Departure, lang: Lang): string {
   return getStation(departure.direction)?.name.en ?? departure.directionName;
 }
 
+function DepartureTable({ station, lang, day, summary }: {
+  station: MetroStation;
+  lang: Lang;
+  day: DayType;
+  summary: Pick<TehranDaySummary, "count" | "byDestination">;
+}) {
+  const t = STRINGS[lang];
+  const rows = [...summary.byDestination].sort((a, b) => a.line - b.line || a.direction.localeCompare(b.direction));
+  return (
+    <table className="mt-4 w-full table-fixed text-start text-xs leading-5">
+      <caption className="pb-2 text-start font-medium">
+        {t.stationDepartures} {station.name[lang]} · {dayLabel(day, lang)}
+        <span className="block text-foreground/75">{t.departureCount} · <strong className="tnum">{persianDigits(summary.count, lang)}</strong></span>
+      </caption>
+      <thead className="bg-muted/60 text-foreground/85">
+        <tr>
+          <th scope="col" className="w-[44%] rounded-s-md p-1.5 text-start font-medium">{t.trainDestination}</th>
+          <th scope="col" className="p-1 font-medium">{t.firstDeparture}</th>
+          <th scope="col" className="rounded-e-md p-1 font-medium">{t.lastDeparture}</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border">
+        {rows.map(row => (
+          <tr key={`${row.line}:${row.direction}`}>
+            <th scope="row" className="py-2 pe-1 text-start font-medium">
+              <span className="flex items-center gap-1.5">
+                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
+                  style={{ backgroundColor: LINE_COLORS[row.line], color: lineOnColor(row.line) }}>
+                  <span className="sr-only">{t.line} </span>{persianDigits(row.line, lang)}
+                </span>
+                {getStation(row.direction)?.name[lang] ?? row.direction}
+              </span>
+            </th>
+            <td className="tnum text-center text-sm font-semibold"><bdi dir="ltr">{persianDigits(row.first, lang)}</bdi></td>
+            <td className="tnum text-center text-sm font-semibold"><bdi dir="ltr">{persianDigits(row.last, lang)}</bdi></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function StationGuideSchedule({
   station, lang, bundledSummary,
 }: {
@@ -47,41 +91,27 @@ export function StationGuideSchedule({
   const { isHolidayDate } = useHolidayData();
   const [dayOverride, setDayOverride] = useState<DayType | null>(null);
   const [fullSchedule, setFullSchedule] = useState(false);
-  const [minuteTick, setMinuteTick] = useState(0);
-  const lines = useMemo(() => getOperationalStationLines(station.id), [station.id]);
-  const dayType = dayOverride ?? getCurrentDayType(undefined, isHolidayDate);
-
-  // The next-departures helper uses Tehran wall time. Recompute it while
-  // this screen is open instead of leaving stale "next" times on screen.
-  useEffect(() => {
-    const interval = window.setInterval(() => setMinuteTick(value => value + 1), 60_000);
-    return () => window.clearInterval(interval);
-  }, []);
+  const now = useRouteClock();
+  const lines = useMemo(() => getOperationalStationLines(station.id)
+    .filter(line => canShowGuideTimes(station.id, line)), [station.id]);
+  // A static build's weekday can differ from the rider's. Use a fixed initial
+  // pattern, then select today's Tehran service when the timetable is ready.
+  const dayType = dayOverride ?? (loaded ? getCurrentDayType(new Date(now), isHolidayDate) : DAY_TYPES[0]);
 
   const upcoming = useMemo(() => {
     if (!loaded) return [];
-    return getStationDepartures(station.id, getCurrentDayType(undefined, isHolidayDate), 3)
+    return getStationDepartures(station.id, getCurrentDayType(new Date(now), isHolidayDate), 3)
+      .filter(group => lines.includes(group.line))
       .flatMap(group => group.departures)
       .sort((a, b) => a.minutesUntil - b.minutesUntil)
       .slice(0, 3);
-    // minuteTick is an intentional invalidation of time-dependent selectors.
-  }, [station.id, loaded, isHolidayDate, minuteTick]);
+  }, [station.id, lines, loaded, isHolidayDate, now]);
 
   const scheduled = useMemo(() => {
     if (!loaded) return [];
     return lines.flatMap(line => getAllDepartures(station.id, line, dayType))
       .sort((a, b) => a.minutesUntil - b.minutesUntil);
   }, [station.id, lines, dayType, loaded]);
-
-  // Bundled service-day facts are prerendered and indexable. The newest
-  // validated timetable takes over when the client data becomes available.
-  const daySummary = loaded
-    ? (scheduled.length ? {
-        count: scheduled.length,
-        first: scheduled[0].time,
-        last: scheduled[scheduled.length - 1].time,
-      } : null)
-    : bundledSummary?.[dayType] ?? null;
 
   const scheduleGroups = useMemo(() => {
     const map = new Map<string, { line: number; direction: string; directionLabel: string; times: Departure[] }>();
@@ -97,9 +127,27 @@ export function StationGuideSchedule({
     return [...map.values()];
   }, [scheduled, lang]);
 
+  // Use the exact same departures as the expanded timetable after hydration.
+  const daySummary = loaded
+    ? (scheduled.length ? {
+        count: scheduled.length,
+        byDestination: scheduleGroups.map(({ line, direction, times }) => ({
+          line, direction, count: times.length, first: times[0].time, last: times[times.length - 1].time,
+        })),
+      } : null)
+    : bundledSummary?.[dayType];
+
+  const notice = unconfirmedLineOne(station.id) && (
+    <p className="rounded-xl border border-border bg-card p-4 text-sm leading-6">
+      {STRINGS[lang].lineOneUnconfirmed}
+    </p>
+  );
+  if (!lines.length) return notice;
+
   return (
     <div className="flex flex-col gap-3">
-      <section aria-labelledby="station-next-departures" className="rounded-xl border border-border bg-card p-4">
+      {notice}
+      <section aria-labelledby="station-next-departures" className="rounded-xl border border-border bg-card p-4 [@media(scripting:none)]:hidden">
         <div className="mb-1 flex items-center gap-2">
           <Clock3 aria-hidden="true" className="size-4 text-muted-foreground" />
           <h2 id="station-next-departures" className="text-sm font-bold">
@@ -150,13 +198,13 @@ export function StationGuideSchedule({
           </h2>
         </div>
         <div role="group" aria-label={isFa ? "نوع روز" : "Day type"}
-          className="grid grid-cols-3 gap-1 rounded-lg bg-muted/70 p-1">
+          className="grid grid-cols-3 gap-1 rounded-lg bg-muted/70 p-1 [@media(scripting:none)]:hidden">
           {DAY_TYPES.map(type => (
             <button key={type} type="button" aria-pressed={dayType === type}
               onClick={() => { setDayOverride(type); setFullSchedule(false); }}
               className={cn(
                 "min-h-11 rounded-md px-1.5 py-2 text-[11px] font-semibold leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:text-xs",
-                dayType === type ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                dayType === type ? "bg-primary text-primary-foreground dark:bg-red-700 dark:text-white" : "text-foreground/80 hover:bg-accent hover:text-foreground",
               )}>
               {dayLabel(type, lang)}
             </button>
@@ -167,30 +215,24 @@ export function StationGuideSchedule({
             {isFa ? "در حال بارگذاری برنامه حرکت..." : "Loading timetable..."}
           </p>
         ) : daySummary ? (
-          <div className="mt-4 flex items-center justify-around gap-3 rounded-lg border border-border px-2 py-3 text-center">
-            <div className="min-w-0">
-              <span className="block text-xs text-muted-foreground">{isFa ? "تعداد حرکت" : "Departures"}</span>
-              <strong className="tnum mt-1 block text-base font-bold">{persianDigits(daySummary.count, lang)}</strong>
-            </div>
-            <div className="h-9 w-px shrink-0 bg-border" aria-hidden="true" />
-            <div className="min-w-0">
-              <span className="block text-xs text-muted-foreground">{isFa ? "اولین حرکت" : "First"}</span>
-              <strong className="tnum mt-1 block text-sm font-semibold">{persianDigits(daySummary.first, lang)}</strong>
-            </div>
-            <div className="h-9 w-px shrink-0 bg-border" aria-hidden="true" />
-            <div className="min-w-0">
-              <span className="block text-xs text-muted-foreground">{isFa ? "آخرین حرکت" : "Last"}</span>
-              <strong className="tnum mt-1 block text-sm font-semibold">{persianDigits(daySummary.last, lang)}</strong>
-            </div>
-          </div>
+          <DepartureTable station={station} lang={lang} day={dayType} summary={daySummary} />
         ) : (
           <p className="py-5 text-center text-xs text-muted-foreground">
             {isFa ? "برای این روز حرکت ثبت‌شده‌ای وجود ندارد." : "No timetable entries for this day."}
           </p>
         )}
 
+        {/* Day buttons require JavaScript. Keep every published pattern readable without it. */}
+        {!loaded && bundledSummary && (
+          <noscript>
+            {DAY_TYPES.filter(day => day !== dayType).map(day => {
+              const summary = bundledSummary[day];
+              return summary && <DepartureTable key={day} station={station} lang={lang} day={day} summary={summary} />;
+            })}
+          </noscript>
+        )}
         {!loaded && daySummary && (
-          <p className="mt-2 text-[11px] text-muted-foreground">
+          <p className="mt-2 text-[11px] text-muted-foreground [@media(scripting:none)]:hidden">
             {isFa ? "زمان‌ها از نسخه همراه برنامه است؛ اطلاعات جدیدتر در حال بارگذاری است." : "Bundled timetable shown while checking for newer schedule data."}
           </p>
         )}
@@ -204,7 +246,7 @@ export function StationGuideSchedule({
               <span>{fullSchedule
                 ? isFa ? "بستن برنامه کامل" : "Hide full timetable"
                 : isFa ? "نمایش برنامه کامل" : "View full timetable"}</span>
-              <span className="flex items-center gap-2 text-muted-foreground">
+              <span className="flex items-center gap-2 text-foreground/75">
                 {persianDigits(scheduled.length, lang)} {isFa ? "حرکت" : "trains"}
                 <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", fullSchedule && "rotate-180")} />
               </span>
@@ -238,7 +280,7 @@ export function StationGuideSchedule({
             </div>
           </>
         )}
-        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">
+        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-foreground/75">
           <TrainFront aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           {isFa
             ? "ساعت‌ها برنامه‌ریزی‌شده‌اند، نه موقعیت لحظه‌ای قطار. روزهای تعطیل طبق تقویم متو محاسبه می‌شوند."

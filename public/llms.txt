@@ -1,42 +1,27 @@
-# metto - Metro Route Planner & Map
+# Metto (متو) — Iran metro maps, stations and journey planning
 
-metto (متو) is a free, fast, and offline-capable web app for navigating metro systems (currently Tehran).
+> متو راهنمای مترو تهران، مشهد، اصفهان و تبریز است. زمان رسیدن قطار در متو برآوردی بر اساس برنامه حرکت است. متو موقعیت لحظه‌ای قطارها را نشان نمی‌دهد.
 
-## Features
+Metto is a free Persian and English journey planner. Times are scheduled estimates in Iran local time (Asia/Tehran). Service can change. A line diagram shows station order, not a guarantee of a through train. Check the station, line, train destination and service day before quoting a departure.
 
-- **Route Planner**: Find the fastest route between any two metro stations with transfer info, travel time, and stop count
-- **Station List**: Browse all 100+ stations across 7 metro lines with schedules, amenities, and maps
-- **Nearby Stations**: Find the nearest metro station using GPS, filter by amenities (WiFi, elevator, parking, etc.)
-- **Interactive Map**: Satellite and minimalist views of the full metro network
+## Passenger guides
 
-## API Endpoints
+- [Cities | شهرها](https://metto.ir/cities) — available metro networks.
+- [Tehran | مترو تهران](https://metto.ir/tehran) — [map](https://metto.ir/map), [journey times and transfers](https://metto.ir/route), [stations and timetables](https://metto.ir/stations), [nearby stations](https://metto.ir/nearby).
+- [Mashhad | مترو مشهد](https://metto.ir/mashhad) — [map](https://metto.ir/mashhad/map) and [routes](https://metto.ir/mashhad/route). No train timetable is available in Metto for this network.
+- [Isfahan | مترو اصفهان](https://metto.ir/isfahan) — [stations](https://metto.ir/isfahan/stations). Friday and holiday service times are provisional.
+- [Tabriz | مترو تبریز](https://metto.ir/tabriz) — [stations](https://metto.ir/tabriz/stations). The published schedule is under review.
+- [Canonical page directory](https://metto.ir/sitemap.xml) — individual station and line guides.
 
-- [Route Planner](https://metto.ir/api/route?from=Tajrish&to=Darvazeh Sharq) - Plan a route between two stations by name or GPS coordinates. Time-aware: pass `departAt` as ISO-8601 with an explicit timezone offset or Z (e.g. `?from=tajrish&to=tehran-sadeghiyeh&departAt=2026-09-07T14:00:00+03:30`) or `arriveBy` for an arrival deadline (e.g. `&arriveBy=2026-09-07T15:00:00+03:30`); the two are mutually exclusive. metto automatically derives the Iran (Asia/Tehran) weekday/Thursday/Friday-or-official-holiday timetable from the instant. Omit both to route from now.
-- [Station List](https://metto.ir/api/stations) - List all stations, filterable by line or search query
-- [Station Details](https://metto.ir/api/station/Tajrish) - Get full details for a single station
-- [Nearby Stations](https://metto.ir/api/nearby?lat=35.804&lng=51.433) - Find nearest stations to GPS coordinates
+## Tehran examples
 
-## MCP Server
+- [Line 1 | خط ۱](https://metto.ir/tehran/lines/1) — station order, interchanges and the Parand branch.
+- [Line 5 | خط ۵](https://metto.ir/tehran/lines/5) — connections between Tehran and Karaj.
+- [Karaj | ایستگاه مترو کرج](https://metto.ir/tehran/stations/karaj) and [Mohammadshahr | ایستگاه مترو محمدشهر](https://metto.ir/tehran/stations/mohammadshahr) — first and last departures by train destination. Saturday–Wednesday, Thursday and Friday/holiday schedules can differ. The last departure from a station may not serve a particular trip.
 
-An MCP server is available for AI assistants (Claude, etc).
+## Developer access (Tehran network only)
 
-Tools: get_route, list_stations, get_station, find_nearby
-
-`get_route(from, to, depart_at?, arrive_by?)` accepts an optional ISO-8601 departure
-instant or arrival deadline with explicit offset/Z (same semantics as REST
-`departAt` / `arriveBy`; mutually exclusive); Friday and official holidays
-automatically use the Friday timetable. Canonical remote endpoint:
-`POST https://metto.ir/mcp`.
-
-## Documentation
-
-- [OpenAPI Spec](https://metto.ir/openapi.json) - Machine-readable API documentation
-- [AI Agent Guide](https://metto.ir/llms.txt) - This file
-
-## Pages
-
-- [Homepage](https://metto.ir) - Landing page: what metto is, how it works, install and support info
-- [Route Planner](https://metto.ir/route) - Plan a route between two stations
-- [Stations](https://metto.ir/stations) - Station list with schedules
-- [Map](https://metto.ir/map) - Interactive metro map
-- [Nearby](https://metto.ir/nearby) - Find nearest station
+- [OpenAPI](https://metto.ir/openapi.json) — REST parameters and response formats.
+- [Route example](https://metto.ir/api/route?from=tajrish&to=tehran-sadeghiyeh) — stable station IDs or coordinate pairs. Use either `departAt` or `arriveBy` with an ISO 8601 offset or Z. Encode a positive offset as `%2B03:30` in a URL. Omit both to plan from now.
+- [Station IDs](https://metto.ir/api/stations), [station details](https://metto.ir/api/station/tajrish) and [nearby by coordinates](https://metto.ir/api/nearby?lat=35.804&lng=51.433).
+- MCP via `POST https://metto.ir/mcp` provides `get_route`, `list_stations`, `get_station` and `find_nearby`. For `get_route`, use `from`, `to` and optionally one of `depart_at` or `arrive_by`.
