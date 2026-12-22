@@ -41,7 +41,7 @@ export type WebMCPRegistration =
   | void;
 
 export type ModelContext = {
-  registerTool: (tool: WebMCPToolDefinition) => WebMCPRegistration;
+  registerTool: (tool: WebMCPToolDefinition, options?: { signal?: AbortSignal }) => WebMCPRegistration;
 };
 
 declare global {
