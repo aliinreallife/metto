@@ -11,7 +11,7 @@ import { AMENITY_LABELS, persianDigits } from "@/lib/i18n";
 import { getStation } from "@/lib/metro/selectors";
 import type { CityStation } from "@/lib/city-catalog";
 import type { GuideModel } from "@/lib/station-guide-model";
-import { cityStationListPath, cityStationSeoPath } from "@/lib/station-seo";
+import { cityStationListPath, cityStationSeoPath, stationPosition } from "@/lib/station-seo";
 import type { StationServiceDaySummary, StationTimetableSummary } from "@/lib/station-seo-timetable";
 import { getCityMeta } from "@/lib/cities";
 
@@ -136,6 +136,9 @@ export function StationGuideContent({
             {isFa ? "موقعیت در خط" : "Position on the line"}
           </h2>
         </div>
+        <p className="px-4 pb-3 text-xs leading-6">
+          {stationPosition(station, model, lang)}
+        </p>
         <div className="space-y-3 px-4 pb-4">
           {model.lines.map(line => {
             const before = model.neighbors.filter(n => n.lineId === line.id && n.side === "before");
@@ -217,11 +220,6 @@ export function StationGuideContent({
             );
           })}
         </div>
-        <p className="px-4 pb-3 text-[11px] leading-5 text-muted-foreground">
-          {isFa
-            ? "ایستگاه‌های مجاور و جهت‌های ثبت‌شدهٔ قطار نمایش داده شده‌اند؛ برای ساعت حرکت هر جهت، برنامه حرکت را بررسی کنید."
-            : "Adjacent stops and scheduled train directions are shown; check the timetable for service times in each direction."}
-        </p>
       </section>
 
       {station.cityId === "tehran" && tehranStation

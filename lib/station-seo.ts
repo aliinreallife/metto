@@ -3,7 +3,8 @@
 import { STATIONS } from "./metro/stations";
 import { getOperationalStationLines } from "./metro/selectors";
 import type { MetroStation } from "./metro/types";
-import { AMENITY_LABELS } from "./i18n";
+import type { GuideModel } from "./station-guide-model";
+import { AMENITY_LABELS, persianDigits, type Lang } from "./i18n";
 import { CITIES, getCityMeta, type CityId } from "./cities";
 import { availableCityIds } from "./city-availability";
 import { CITY_STATIONS, type CityStation } from "./city-catalog";
@@ -62,6 +63,46 @@ export function absoluteSeoUrl(path: string): string {
 
 export const SEO_CITY = getCityMeta("tehran")!;
 
+// The network slug is not a verified street address. For outlying stops
+// retain coordinates and network breadcrumbs without inferring a municipality.
+const regionalStops = new Set([
+  "garmdareh", "atmosphere", "karaj", "mohammadshahr", "golshahr",
+  "shahid-fakhrizadeh", "shahid-sepahbod-qasem-soleimani",
+  "kahrizak", "shahed-baghershahr", "namayeshgah-e-shahr-e-aftab",
+  "holy-shrine-of-imam-khomeini", "emam-khomeini-airport", "shahr-e-parand",
+]);
+
+function hasNetworkLocality(station: CityStation) {
+  return station.cityId !== "tehran" || !regionalStops.has(station.localId);
+}
+
+export function stationLabelFa(station: CityStation) {
+  const city = getCityMeta(station.cityId)!;
+  return hasNetworkLocality(station) && !station.names.fa.startsWith(city.name.fa)
+    ? `${station.names.fa} ${city.name.fa}` : station.names.fa;
+}
+
+/** Describe the visible diagram without treating a branch as a through service. */
+export function stationPosition(station: CityStation, model: GuideModel, lang: Lang) {
+  const name = station.names[lang];
+  const city = getCityMeta(station.cityId)!.name[lang];
+  const numbers = model.lines.map(line => persianDigits(line.number, lang));
+  if (numbers.length > 1) {
+    return lang === "fa"
+      ? `ایستگاه ${name} محل تقاطع خطوط ${numbers.join(" و ")} مترو ${city} است.`
+      : `At ${name}, you can change between ${city} Metro lines ${numbers.join(" and ")}.`;
+  }
+  const before = model.neighbors.find(stop => stop.side === "before");
+  const after = model.neighbors.find(stop => stop.side === "after");
+  const pair = model.neighbors.length === 2 && before && after;
+  if (lang === "fa") {
+    const between = pair ? ` و بین ایستگاه‌های ${before.name.fa} و ${after.name.fa}` : "";
+    return `ایستگاه ${name} در خط ${numbers[0]} مترو ${city}${between} قرار دارد.`;
+  }
+  const between = pair ? ` between ${before.name.en} and ${after.name.en}` : "";
+  return `${name} is on ${city} Metro Line ${numbers[0]}${between}.`;
+}
+
 /** Only verified station facilities may be exposed as structured-data facts. */
 function verifiedAmenitiesFor(station: CityStation): string[] {
   if (station.cityId !== "tehran") return [];
@@ -87,14 +128,12 @@ export function cityStationJsonLd(station: CityStation) {
     mainEntityOfPage: { "@id": `${url}#webpage` },
     address: {
       "@type": "PostalAddress",
-      addressLocality: city.name.fa,
+      ...(hasNetworkLocality(station) ? { addressLocality: city.name.fa } : {}),
       addressCountry: "IR",
     },
-    containedInPlace: {
-      "@type": "City",
-      name: city.name.fa,
-      alternateName: city.name.en,
-    },
+    ...(hasNetworkLocality(station) ? {
+      containedInPlace: { "@type": "City", name: city.name.fa, alternateName: city.name.en },
+    } : {}),
     geo: {
       "@type": "GeoCoordinates",
       latitude: station.location.lat,
@@ -111,13 +150,12 @@ export function cityStationJsonLd(station: CityStation) {
 /** Describes canonical station pages inside the single existing Metto site. */
 export function cityStationPageJsonLd(station: CityStation) {
   const url = absoluteSeoUrl(cityStationSeoPath(station.cityId, station.localId));
-  const city = getCityMeta(station.cityId)!;
   return {
     "@context": "https://schema.org",
     "@type": "WebPage",
     "@id": `${url}#webpage`,
     url,
-    name: `ایستگاه مترو ${station.names.fa} ${city.name.fa}`,
+    name: `ایستگاه مترو ${stationLabelFa(station)}`,
     inLanguage: "fa",
     isPartOf: { "@id": "https://metto.ir/#website" },
     mainEntity: { "@id": `${url}#station` },
