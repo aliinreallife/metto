@@ -1,3 +1,5 @@
+<!-- mcp-name: ir.metto/mcp -->
+
 # metto — متو | Metro Route Planner
 
 metto (متو) is a free, fast, bilingual (فارسی / English) web app for navigating metro systems — currently Tehran — live at **[metto.ir](https://metto.ir)**.

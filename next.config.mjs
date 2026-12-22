@@ -25,10 +25,21 @@ const nextConfig = {
     "/api/mcp": ["./public/schedule-data.json"],
   },
   // Canonical MCP endpoint is /mcp; /api/mcp stays as a backwards-compatible
-  // alias. Internal rewrite (not redirect) so POST/streaming/GET transport
-  // behavior is identical on both URLs — one handler implementation only.
+  // alias. Standard MCP Server Card (SEP-1649 / SEP-2127) lives at
+  // /.well-known/mcp/server-card.json. Internal rewrites (not redirects) keep
+  // transport and discovery behavior clean with one handler implementation each.
   async rewrites() {
-    return [{ source: "/mcp", destination: "/api/mcp" }];
+    return [
+      { source: "/mcp", destination: "/api/mcp" },
+      {
+        source: "/.well-known/mcp/server-card.json",
+        destination: "/api/mcp/server-card",
+      },
+      {
+        source: "/.well-known/mcp.json",
+        destination: "/api/mcp/server-card",
+      },
+    ];
   },
   // Landing/app URL scheme (landing at /, planner at /route):
   // - /welcome → / (old landing URL; query such as ?lang=en is preserved).
