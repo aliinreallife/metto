@@ -2,7 +2,7 @@
 
 import { viewDocumentTitle } from "@/lib/seo-metadata";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GuideLink } from "@/components/guide-link";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -185,19 +185,20 @@ export function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync route + place state to MetroContext so nav can build dynamic map link
-  useEffect(() => {
+  // A tap on the map tab must see both endpoints and pins from this commit,
+  // even when a newly selected journey is still loading its result panel.
+  useLayoutEffect(() => {
     setCtxOrigin(originId);
     setCtxDest(destId);
   }, [originId, destId, setCtxOrigin, setCtxDest]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCtxOriginPlace(
       originPlaceInfo
         ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng, label: originPlaceInfo.placeName }
         : null,
     );
   }, [originPlaceInfo, setCtxOriginPlace]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCtxDestPlace(
       destPlaceInfo
         ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng, label: destPlaceInfo.placeName }
@@ -215,7 +216,8 @@ export function HomePage() {
     document.title = viewDocumentTitle("tehran", "route", lang);
   }, [lang]);
 
-  useEffect(() => {
+  // Keep share/reload in sync with the displayed trip and time mode.
+  useLayoutEffect(() => {
     const params = new URLSearchParams();
     if (originId) params.set("from", originId);
     if (destId) params.set("to", destId);
