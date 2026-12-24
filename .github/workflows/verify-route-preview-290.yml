@@ -1,0 +1,30 @@
+name: Request Metto preview tests for PR 290
+on:
+  push:
+    branches: ["qa/verify-route-preview-290"]
+    paths: [".github/workflows/verify-route-preview-290.yml"]
+permissions: {}
+jobs:
+  dispatch:
+    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: read
+      statuses: read
+    steps:
+      - name: Run the existing manual preview check on the verified planner branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const ref = 'perf/route-timetable-worker';
+            const sha = '8fcc879a7961bbe8fda86e253e9f609e014368fa';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/7q2yJfRgDTa4wUUg6pw7CHqhkNA6' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-perf-route-timetable-worker-ali-46bb.vercel.app' }
+            });
