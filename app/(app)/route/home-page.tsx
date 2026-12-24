@@ -57,15 +57,19 @@ import type { WalkingRoute } from "@/lib/walking/route";
 
 // Keep the empty planner synchronous. Result modules remain in the
 // service worker precache, including for a first journey started offline.
-const StationDetail = dynamic(() => import("@/components/station-detail").then(m => m.StationDetail));
-const RatePromptHost = dynamic(() => import("@/components/rate-prompt").then(m => m.RatePromptHost));
-const RouteActions = dynamic(() => import("@/components/route-actions").then(m => m.RouteActions));
-const WalkingRouteInfo = dynamic(() => import("@/components/walking-route-info").then(m => m.WalkingRouteInfo));
-const RoutePanel = dynamic(() => import("@/components/route-panel").then(m => m.RoutePanel));
-const PastTimeNotice = dynamic(() => import("@/components/route-panel").then(m => m.PastTimeNotice));
-const NoServiceCard = dynamic(() => import("@/components/route-panel").then(m => m.NoServiceCard));
-const MissedDeadlineCard = dynamic(() => import("@/components/route-panel").then(m => m.MissedDeadlineCard));
-const WalkSuggestCard = dynamic(() => import("@/components/route-panel").then(m => m.WalkSuggestCard));
+// Give each dynamic import a local Suspense boundary. Otherwise switching
+// from a missed deadline to a journey can suspend the entire planner,
+// including the URL update and the bottom tabs, until the chunk resolves.
+const loading = () => null;
+const StationDetail = dynamic(() => import("@/components/station-detail").then(m => m.StationDetail), { loading });
+const RatePromptHost = dynamic(() => import("@/components/rate-prompt").then(m => m.RatePromptHost), { loading });
+const RouteActions = dynamic(() => import("@/components/route-actions").then(m => m.RouteActions), { loading });
+const WalkingRouteInfo = dynamic(() => import("@/components/walking-route-info").then(m => m.WalkingRouteInfo), { loading });
+const RoutePanel = dynamic(() => import("@/components/route-panel").then(m => m.RoutePanel), { loading });
+const PastTimeNotice = dynamic(() => import("@/components/route-panel").then(m => m.PastTimeNotice), { loading });
+const NoServiceCard = dynamic(() => import("@/components/route-panel").then(m => m.NoServiceCard), { loading });
+const MissedDeadlineCard = dynamic(() => import("@/components/route-panel").then(m => m.MissedDeadlineCard), { loading });
+const WalkSuggestCard = dynamic(() => import("@/components/route-panel").then(m => m.WalkSuggestCard), { loading });
 
 export type PlaceInfo = {
   placeName: string;
