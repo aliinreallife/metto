@@ -1,4 +1,4 @@
-name: Request Metto preview tests for PR 290
+name: Request preview verification for Metto PR 290
 on:
   push:
     branches: ["qa/verify-route-preview-290"]
