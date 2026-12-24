@@ -43,3 +43,48 @@ test("mobile planner starts without interaction or horizontal overflow", async (
     ...metrics, formSha256: createHash("sha256").update(capture).digest("hex"),
   }));
 });
+
+test("first journey after a cold offline restart matches the no-worker fallback", async ({ page, context }) => {
+  // Install from the empty form. No journey/result chunk has run in this profile.
+  await page.goto("/route", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.close();
+  await context.setOffline(true);
+  const journey = "/route?from=tajrish&to=tehran-sadeghiyeh";
+  const instant = new Date("2026-12-20T07:30:00Z");
+  const offline = await context.newPage();
+  await offline.clock.setFixedTime(instant);
+  await offline.addInitScript(() => {
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", event => {
+          if (event.data?.type === "done" && event.data.rows > 0) {
+            document.documentElement.dataset.timetableSource = event.data.source;
+          }
+        });
+      }
+    };
+  });
+  await offline.goto(journey, { waitUntil: "domcontentloaded" });
+  await expect(offline.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
+  await expect(offline.locator("html")).toHaveAttribute("data-timetable-source", "bundled");
+  await expect(offline.getByText(/زمان سفر در حال توسعه است/)).toBeVisible();
+  const summary = await offline.getByTestId("route-summary-stats").innerText();
+  const legs = await offline.getByTestId("route-segment-card").allInnerTexts();
+  expect(legs.length).toBeGreaterThan(1);
+  await offline.close();
+
+  // Embedded browsers and CSP may prevent worker creation.
+  const fallback = await context.newPage();
+  await fallback.clock.setFixedTime(instant);
+  await fallback.addInitScript(() => {
+    Object.defineProperty(window, "Worker", { value: undefined });
+  });
+  await fallback.goto(journey, { waitUntil: "domcontentloaded" });
+  await expect(fallback.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
+  await expect(fallback.getByText(/زمان سفر در حال توسعه است/)).toBeVisible();
+  expect(await fallback.getByTestId("route-summary-stats").innerText()).toEqual(summary);
+  expect(await fallback.getByTestId("route-segment-card").allInnerTexts()).toEqual(legs);
+});

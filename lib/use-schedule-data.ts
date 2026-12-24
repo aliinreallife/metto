@@ -3,11 +3,13 @@
 import { useSyncExternalStore } from "react";
 import { isScheduleDataLoaded, onScheduleDataReady } from "./schedule-utils";
 
-export function useScheduleData(): boolean {
+const inactive = () => false;
+
+export function useScheduleData(enabled = true): boolean {
   return useSyncExternalStore(
-    (notify) => onScheduleDataReady(notify),
-    isScheduleDataLoaded,
+    onScheduleDataReady,
+    enabled ? isScheduleDataLoaded : inactive,
     // The timetable never loads during SSR; the client snapshot takes over.
-    () => false,
+    inactive,
   );
 }

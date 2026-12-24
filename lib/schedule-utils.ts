@@ -13,9 +13,11 @@ import {
 } from "./holidays/schedule-day";
 import type { IsHolidayDate } from "./holidays/types";
 import {
-  ensureScheduleData,
   refreshScheduleData as refreshScheduleDataRepo,
 } from "./schedule/repository";
+import { loadPreparedSchedule } from "./schedule/load";
+import { remapScheduleIds } from "./schedule/bootstrap";
+export { remapScheduleIds } from "./schedule/bootstrap";
 import { BUNDLED_SCHEDULE_VERSION } from "./schedule/bundled-meta";
 
 // Lazy-loaded schedule data cache with listener system.
@@ -32,6 +34,11 @@ let _listeners: Array<() => void> = [];
 // generated bundled baseline so a fresh online launch compares versions
 // instead of blindly redownloading the ~5MB monolith.
 let _activeScheduleVersion = BUNDLED_SCHEDULE_VERSION;
+let _storedSchedule = false;
+
+export function hasStoredSchedule(): boolean {
+  return _storedSchedule;
+}
 let _refreshPromise: Promise<boolean> | null = null;
 // Compact per-line/day stop references; rebuild lazily after data activation.
 const departureIndexes = new Map<string, Map<string, IndexedDeparture[]>>();
@@ -42,9 +49,10 @@ function notifyListeners() {
   _listeners = [];
 }
 
-/** Single activation point: normalize IDs, record version, wake listeners. */
-function activateScheduleData(data: LineScheduleData[], version: string): void {
-  _scheduleData = remapScheduleIds(data);
+/** Single activation point: publish normalized rows, record version, wake listeners. */
+function activateScheduleData(data: LineScheduleData[], version: string, stored: boolean): void {
+  _scheduleData = data;
+  _storedSchedule = stored;
   departureIndexes.clear();
   timetablePresence = null;
   _activeScheduleVersion = version;
@@ -55,38 +63,14 @@ async function getScheduleData(): Promise<LineScheduleData[]> {
   if (_scheduleData) return _scheduleData;
   if (_schedulePromise) return _schedulePromise;
 
-  _schedulePromise = (async () => {
-    const ok = await ensureScheduleData({
-      isLoaded: () => _scheduleData !== null,
-      activate: activateScheduleData,
-    });
-    if (!ok || !_scheduleData) {
-      _schedulePromise = null;
-      throw new Error("schedule data unavailable");
-    }
-    return _scheduleData;
-  })();
-
+  _schedulePromise = loadPreparedSchedule().then((result) => {
+    if (!result) throw new Error("schedule data unavailable");
+    activateScheduleData(result.data, result.version, result.source !== "bundled");
+    return result.data;
+  }).finally(() => {
+    _schedulePromise = null;
+  });
   return _schedulePromise;
-}
-
-// schedule-data.json may still use legacy English-name IDs; normalize every
-// id to the stable slug once at activation so the rest of the code only sees
-// slugs. Copies instead of mutating: the input may be the durable IndexedDB
-// object or a shared test fixture, and repeated activation must be idempotent.
-// Exported for the server-side loader (lib/schedule-server.ts).
-export function remapScheduleIds(data: LineScheduleData[]): LineScheduleData[] {
-  const mapId = (id: string) => resolveStationId(id) ?? id;
-  return data.map((ls) => ({
-    ...ls,
-    terminalA: mapId(ls.terminalA),
-    terminalB: mapId(ls.terminalB),
-    trains: ls.trains.map((train) => ({
-      ...train,
-      direction: mapId(train.direction),
-      stops: train.stops.map((stop) => ({ ...stop, stationId: mapId(stop.stationId) })),
-    })),
-  }));
 }
 
 // Normalize legacy English-name IDs at the entry of every public helper so
@@ -105,6 +89,7 @@ export function __setScheduleDataForTests(
 ): void {
   if (data === null) {
     _scheduleData = null;
+    _storedSchedule = false;
     departureIndexes.clear();
     timetablePresence = null;
     _schedulePromise = null;
@@ -123,7 +108,7 @@ export function __setScheduleDataForTests(
  */
 export function setServerScheduleData(data: LineScheduleData[]): void {
   _schedulePromise = null;
-  activateScheduleData(data, BUNDLED_SCHEDULE_VERSION);
+  activateScheduleData(remapScheduleIds(data), BUNDLED_SCHEDULE_VERSION, false);
 }
 
 /** Advertised manifest version of the active timetable. */
@@ -139,7 +124,7 @@ export function getActiveScheduleVersion(): string {
 export function refreshScheduleData(): Promise<boolean> {
   if (_refreshPromise) return _refreshPromise;
   _refreshPromise = refreshScheduleDataRepo(_activeScheduleVersion, {
-    activate: activateScheduleData,
+    activate: (data, version) => activateScheduleData(remapScheduleIds(data), version, true),
     // Unchanged chunks reuse the in-memory dataset — no IndexedDB re-read,
     // no repeated parse, no redundant download.
     readActiveData: () => _scheduleData,

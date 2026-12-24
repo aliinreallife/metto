@@ -31,6 +31,9 @@ export function validateScheduleDataset(raw: unknown): ScheduleValidationError[]
   if (raw.length === 0) {
     return ["schedule dataset must not be empty"];
   }
+  // Scope to this payload, and remember successful parses only. Repeated
+  // malformed times must still report the precise stop for each error.
+  const validTimes = new Set<string>();
   raw.forEach((line, li) => {
     const where = `line[${li}]`;
     if (typeof line !== "object" || line === null) {
@@ -92,9 +95,10 @@ export function validateScheduleDataset(raw: unknown): ScheduleValidationError[]
         }
         if (typeof s.time !== "string" || s.time.length === 0) {
           errors.push(`${swhere}.time must be a non-empty string`);
-        } else {
+        } else if (!validTimes.has(s.time)) {
           try {
             parseServiceTimeToMinutes(s.time);
+            validTimes.add(s.time);
           } catch {
             errors.push(`${swhere}.time is not a valid service time (${s.time})`);
           }

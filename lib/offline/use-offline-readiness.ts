@@ -26,11 +26,11 @@
 // console-only diagnostics (see logSwLifecycle).
 import { useEffect, useState } from "react";
 import {
+  hasStoredSchedule,
   isScheduleDataLoaded,
   loadScheduleData,
   onScheduleDataReady,
 } from "../schedule-utils";
-import { readActiveSchedule } from "../schedule/store";
 import { getLocalHolidayDataset } from "../holidays/use-holiday-data";
 import { useConnectivity } from "./use-connectivity";
 
@@ -93,12 +93,11 @@ export function useOfflineReadiness(): OfflineReadiness {
     () => getLocalHolidayDataset() !== null,
   );
   // Completion flags: each initial check settling (found, missing, or
-  // thrown) marks its flag. All four must be true before an offline
+  // thrown) marks its flag. All three must be true before an offline
   // document may claim anything about missing core data.
   const [scheduleChecked, setScheduleChecked] = useState(false);
   const [holidayChecked, setHolidayChecked] = useState(false);
   const [precacheChecked, setPrecacheChecked] = useState(false);
-  const [idbChecked, setIdbChecked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +109,9 @@ export function useOfflineReadiness(): OfflineReadiness {
     // without a synchronous setState.
     const unsubscribe = onScheduleDataReady(() => {
       if (cancelled) return;
+      // Use the actual validated source. A second IndexedDB get would
+      // deserialize the full timetable just to check for its presence.
+      setIdbScheduleReady(hasStoredSchedule());
       setScheduleLoaded(true);
       markChecked();
     });
@@ -178,26 +180,6 @@ export function useOfflineReadiness(): OfflineReadiness {
     return () => {
       cancelled = true;
       if (timer !== null) window.clearTimeout(timer);
-    };
-  }, []);
-
-  useEffect(() => {
-    // IndexedDB probe: a valid durable timetable is real offline capability
-    // (the repository boots from it without any network). Settles once —
-    // found, missing, or thrown all complete the check, never hang it.
-    let cancelled = false;
-    readActiveSchedule()
-      .then((entry) => {
-        if (!cancelled && entry && entry.version.length > 0 && entry.data.length > 0) {
-          setIdbScheduleReady(true);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIdbChecked(true);
-      });
-    return () => {
-      cancelled = true;
     };
   }, []);
 
@@ -303,7 +285,7 @@ export function useOfflineReadiness(): OfflineReadiness {
   const coreReady = scheduleLoaded && holidayLoaded;
 
   // Verified-readiness gate (UNKNOWN vs MISSING): an offline document whose
-  // four initial checks have not all settled yet reports "preparing", never
+  // three initial checks have not all settled yet reports "preparing", never
   // "offline-incomplete". Only a settled check run with missing core data
   // may show the amber warning — a slow phone/cache must never warn merely
   // because verification took longer than the UI grace period.
@@ -315,7 +297,7 @@ export function useOfflineReadiness(): OfflineReadiness {
   // scheduleLoaded alone may come from the incidental browser HTTP cache —
   // that must report offline-incomplete, never offline-ready.
   const readinessVerified =
-    scheduleChecked && holidayChecked && precacheChecked && idbChecked;
+    scheduleChecked && holidayChecked && precacheChecked;
   const confirmedOffline = connectivity.state === "offline";
   const durableScheduleReady = precacheReady || idbScheduleReady;
 

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
+import "./map-labels.css"
 import styles from "./real-map.module.css"
 import { Plus, Minus, LocateFixed, Loader2, X } from "lucide-react"
 import { LINE_COLORS } from "@/lib/metro/lines";

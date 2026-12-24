@@ -15,7 +15,6 @@ import {
   Zap,
   AlertTriangle,
   Loader2,
-  LocateFixed,
   History,
 } from "lucide-react";
 import { LINE_COLORS, lineOnColor } from "@/lib/metro/lines";
@@ -438,21 +437,7 @@ export function PastTimeNotice({ lang, mode, onUseNow, onEditTime }: {
   </div>;
 }
 
-/** Same-station empty state shared by all timetable-enabled route planners. */
-export function SameStationNotice({ lang, fromSelected, sameStation = true }: { lang: Lang; fromSelected: boolean; sameStation?: boolean }) {
-  const t = STRINGS[lang];
-  return <div data-testid="same-station-notice"
-    className="rounded-lg border border-dashed border-border bg-muted/30 px-3 py-6 text-center text-sm text-muted-foreground md:px-5 md:py-8 md:text-base">
-    <p>{sameStation ? t.sameStation : t.pickBoth}</p>
-    {!fromSelected && (
-      <p className="mt-2 flex flex-wrap items-center justify-center gap-1 text-xs">
-        {lang === "fa" ? "یا روی" : "or tap"}
-        <LocateFixed aria-hidden="true" className="inline size-3.5 shrink-0" />
-        {lang === "fa" ? "ضربه بزنید تا نزدیک‌ترین ایستگاه مبدأ شود" : "to set your nearest station as origin"}
-      </p>
-    )}
-  </div>;
-}
+export { SameStationNotice } from "./same-station-notice";
 
 /** Shared three-card summary; city adapters supply their own timetable values. */
 export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinutes, arrival, departedAtMs }: {
