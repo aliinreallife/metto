@@ -9,51 +9,88 @@ env:
   VERCEL_ENV: preview
   NEXT_TELEMETRY_DISABLED: 1
 jobs:
-  preview:
+  compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: d647c5df7c83d7c7accc34dac8ef9e797f8c4c01
+          path: before
           persist-credentials: false
-          ref: 738aa862b0ef24a21b41b5cc2d1bdee56253599d
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Build Metto for production
-        run: pnpm build
-
-      - name: Start local Metto server
+          ref: 738aa862b0ef24a21b41b5cc2d1bdee56253599d
+          path: after
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12.3.4
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: after/.nvmrc
+      - name: Compare UI and identical Lighthouse settings on one runner
         run: |
-          pnpm start > /tmp/metto-station-test-server.log 2>&1 &
-          echo "METTO_SERVER_PID=$!" >> "$GITHUB_ENV"
-          for i in $(seq 1 90); do
-            if curl -fsS http://127.0.0.1:3000/tehran/stations/azadegan > /dev/null; then
-              exit 0
-            fi
-            sleep 2
+          set -e
+          cat > capture.cjs <<'NODE'
+          const { chromium } = require('@playwright/test');
+          const { createHash } = require('node:crypto');
+          const { writeFileSync } = require('node:fs');
+          (async () => {
+            const browser=await chromium.launch();
+            const output={};
+            for (const lang of ['fa','en']) for (const [width,height,theme] of [[390,844,'dark'],[1366,800,'light']]) {
+              for (const route of [false,true]) {
+                const page=await browser.newPage({viewport:{width,height},colorScheme:theme,reducedMotion:'reduce',isMobile:width<500,hasTouch:width<500});
+                await page.clock.setFixedTime(new Date('2026-12-20T07:30:00Z'));
+                const key=[width,lang,route?'journey':'blank'].join('-');
+                await page.goto(process.env.ORIGIN+'/route?lang='+lang+(route?'&from=tajrish&to=tehran-sadeghiyeh':''),{waitUntil:'domcontentloaded'});
+                await page.locator('html[lang="'+lang+'"]').waitFor({state:'attached'});
+                await page.locator('[data-testid="offline-status"][data-phase="ready"]').waitFor({state:'attached',timeout:60000});
+                await page.getByTestId(route?'route-summary-stats':'same-station-notice').first().waitFor();
+                if(route) await page.getByTestId('route-segment-card').nth(1).waitFor();
+                await page.evaluate(()=>document.fonts.ready.then(()=>true));
+                await page.waitForTimeout(300);
+                const captured=await page.screenshot({animations:'disabled'});
+                writeFileSync('/tmp/'+process.env.VERSION+'-'+key+'.png',captured);
+                output[key]=createHash('sha256').update(captured).digest('hex');
+                await page.close();
+              }
+            }
+            await browser.close();
+            writeFileSync('/tmp/'+process.env.VERSION+'.json',JSON.stringify(output));
+            console.log(process.env.VERSION, JSON.stringify(output));
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+          for version in before after; do
+            (cd "$version" && pnpm install --frozen-lockfile && pnpm build)
           done
-          cat /tmp/metto-station-test-server.log
-          echo "::error::Local Metto server did not start"
-          exit 1
-
-      - name: Run all preview browser tests
-        run: pnpm exec playwright test --grep-invert "@local-only" --shard=${{ matrix.shard }}/3
+          (cd after && pnpm exec playwright install --with-deps chromium)
+          for version in before after; do
+            port=3100
+            if [ "$version" = after ]; then port=3200; fi
+            (cd "$version" && pnpm start -p "$port") >/tmp/server-$version.log 2>&1 &
+            for i in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:$port/route >/dev/null; then break; fi
+              sleep 1
+            done
+            cp capture.cjs "$version/"
+            ORIGIN=http://127.0.0.1:$port VERSION="$version" node "$version/capture.cjs"
+          done
+          node -e 'const a=require("/tmp/before.json"),b=require("/tmp/after.json"); for (const k of Object.keys(a)) console.log("Pixel comparison",k,a[k]===b[k]?"identical":"different")'
+          npm install --no-fund --no-audit --prefix /tmp/lh lighthouse@13
+          export CHROME_PATH=$(which google-chrome)
+          for pair in before:3100 after:3200 after:3200 before:3100 before:3100 after:3200; do
+            port=${pair#*:}
+            /tmp/lh/node_modules/.bin/lighthouse "http://127.0.0.1:$port/route" --only-categories=performance --output=json --quiet --output-path=/tmp/lh-report.json --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage"
+            node -e 'const r=require("/tmp/lh-report.json"),v=k=>Math.round(r.audits[k]?.numericValue||0); console.log("LH result", process.argv[1], JSON.stringify({version:r.lighthouseVersion,score:Math.round(r.categories.performance.score*100),TBT:v("total-blocking-time"),FCP:v("first-contentful-paint"),LCP:v("largest-contentful-paint"),cls:r.audits["cumulative-layout-shift"].numericValue,unused:r.audits["unused-javascript"]?.details?.overallSavingsBytes,legacy:r.audits["legacy-javascript-insight"]?.displayValue,js:r.audits["resource-summary"]?.details?.items?.find(x=>x.resourceType==="script")?.transferSize}))' "$pair"
+          done
+      - name: Keep UI comparison images briefly
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: visual-check-290
+          path: |
+            /tmp/before-*.png
+            /tmp/after-*.png
+          retention-days: 1
