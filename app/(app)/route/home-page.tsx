@@ -2,8 +2,9 @@
 
 import { viewDocumentTitle } from "@/lib/seo-metadata";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GuideLink } from "@/components/guide-link";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import {
   Loader2,
@@ -15,10 +16,7 @@ import {
 import { RoutePlaceCard } from "@/components/route-place-card";
 import { RouteFields } from "@/components/route-fields";
 import { StationCombobox } from "@/components/station-combobox";
-import { MissedDeadlineCard, NoServiceCard, PastTimeNotice, RoutePanel, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
-import { RatePromptHost } from "@/components/rate-prompt";
-import { RouteActions } from "@/components/route-actions";
-import { StationDetail } from "@/components/station-detail";
+import { SameStationNotice } from "@/components/same-station-notice";
 import { TravelTimeCard } from "@/components/travel-time-card";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { useMetro } from "@/app/providers";
@@ -53,10 +51,25 @@ import {
 } from "@/lib/geolocation";
 import { LocationErrorActions } from "@/components/location-error";
 import { useRouteClock } from "@/lib/use-route-clock";
-import { firstTehranTrainForRoute } from "@/lib/first-train";
+import { firstTehranTrainForRoute } from "@/lib/first-tehran-train";
 import { useTripWalking } from "@/lib/walking/use-walking-route";
 import type { WalkingRoute } from "@/lib/walking/route";
-import { WalkingRouteInfo } from "@/components/walking-route-info";
+
+// Keep the empty planner synchronous. Result modules remain in the
+// service worker precache, including for a first journey started offline.
+// Give each dynamic import a local Suspense boundary. Otherwise switching
+// from a missed deadline to a journey can suspend the entire planner,
+// including the URL update and the bottom tabs, until the chunk resolves.
+const loading = () => null;
+const StationDetail = dynamic(() => import("@/components/station-detail").then(m => m.StationDetail), { loading });
+const RatePromptHost = dynamic(() => import("@/components/rate-prompt").then(m => m.RatePromptHost), { loading });
+const RouteActions = dynamic(() => import("@/components/route-actions").then(m => m.RouteActions), { loading });
+const WalkingRouteInfo = dynamic(() => import("@/components/walking-route-info").then(m => m.WalkingRouteInfo), { loading });
+const RoutePanel = dynamic(() => import("@/components/route-panel").then(m => m.RoutePanel), { loading });
+const PastTimeNotice = dynamic(() => import("@/components/route-panel").then(m => m.PastTimeNotice), { loading });
+const NoServiceCard = dynamic(() => import("@/components/route-panel").then(m => m.NoServiceCard), { loading });
+const MissedDeadlineCard = dynamic(() => import("@/components/route-panel").then(m => m.MissedDeadlineCard), { loading });
+const WalkSuggestCard = dynamic(() => import("@/components/route-panel").then(m => m.WalkSuggestCard), { loading });
 
 export type PlaceInfo = {
   placeName: string;
@@ -103,7 +116,6 @@ function readStoredPlaceInfo(storageKey: string, stationId: string | null): Plac
 }
 
 export function HomePage() {
-  const loaded = useScheduleData();
   const { isHolidayDate } = useHolidayData();
   const {
     lang,
@@ -123,6 +135,7 @@ export function HomePage() {
 
   const [originId, setOriginId] = useState<string | null>(initialFrom);
   const [destId, setDestId] = useState<string | null>(initialTo);
+  const loaded = useScheduleData(!!originId && !!destId && originId !== destId);
 
   // Advanced time planning (?timeMode=now|depart|arrive&at=ISO). Old links
   // without time params keep meaning "now".
@@ -176,19 +189,20 @@ export function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync route + place state to MetroContext so nav can build dynamic map link
-  useEffect(() => {
+  // A tap on the map tab must see both endpoints and pins from this commit,
+  // even when a newly selected journey is still loading its result panel.
+  useLayoutEffect(() => {
     setCtxOrigin(originId);
     setCtxDest(destId);
   }, [originId, destId, setCtxOrigin, setCtxDest]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCtxOriginPlace(
       originPlaceInfo
         ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng, label: originPlaceInfo.placeName }
         : null,
     );
   }, [originPlaceInfo, setCtxOriginPlace]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCtxDestPlace(
       destPlaceInfo
         ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng, label: destPlaceInfo.placeName }
@@ -206,7 +220,8 @@ export function HomePage() {
     document.title = viewDocumentTitle("tehran", "route", lang);
   }, [lang]);
 
-  useEffect(() => {
+  // Keep share/reload in sync with the displayed trip and time mode.
+  useLayoutEffect(() => {
     const params = new URLSearchParams();
     if (originId) params.set("from", originId);
     if (destId) params.set("to", destId);
@@ -219,7 +234,9 @@ export function HomePage() {
     applyTimeParams(params, timeMode, planAtMs !== null ? new Date(planAtMs) : null);
     const qs = params.toString();
     const url = qs ? `?${qs}` : window.location.pathname;
-    window.history.replaceState(null, "", url);
+    if (new URL(url, window.location.href).href !== window.location.href) {
+      window.history.replaceState(null, "", url);
+    }
   }, [originId, destId, originPlaceInfo, destPlaceInfo, timeMode, planAtMs]);
 
   // Tick only invalidates advanced-mode routing (past transitions + plan

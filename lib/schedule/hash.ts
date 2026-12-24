@@ -1,9 +1,8 @@
 // SHA-256 integrity verification for downloaded metro data.
 //
-// download → hash → compare → accept only if valid. Uses the browser Web
-// Crypto API (no heavy dependency); falls back to node:crypto outside the
-// browser (SSR/tests). Never throws: any failure resolves to null/false and
-// callers keep the last-known-good dataset.
+// The supported Node runtime and HTTPS browsers both provide Web Crypto.
+// Avoid including a Node compatibility bundle in every client and worker.
+// Without Web Crypto retain the last known good dataset, never skip a check.
 
 function toBytes(text: string): Uint8Array {
   return new TextEncoder().encode(text);
@@ -19,17 +18,9 @@ function toHex(digest: ArrayBuffer): string {
 export async function sha256Hex(text: string): Promise<string | null> {
   try {
     const subtle = globalThis.crypto?.subtle;
-    if (subtle) {
-      const digest = await subtle.digest("SHA-256", toBytes(text));
-      return toHex(digest);
-    }
-  } catch {
-    // Fall through to the node fallback below.
-  }
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const nodeCrypto = require("node:crypto") as typeof import("node:crypto");
-    return nodeCrypto.createHash("sha256").update(toBytes(text)).digest("hex");
+    if (!subtle) return null;
+    const digest = await subtle.digest("SHA-256", toBytes(text));
+    return toHex(digest);
   } catch {
     return null;
   }

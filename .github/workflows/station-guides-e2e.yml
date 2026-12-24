@@ -13,6 +13,8 @@ on:
       - "lib/**"
       - "data/**"
       - "public/schedule-data.json"
+      - "tests/route-startup.spec.ts"
+      - "tests/offline.spec.ts"
       - "tests/station-seo.spec.ts"
       - "tests/sitelinks-seo.spec.ts"
       - "playwright.config.ts"
@@ -68,6 +70,9 @@ jobs:
           cat /tmp/metto-station-test-server.log
           echo "::error::Local Metto server did not start"
           exit 1
+
+      - name: Check mobile route startup and cold offline routing
+        run: pnpm exec playwright test tests/route-startup.spec.ts tests/offline.spec.ts
 
       - name: Test station pages, sitelinks and offline fallback
         run: pnpm exec playwright test tests/station-seo.spec.ts tests/sitelinks-seo.spec.ts

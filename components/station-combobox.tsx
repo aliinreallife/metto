@@ -58,16 +58,17 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
 
   const selected = value ? catalog ? catalog.find(s => s.id === value) : STATION_MAP.get(value) : null
   const results = useMemo(() => {
+    if (!open) return []
     if (!catalog) return searchStations(query, 40)
     const normalize = (s: string) => s.toLowerCase().replace(/ك/g, "ک").replace(/ي/g, "ی").replace(/\u200c/g, " ").trim()
     return catalog.filter(s => normalize(`${s.name.fa} ${s.name.en} ${s.cityName?.fa ?? ""} ${s.cityName?.en ?? ""}`).includes(normalize(query))).slice(0, 40)
-  }, [catalog, query])
+  }, [open, catalog, query])
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false)
     const onOffline = () => {
       setIsOffline(true)
-      setPlaces([])
+      setPlaces(previous => previous.length ? [] : previous)
       setPlacesLoading(false)
     }
     window.addEventListener("online", onOnline)
@@ -80,9 +81,9 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
 
   // Debounced place search (online-only; station search stays local/offline).
   useEffect(() => {
-    if (!canSearchPlaces || query.length < 3 || isOffline) {
+    if (!open || !canSearchPlaces || query.length < 3 || isOffline) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- debounced async search orchestration with synchronous reset branches; equivalent render-derived state would desync the abort/timeout lifecycle.
-      setPlaces([])
+      setPlaces(previous => previous.length ? [] : previous)
       setPlacesLoading(false)
       return
     }
@@ -105,14 +106,14 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
       clearTimeout(timer)
       abortRef.current?.abort()
     }
-  }, [canSearchPlaces, placeSearchCity, query, lang, isOffline])
+  }, [open, canSearchPlaces, placeSearchCity, query, lang, isOffline])
 
   // Clear places when dropdown closes (transient search state must not
   // survive into the next opening).
   useEffect(() => {
     if (!open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset-on-close for transient search state; the close originates from many handlers (outside click, Escape, selection, toggle), so a single effect is the reliable reset point.
-      setPlaces([])
+      setPlaces(previous => previous.length ? [] : previous)
       setPlacesLoading(false)
       setQuery("")
       setActiveIndex(null)
@@ -120,12 +121,13 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
   }, [open])
 
   useEffect(() => {
+    if (!open) return
     function onDoc(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener("mousedown", onDoc)
     return () => document.removeEventListener("mousedown", onDoc)
-  }, [])
+  }, [open])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()

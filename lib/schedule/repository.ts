@@ -23,9 +23,11 @@ import { checkForScheduleUpdate, type ScheduleUpdaterDeps } from "./updater";
 
 export const BUNDLED_SCHEDULE_URL = "/schedule-data.json";
 
+export type ScheduleSource = "active" | "previous" | "bundled";
+
 export interface RepositoryDeps {
   isLoaded: () => boolean;
-  activate: (data: LineScheduleData[], version: string) => void;
+  activate: (data: LineScheduleData[], version: string, source: ScheduleSource) => void;
   fetchJson?: (url: string) => Promise<unknown>;
   readStored?: () => Promise<{ version: string; data: LineScheduleData[] } | null>;
   readPrevious?: () => Promise<{ version: string; data: LineScheduleData[] } | null>;
@@ -62,7 +64,7 @@ export async function ensureScheduleData(deps: RepositoryDeps): Promise<boolean>
       if (stored) {
         const data = parseScheduleDataset(stored.data);
         if (data) {
-          deps.activate(data, stored.version);
+          deps.activate(data, stored.version, "active");
           return true;
         }
         // Corrupt durable entry: fall through to rollback, then bundled.
@@ -78,7 +80,7 @@ export async function ensureScheduleData(deps: RepositoryDeps): Promise<boolean>
       if (previous) {
         const data = parseScheduleDataset(previous.data);
         if (data) {
-          deps.activate(data, previous.version);
+          deps.activate(data, previous.version, "previous");
           return true;
         }
       }
@@ -93,7 +95,7 @@ export async function ensureScheduleData(deps: RepositoryDeps): Promise<boolean>
     const bundledRaw = await fetchJson(BUNDLED_SCHEDULE_URL);
     const bundled = parseScheduleDataset(bundledRaw);
     if (!bundled) return false;
-    deps.activate(bundled, BUNDLED_SCHEDULE_VERSION);
+    deps.activate(bundled, BUNDLED_SCHEDULE_VERSION, "bundled");
     return true;
   } catch {
     return false;

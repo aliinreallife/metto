@@ -34,6 +34,28 @@ async function blockThirdParty(
   }
 }
 
+// A reload can immediately replace one controlled client with another and
+// keep a waiting worker blocked forever. Close *all* clients between probes.
+// No skipWaiting, unregister, cache reset or manual activation is allowed.
+async function reopenAfterUpdate(page: Page): Promise<Page> {
+  const context = page.context();
+  await page.close();
+  let reopened = await context.newPage();
+  await expect.poll(async () => {
+    if (reopened.isClosed()) reopened = await context.newPage();
+    await reopened.goto("/route", { waitUntil: "domcontentloaded" });
+    const activated = await reopened.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      return reg?.active?.state === "activated" &&
+        reg.active === navigator.serviceWorker.controller && !reg.waiting && !reg.installing;
+    });
+    if (!activated) await reopened.close();
+    return activated;
+  }, { timeout: 15_000, intervals: [250, 500, 1000] }).toBe(true);
+  await waitForOfflineReady(reopened);
+  return reopened;
+}
+
 /** Wait until the app declares the offline core ready. */
 async function waitForOfflineReady(page: Page) {
   const status = page.getByTestId("offline-status");
@@ -356,32 +378,11 @@ test.describe("metto offline PWA", () => {
       });
       await expectRouteResult(page);
 
-      // Old clients disappear → the waiting worker activates naturally, and
-      // the next launch is controlled by it. No SKIP_WAITING, no reload loop.
-      // If the fresh navigation wins the race and lands on the old worker,
-      // it blocks activation itself — reloading retries the navigation at a
-      // moment with zero controlled clients, which is also exactly how a
-      // real user launch behaves.
-      await page.close();
-      const page2 = await context.newPage();
-      await page2.goto("/route", { waitUntil: "domcontentloaded" });
-      let settled = false;
-      for (let i = 0; i < 6 && !settled; i++) {
-        const s = await page2.evaluate(async () => {
-          const reg = await navigator.serviceWorker.getRegistration();
-          return {
-            controlled: !!navigator.serviceWorker.controller,
-            waiting: !!reg?.waiting,
-          };
-        });
-        settled = s.controlled && !s.waiting;
-        if (!settled) {
-          await page2.reload({ waitUntil: "domcontentloaded" });
-          await page2.waitForTimeout(2000);
-        }
-      }
-      expect(settled).toBe(true);
-      await waitForOfflineReady(page2);
+      const relaunched = await reopenAfterUpdate(page);
+      await context.setOffline(true);
+      await relaunched.goto(`/route?from=${ORIGIN_ID}&to=${DEST_ID}`, { waitUntil: "domcontentloaded" });
+      await expectRouteResult(relaunched);
+      await expect(relaunched.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
     } finally {
       fs.writeFileSync(swPath, originalSw);
     }
@@ -436,24 +437,7 @@ test.describe("metto offline PWA", () => {
         )
         .toBe(true);
 
-      // Close old client so the new worker activates naturally without SKIP_WAITING.
-      await page.close();
-      const page2 = await context.newPage();
-      await page2.goto("/route", { waitUntil: "domcontentloaded" });
-      let activated = false;
-      for (let i = 0; i < 6 && !activated; i++) {
-        const state = await page2.evaluate(async () => {
-          const reg = await navigator.serviceWorker.getRegistration();
-          return { controlled: !!navigator.serviceWorker.controller, waiting: !!reg?.waiting };
-        });
-        activated = state.controlled && !state.waiting;
-        if (!activated) {
-          await page2.reload({ waitUntil: "domcontentloaded" });
-          await page2.waitForTimeout(1500);
-        }
-      }
-      expect(activated).toBe(true);
-      await waitForOfflineReady(page2);
+      const page2 = await reopenAfterUpdate(page);
 
       // Confirm stale guide caches and removed precache entries were purged.
       const audit = await page2.evaluate(async () => {

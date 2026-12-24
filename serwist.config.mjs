@@ -67,6 +67,7 @@ export default serwist({
     ".next/server/app/privacy.html",
     ".next/server/app/rate.html",
     // Non-app public files (social previews, crawler specs, placeholders).
+    "public/timetable.worker.js", // versioned explicitly below, even if public JS globs change
     "public/socialprev.png",
     "public/placeholder*",
     "public/openapi.json",
@@ -78,6 +79,10 @@ export default serwist({
   ],
   additionalPrecacheEntries: [
     { url: "/manifest.webmanifest", revision: manifestRevision },
+    {
+      url: "/timetable.worker.js",
+      revision: createHash("sha256").update(readFileSync("public/timetable.worker.js")).digest("hex"),
+    },
     ...adapterHtmlEntries,
   ],
 });
