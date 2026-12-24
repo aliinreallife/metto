@@ -1,4 +1,4 @@
-name: Check unchanged main preview for PR 290
+name: Verify isolated Metto previews for PR 290
 on:
   push:
     branches: [qa/verify-route-preview-290]
@@ -15,13 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1]
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: d647c5df7c83d7c7accc34dac8ef9e797f8c4c01
+          ref: 41a7c7e1090b259841e676d17846602100e45384
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -56,4 +56,4 @@ jobs:
           exit 1
 
       - name: Run all preview browser tests
-        run: pnpm exec playwright test tests/advanced-time.spec.ts tests/offline-nav.spec.ts tests/isfahan-preview.spec.ts --grep "impossible arrive-by|preview cities join|prepared app navigates|cold query"
+        run: pnpm exec playwright test --grep-invert "@local-only" --shard=${{ matrix.shard }}/3
