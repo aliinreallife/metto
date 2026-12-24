@@ -32,6 +32,7 @@ export default defineConfig([
     "next-env.d.ts",
     "node_modules/**",
     "public/sw.js",
+    "public/timetable.worker.js",
     "public/sw.js.map",
     "test-results/**",
     "playwright-report/**",

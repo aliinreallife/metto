@@ -268,6 +268,17 @@ describe("schedule validation", () => {
 });
 
 describe("schedule hash verification", () => {
+  it("rejects downloaded data if Web Crypto is unavailable", async () => {
+    const text = JSON.stringify(validDataset());
+    const expected = hashOf(text);
+    vi.stubGlobal("crypto", undefined);
+    try {
+      expect(await verifySha256(text, expected)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("hashes and verifies round-trip content", async () => {
     const text = JSON.stringify(validDataset());
     const hex = await sha256Hex(text);

@@ -59,6 +59,7 @@ test("first journey after a cold offline restart matches the no-worker fallback"
     window.Worker = class extends NativeWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
+        if (options?.name !== "metto-timetable") return;
         this.addEventListener("message", event => {
           if (event.data?.type === "done" && event.data.rows > 0) {
             document.documentElement.dataset.timetableSource = event.data.source;
@@ -87,4 +88,44 @@ test("first journey after a cold offline restart matches the no-worker fallback"
   await expect(fallback.getByText(/زمان سفر در حال توسعه است/)).toBeVisible();
   expect(await fallback.getByTestId("route-summary-stats").innerText()).toEqual(summary);
   expect(await fallback.getByTestId("route-segment-card").allInnerTexts()).toEqual(legs);
+});
+
+test("offline startup can recover the saved timetable without its cached JSON", async ({ page, context }) => {
+  await page.goto("/route", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.evaluate(async () => {
+    const response = await caches.match("/schedule-data.json", { ignoreSearch: true });
+    if (!response) throw new Error("Missing cached timetable");
+    const data = await response.json();
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("metto-schedule", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction("timetable", "readwrite");
+    const store = tx.objectStore("timetable");
+    const updatedAt = new Date().toISOString();
+    store.put({ version: "broken", updatedAt, data: [] }, "active");
+    store.put({ version: "saved", updatedAt, data }, "previous");
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      await cache.delete("/schedule-data.json", { ignoreSearch: true });
+    }
+    if (await caches.match("/schedule-data.json", { ignoreSearch: true })) {
+      throw new Error("A cached timetable is still available");
+    }
+  });
+  await page.close();
+  await context.setOffline(true);
+  const restored = await context.newPage();
+  await restored.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
+  await restored.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+  await expect(restored.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
+  await expect(restored.getByText(/زمان سفر در حال توسعه است/)).toBeVisible();
+  await expect(restored.getByTestId("route-segment-card")).toHaveCount(2);
 });

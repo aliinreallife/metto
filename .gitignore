@@ -28,6 +28,7 @@ tsconfig.tsbuildinfo
 
 # Serwist (generated service worker; source is app/sw.ts)
 public/sw.js
+public/timetable.worker.js
 public/sw.js.map
 public/sw.js.map.txt
 
