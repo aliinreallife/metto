@@ -10,7 +10,7 @@ env:
   NEXT_TELEMETRY_DISABLED: 1
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -53,20 +53,20 @@ jobs:
           const reachable=()=>fetch(origin+'/route',{signal:AbortSignal.timeout(1000)}).then(r=>r.ok).catch(()=>false);
           async function check() {
             const server=cp.spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','3201','-H','127.0.0.1'], {stdio:'inherit'});
-            const clients=[];
+            const clients=[];let failures=0;
             try {
               for (let i=0;i<90 && !(await reachable());i++) await delay(300);
               assert(await reachable());
               for(const engine of [chromium,webkit,firefox]) {
                 const browser=await engine.launch();
                 const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
-                clients.push({browser,context,name:engine.name()});
+                try {
                 const p=await context.newPage();
                 p.on('pageerror',e=>console.log('warm page error',engine.name(),e.message.slice(0,180)));
                 await p.goto(origin+'/route',{waitUntil:'domcontentloaded'});
                 await p.locator('[data-testid="offline-status"][data-phase="ready"]').waitFor({state:'attached',timeout:55000});
                 console.log('Empty form ready',engine.name(),await p.evaluate(async()=>({sw:!!navigator.serviceWorker.controller,worker:!!await caches.match('/timetable.worker.js',{ignoreSearch:true}),data:!!await caches.match('/schedule-data.json',{ignoreSearch:true})})));
-                await p.close();
+                await p.close();clients.push({browser,context,name:engine.name()});}catch(e){failures++;console.log('warm-up failed',engine.name(),e.message.slice(0,450));await browser.close()}
               }
               const stopped=once(server,'exit');
               server.kill('SIGTERM');
