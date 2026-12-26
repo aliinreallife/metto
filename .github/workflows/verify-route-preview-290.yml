@@ -1,4 +1,4 @@
-name: Verify isolated Metto previews for PR 290
+name: Verify routing after shutting down the server for PR 290
 on:
   push:
     branches: [qa/verify-route-preview-290]
@@ -10,12 +10,12 @@ env:
   NEXT_TELEMETRY_DISABLED: 1
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,28 +36,80 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium webkit firefox
 
       - name: Build Metto for production
         run: pnpm build
 
-      - name: Start local Metto server
+      - name: Test offline with origin server shut down
         run: |
-          pnpm start > /tmp/metto-station-test-server.log 2>&1 &
-          echo "METTO_SERVER_PID=$!" >> "$GITHUB_ENV"
-          for i in $(seq 1 90); do
-            if curl -fsS http://127.0.0.1:3000/tehran/stations/azadegan > /dev/null; then
-              exit 0
-            fi
-            sleep 2
-          done
-          cat /tmp/metto-station-test-server.log
-          echo "::error::Local Metto server did not start"
-          exit 1
-
-      - name: Run all preview browser tests
-        run: pnpm exec playwright test --grep-invert "@local-only" --shard=${{ matrix.shard }}/3
-
-      - name: Repeat critical interaction checks
-        if: matrix.shard == 1
-        run: pnpm exec playwright test tests/offline-nav.spec.ts tests/advanced-time.spec.ts --grep "impossible arrive-by|cold query" --repeat-each=3
+          node <<'NODE'
+          const {chromium,webkit,firefox}=require('@playwright/test');
+          const cp=require('node:child_process');
+          const assert=require('node:assert/strict');
+          const {once}=require('node:events');
+          const origin='http://127.0.0.1:3201';
+          const delay=ms=>new Promise(r=>setTimeout(r,ms));
+          const reachable=()=>fetch(origin+'/route',{signal:AbortSignal.timeout(1000)}).then(r=>r.ok).catch(()=>false);
+          async function check() {
+            const server=cp.spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','3201','-H','127.0.0.1'], {stdio:'inherit'});
+            const clients=[];let failures=0;
+            try {
+              for (let i=0;i<90 && !(await reachable());i++) await delay(300);
+              assert(await reachable());
+              for(const engine of [chromium,webkit,firefox]) {
+                const browser=await engine.launch();
+                const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
+                try {
+                const p=await context.newPage();
+                p.on('pageerror',e=>console.log('warm page error',engine.name(),e.message.slice(0,180)));
+                await p.goto(origin+'/route',{waitUntil:'domcontentloaded'});
+                await p.locator('[data-testid="offline-status"][data-phase="ready"]').waitFor({state:'attached',timeout:55000});
+                console.log('Empty form ready',engine.name(),await p.evaluate(async()=>({sw:!!navigator.serviceWorker.controller,worker:!!await caches.match('/timetable.worker.js',{ignoreSearch:true}),data:!!await caches.match('/schedule-data.json',{ignoreSearch:true})})));
+                await p.close();clients.push({browser,context,name:engine.name()});}catch(e){failures++;console.log('warm-up failed',engine.name(),e.message.slice(0,450));await browser.close()}
+              }
+              const stopped=once(server,'exit');
+              server.kill('SIGTERM');
+              await stopped;
+              assert.equal(await reachable(),false);
+              console.log('Server is shut down. No origin is answering.');
+              let expected;
+              for (const {browser,context,name} of clients) {
+                for(const blocked of [false,true]) {
+                  const p=await context.newPage();
+                  try {
+                    p.on('pageerror',e=>console.log('page error',name,e.message.slice(0,180)));
+                    await p.clock.setFixedTime(new Date('2026-12-20T07:30:00Z'));
+                    await p.addInitScript(blocked=>{
+                      const OriginalWorker=Worker;
+                      window.Worker=class extends OriginalWorker {
+                        constructor(url,options){
+                          if(blocked && options?.name==='metto-timetable') {window.workerStatus='blocked';throw new DOMException('No workers','SecurityError')}
+                          super(url,options);
+                          if(options?.name==='metto-timetable') this.addEventListener('message',e=>{if(e.data?.type==='done')window.workerStatus=e.data.source; if(e.data?.type==='unavailable')window.workerStatus='unavailable'});
+                        }
+                      };
+                    },blocked);
+                    await p.goto(origin+'/route?from=tajrish&to=tehran-sadeghiyeh',{waitUntil:'domcontentloaded',timeout:16000});
+                    await p.getByTestId('route-segment-card').nth(1).waitFor({timeout:12000});
+                    console.log('At first render',name,blocked,await p.evaluate(()=>[window.workerStatus,document.querySelector('[data-testid=offline-status]')?.dataset.phase]));
+                    await p.locator('[data-testid="offline-status"][data-phase="ready"],[data-testid="offline-status"][data-phase="offline-ready"]').waitFor({state:'attached',timeout:15000});
+                    await p.getByText(/زمان سفر در حال توسعه است/).waitFor({timeout:3000});
+                    const legs=await p.getByTestId('route-segment-card').allTextContents();
+                    const summary=await p.getByTestId('route-summary-stats').textContent();
+                    const results=JSON.stringify({summary,legs});
+                    assert.equal(legs.length,2);assert(summary.includes('۱۲:۰۱'));
+                    if(!expected)expected=results;
+                    assert.equal(results,expected);
+                    console.log('Two matching legs and arrival',name,blocked?'worker blocked':'worker allowed',await p.evaluate(()=>window.workerStatus));
+                    if(blocked)assert.equal(await p.evaluate(()=>window.workerStatus),'blocked');
+                  }catch(e){console.log('CHECK FAILED',name,blocked,e.message.slice(0,450),await p.evaluate(()=>[window.workerStatus,document.querySelector('[data-testid=offline-status]')?.dataset.phase]).catch(()=>false));failures++}
+                  finally{await p.close()}
+                }
+                await browser.close();
+              }
+              assert.equal(failures,0);
+            }finally{if(!server.killed)server.kill('SIGTERM');await Promise.allSettled(clients.map(c=>c.browser.close()))}
+          }
+          check().catch(e=>{console.error(e);process.exit(1)});
+          NODE
