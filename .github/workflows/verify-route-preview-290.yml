@@ -1,4 +1,4 @@
-name: Check original WebKit offline fonts for PR 290
+name: Check merged WebKit offline fonts for PR 290
 on:
   push:
     branches: [qa/verify-route-preview-290]
@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: d647c5df7c83d7c7accc34dac8ef9e797f8c4c01
+          ref: c103d4695b2780e5f29d625e4aefcdf6704f36ad
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
