@@ -186,6 +186,8 @@ export function HomePage() {
       }
     } catch {
       // Corrupted storage — ignore and start fresh.
+    } finally {
+      setSelectionReady(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
