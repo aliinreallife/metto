@@ -55,9 +55,33 @@ test("station header breadcrumb links the actual published lines", async ({ page
 });
 
 
+async function readyDirectory(page: import("@playwright/test").Page) {
+  // Keep the first-visit readiness assertion. Capture the failed installation
+  // stage without logging cookies, trip parameters or station searches.
+  const failed: number[] = [];
+  const record = (res: import("@playwright/test").Response) => {
+    if (res.status() >= 400 && new URL(res.url()).origin === new URL(page.url()).origin) failed.push(res.status());
+  };
+  page.on("response", record);
+  try {
+    await page.goto("/stations?lang=en");
+    await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  } catch (error) {
+    console.info("Directory installation", failed, await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      return { active: reg?.active?.state, installing: reg?.installing?.state,
+        controlled: !!navigator.serviceWorker.controller,
+        timetable: !!await caches.match("/schedule-data.json", { ignoreSearch: true }) };
+    }).catch(() => null));
+    throw error;
+  } finally {
+    page.off("response", record);
+  }
+}
+
 test("visited guide navigation uses local HTML even when the browser has connectivity", async ({ page, context }) => {
-  await page.goto("/stations?lang=en");
-  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await readyDirectory(page);
   // Visit Tajrish and Line 1 once online so both are cached for this build.
   await page.goto("/tehran/stations/tajrish?lang=en");
   await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
@@ -82,8 +106,7 @@ test("visited guide navigation uses local HTML even when the browser has connect
 });
 
 test("visited guides remain usable with a slow connected browser", async ({ page, context }) => {
-  await page.goto("/stations?lang=en");
-  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await readyDirectory(page);
   // Visit Tajrish once online to populate the visited-guide cache.
   await page.goto("/tehran/stations/tajrish?lang=en");
   await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
@@ -115,8 +138,7 @@ test("visited guides remain usable with a slow connected browser", async ({ page
 test("offline visited guide navigation and timetable interactions remain usable after a worker wakes slowly", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date("2026-09-07T10:00:00+03:30"));
-  await page.goto("/stations?lang=en");
-  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 120_000 });
+  await readyDirectory(page);
   // Visit Tajrish and Line 1 once online so they are cached in this build;
   // leave neighbor station unvisited to verify its explicit offline fallback too.
   await page.goto("/tehran/stations/tajrish?lang=en");

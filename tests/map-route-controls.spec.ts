@@ -279,7 +279,7 @@ test.describe("map route controls", () => {
     // Pick a visible, unobstructed dot instead of forcing an offscreen click.
     const viewport = await page.locator('[aria-label="Metro on real map"]').boundingBox();
     expect(viewport).toBeTruthy();
-    const index = await dots.evaluateAll((nodes, box) => {
+    const findDot = () => dots.evaluateAll((nodes, box) => {
       let bestIndex = -1;
       let bestDistance = Infinity;
       nodes.forEach((node, i) => {
@@ -298,6 +298,12 @@ test.describe("map route controls", () => {
       });
       return bestIndex;
     }, viewport!);
+    // The first marker can attach before Leaflet finishes fitting the route.
+    let index = -1;
+    await expect.poll(async () => {
+      index = await findDot();
+      return index;
+    }).toBeGreaterThanOrEqual(0);
     expect(index).toBeGreaterThanOrEqual(0);
     await dots.nth(index).click();
 

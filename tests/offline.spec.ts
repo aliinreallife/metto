@@ -395,6 +395,12 @@ test.describe("metto offline PWA", () => {
     await page.goto("/route", { waitUntil: "domcontentloaded" });
     await waitForOfflineReady(page);
 
+    await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+    await expectRouteResult(page);
+    const savedTrip = (client: Page) => client.evaluate(() =>
+      [localStorage.getItem("route.from"), localStorage.getItem("route.to")]);
+    await expect.poll(() => savedTrip(page)).toEqual([ORIGIN_ID, DEST_ID]);
+
     // Seed caches simulating an older production install (bulk-precached guides
     // inside Serwist's precache, an obsolete build-scoped guide cache, legacy
     // metto-v3, and a guide entry in metto-pages).
@@ -439,6 +445,7 @@ test.describe("metto offline PWA", () => {
 
       const page2 = await reopenAfterUpdate(page);
 
+      await expect.poll(() => savedTrip(page2)).toEqual([ORIGIN_ID, DEST_ID]);
       // Confirm stale guide caches and removed precache entries were purged.
       const audit = await page2.evaluate(async () => {
         const names = await caches.keys();
@@ -493,6 +500,9 @@ test.describe("metto offline PWA", () => {
       try {
         await page2.close();
         const offlinePage = await context.newPage();
+        await offlinePage.goto("/route", { waitUntil: "domcontentloaded" });
+        await expectRouteResult(offlinePage);
+        expect(await savedTrip(offlinePage)).toEqual([ORIGIN_ID, DEST_ID]);
         await offlinePage.goto(`/route?from=${ORIGIN_ID}&to=${DEST_ID}`, { waitUntil: "domcontentloaded" });
         await expectRouteResult(offlinePage);
         await offlinePage.goto("/tehran/stations/tajrish?lang=en", { waitUntil: "domcontentloaded" });
