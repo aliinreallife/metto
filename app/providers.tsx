@@ -78,6 +78,10 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
   const [originPlace, setOriginPlace] = useState<PlacePin | null>(null);
   const [destPlace, setDestPlace] = useState<PlacePin | null>(null);
 
+  // A null selection on the first render means storage has not been read.
+  // Never publish that transient state to another tab or a cold restart.
+  const [storageReady, setStorageReady] = useState(false);
+
   // Bounded retry chain for the initial timetable load. Runs only while
   // schedule data is still inactive (each success activates + notifies).
   // Stable identity so the mount-once primer effect below never refires.
@@ -123,6 +127,7 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
     if (savedOriginPlace) setOriginPlace((prev) => prev ?? savedOriginPlace);
     const savedDestPlace = readPlacePin("route.destPlace");
     if (savedDestPlace) setDestPlace((prev) => prev ?? savedDestPlace);
+    setStorageReady(true);
     if (!tehranScope) return;
     loadScheduleData()
       // Start from last-known-good/bundled immediately; adopt a newer
@@ -169,21 +174,25 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
   }, [lang]);
   // Persist route + place selections so they stick across reloads.
   useEffect(() => {
+    if (!storageReady) return;
     if (originId) localStorage.setItem("route.from", originId);
     else localStorage.removeItem("route.from");
-  }, [originId]);
+  }, [originId, storageReady]);
   useEffect(() => {
+    if (!storageReady) return;
     if (destId) localStorage.setItem("route.to", destId);
     else localStorage.removeItem("route.to");
-  }, [destId]);
+  }, [destId, storageReady]);
   useEffect(() => {
+    if (!storageReady) return;
     if (originPlace) localStorage.setItem("route.originPlace", JSON.stringify(originPlace));
     else localStorage.removeItem("route.originPlace");
-  }, [originPlace]);
+  }, [originPlace, storageReady]);
   useEffect(() => {
+    if (!storageReady) return;
     if (destPlace) localStorage.setItem("route.destPlace", JSON.stringify(destPlace));
     else localStorage.removeItem("route.destPlace");
-  }, [destPlace]);
+  }, [destPlace, storageReady]);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);

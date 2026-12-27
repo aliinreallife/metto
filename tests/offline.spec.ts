@@ -276,16 +276,13 @@ test.describe("metto offline PWA", () => {
     async function assertStackedTopToBottom() {
       // Every visible card in the top stack must sit fully below the
       // previous one (2px tolerance for subpixel rounding).
-      const boxes: Array<{ y: number; height: number }> = [];
-      for (const testid of ["map-offline-banner", "map-place-card"]) {
-        const loc = page.getByTestId(testid);
-        const count = await loc.count();
-        for (let i = 0; i < count; i++) {
-          const box = await loc.nth(i).boundingBox();
-          // Only consider actually rendered cards.
-          if (box && box.height > 0) boxes.push(box);
-        }
-      }
+      // Measure one rendered frame. Separate browser round trips can mix
+      // coordinates from before and after the notice changes height.
+      const boxes = await page.locator('[data-testid="map-offline-banner"], [data-testid="map-place-card"]')
+        .evaluateAll(nodes => nodes.map(node => {
+          const { y, height } = node.getBoundingClientRect();
+          return { y, height };
+        }).filter(box => box.height > 0));
       // Order top-to-bottom as they appear in the stack.
       boxes.sort((a, b) => a.y - b.y);
       expect(boxes.length).toBeGreaterThanOrEqual(2);

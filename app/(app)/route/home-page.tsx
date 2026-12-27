@@ -158,6 +158,7 @@ export function HomePage() {
     return pin ? buildPlaceInfo(pin, initialTo) : null;
   });
 
+  const [selectionReady, setSelectionReady] = useState(false);
   // Merge persisted selections (localStorage) for anything the URL didn't
   // provide — covers reloads and links shared without place params.
   // (Runs on mount only; URL always wins.)
@@ -189,26 +190,30 @@ export function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Do not clear the provider's restored trip with pre-hydration nulls.
   // A tap on the map tab must see both endpoints and pins from this commit,
   // even when a newly selected journey is still loading its result panel.
   useLayoutEffect(() => {
+    if (!selectionReady) return;
     setCtxOrigin(originId);
     setCtxDest(destId);
-  }, [originId, destId, setCtxOrigin, setCtxDest]);
+  }, [selectionReady, originId, destId, setCtxOrigin, setCtxDest]);
   useLayoutEffect(() => {
+    if (!selectionReady) return;
     setCtxOriginPlace(
       originPlaceInfo
         ? { lat: originPlaceInfo.lat, lng: originPlaceInfo.lng, label: originPlaceInfo.placeName }
         : null,
     );
-  }, [originPlaceInfo, setCtxOriginPlace]);
+  }, [selectionReady, originPlaceInfo, setCtxOriginPlace]);
   useLayoutEffect(() => {
+    if (!selectionReady) return;
     setCtxDestPlace(
       destPlaceInfo
         ? { lat: destPlaceInfo.lat, lng: destPlaceInfo.lng, label: destPlaceInfo.placeName }
         : null,
     );
-  }, [destPlaceInfo, setCtxDestPlace]);
+  }, [selectionReady, destPlaceInfo, setCtxDestPlace]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
