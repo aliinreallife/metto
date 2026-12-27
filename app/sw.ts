@@ -267,7 +267,9 @@ const serwist = new Serwist({
         plugins: [
           new CacheableResponsePlugin({ statuses: [200] }),
           new ExpirationPlugin({
-            maxEntries: 32,
+            // Two full sets of the ten current line chunks. The validated
+            // active and rollback datasets live independently in IndexedDB.
+            maxEntries: 20,
             maxAgeSeconds: 90 * 24 * 60 * 60,
             maxAgeFrom: "last-used",
           }),
@@ -509,6 +511,35 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// Some hosting adapters move font assets before the build-time glob runs.
+// Read the installed stylesheet URLs, never guess a filename or fetch a
+// third-party font. Reuse the existing cache for immutable Next assets.
+async function warmOfflineFonts() {
+  const paths = (self.__SW_MANIFEST ?? []).map(entry =>
+    new URL(typeof entry === "string" ? entry : entry.url, self.location.origin));
+  if (paths.some(url => url.pathname.endsWith(".woff2"))) return;
+  const fonts = new Set<string>();
+  for (const css of paths) {
+    if (css.origin !== self.location.origin || !css.pathname.endsWith(".css")) continue;
+    const cached = await serwist.matchPrecache(css.href);
+    if (!cached) continue;
+    const text = await cached.text();
+    for (const match of text.matchAll(/url\(\s*["']?([^"'()\s]+\.woff2(?:\?[^"'()\s]*)?)/gi)) {
+      const url = new URL(match[1], css);
+      if (url.origin === self.location.origin && url.pathname.startsWith("/_next/static/")) fonts.add(url.href);
+    }
+  }
+  const cache = await caches.open("metto-next-static");
+  await Promise.allSettled([...fonts].map(async url => {
+    if (await cache.match(url)) return;
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(4000) });
+    if (response.status === 200 && response.type === "basic" &&
+        !response.headers.get("content-type")?.includes("text/html")) {
+      await cache.put(url, response);
+    }
+  }));
+}
+
 // Safe cache lifecycle migration on activate:
 // - remove legacy hand-written `metto-v*` caches;
 // - remove stale build-scoped `metto-guides-*` caches from prior deploys;
@@ -516,6 +547,8 @@ self.addEventListener("message", (event) => {
 // Serwist's own `handleActivate` also purges removed precache entries (including
 // the ~194 previously bulk-precached station/line guide HTML documents).
 self.addEventListener("activate", (event) => {
+  // A missing font must never prevent the offline planner from activating.
+  event.waitUntil(warmOfflineFonts().catch(() => {}));
   event.waitUntil(
     (async () => {
       try {

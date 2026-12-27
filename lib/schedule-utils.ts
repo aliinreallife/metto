@@ -54,6 +54,7 @@ function activateScheduleData(data: LineScheduleData[], version: string, stored:
   _scheduleData = data;
   _storedSchedule = stored;
   departureIndexes.clear();
+  tripIndexes.clear();
   timetablePresence = null;
   _activeScheduleVersion = version;
   notifyListeners();
@@ -91,6 +92,7 @@ export function __setScheduleDataForTests(
     _scheduleData = null;
     _storedSchedule = false;
     departureIndexes.clear();
+    tripIndexes.clear();
     timetablePresence = null;
     _schedulePromise = null;
     _refreshPromise = null;
@@ -393,6 +395,39 @@ export type TripLookupResult =
   | { status: "missing_schedule_data" }
   | { status: "no_service" };
 
+// Keep timetable order for ties and cache only the last 48 requested
+// segments. null means no timetable, [] means no train on this segment.
+type Ride = { train: TrainSchedule; fromIdx: number; toIdx: number; departMin: number; arriveMin: number };
+const tripIndexes = new Map<string, Ride[] | null>();
+function ridesBetween(line: number, day: DayType, from: string, to: string) {
+  const key = JSON.stringify([line, day, from, to]);
+  const cached = tripIndexes.get(key);
+  if (cached !== undefined) {
+    tripIndexes.delete(key);
+    tripIndexes.set(key, cached);
+    return cached;
+  }
+  let rides: Ride[] | null = null;
+  for (const group of getSchedules()) {
+    if (group.line !== line) continue;
+    for (const train of group.trains) {
+      if (train.dayType !== day) continue;
+      rides ??= [];
+      const fromIdx = train.stops.findIndex(s => s.stationId === from);
+      if (fromIdx < 0) continue;
+      const toIdx = train.stops.findIndex(s => s.stationId === to);
+      if (toIdx <= fromIdx) continue;
+      const departMin = parseServiceTimeToMinutes(train.stops[fromIdx].time);
+      let arriveMin = parseServiceTimeToMinutes(train.stops[toIdx].time);
+      if (arriveMin < departMin) arriveMin += 24 * 60;
+      rides.push({ train, fromIdx, toIdx, departMin, arriveMin });
+    }
+  }
+  if (tripIndexes.size >= 48) tripIndexes.delete(tripIndexes.keys().next().value!);
+  tripIndexes.set(key, rides);
+  return rides;
+}
+
 /**
  * Typed timetable lookup for one ride leg (specific line/from/to/dayType).
  * - "found": a train departs at/after afterMinutes (service-minute clock,
@@ -402,8 +437,7 @@ export type TripLookupResult =
  *   fallback is allowed.
  * - "no_service": the timetable covers this line/dayType but offers no
  *   departure for this lookup — never synthesize a fallback train.
- * Deliberately separate from findBestTrip (kept for existing callers); no
- * timetable-architecture changes here.
+ * Forward and reverse lookups share the same bounded segment index.
  */
 export function findTripDetailed(
   fromIdInput: string,
@@ -417,27 +451,14 @@ export function findTripDetailed(
   const toId = normId(toIdInput);
   const dt = dayType ?? getCurrentDayType();
   if (_scheduleData === null) return { status: "missing_schedule_data" };
-  const lineRows = getSchedules().filter((ls) => ls.line === line);
-  if (lineRows.length === 0) return { status: "missing_schedule_data" };
-  const dayTrains = lineRows
-    .flatMap((ls) => ls.trains)
-    .filter((t) => t.dayType === dt);
-  if (dayTrains.length === 0) return { status: "missing_schedule_data" };
+  const rides = ridesBetween(line, dt, fromId, toId);
+  if (!rides) return { status: "missing_schedule_data" };
 
   let bestArrival = Infinity;
   let bestResult: TripResult | null = null;
-  for (const train of dayTrains) {
-    const fromIdx = train.stops.findIndex((s) => s.stationId === fromId);
-    const toIdx = train.stops.findIndex((s) => s.stationId === toId);
-    if (fromIdx === -1 || toIdx === -1) continue;
-    if (toIdx <= fromIdx) continue;
+  for (const { train, fromIdx, toIdx, departMin, arriveMin } of rides) {
     if (options?.expressOnly && !train.isExpress) continue;
     if (options?.localOnly && train.isExpress) continue;
-
-    const departMin = parseServiceTimeToMinutes(train.stops[fromIdx].time);
-    let arriveMin = parseServiceTimeToMinutes(train.stops[toIdx].time);
-    // A trip itself may cross midnight (arrive clock earlier than depart).
-    if (arriveMin < departMin) arriveMin += 24 * 60;
     if (departMin < afterMinutes) continue;
 
     if (arriveMin < bestArrival) {
@@ -479,26 +500,13 @@ export function findTripArrivingByDetailed(
   const toId = normId(toIdInput);
   const dt = dayType ?? getCurrentDayType();
   if (_scheduleData === null) return { status: "missing_schedule_data" };
-  const lineRows = getSchedules().filter((ls) => ls.line === line);
-  if (lineRows.length === 0) return { status: "missing_schedule_data" };
-  const dayTrains = lineRows
-    .flatMap((ls) => ls.trains)
-    .filter((t) => t.dayType === dt);
-  if (dayTrains.length === 0) return { status: "missing_schedule_data" };
+  const rides = ridesBetween(line, dt, fromId, toId);
+  if (!rides) return { status: "missing_schedule_data" };
 
   let best: { depart: number; arrive: number; result: TripResult } | null = null;
-  for (const train of dayTrains) {
-    const fromIdx = train.stops.findIndex((s) => s.stationId === fromId);
-    const toIdx = train.stops.findIndex((s) => s.stationId === toId);
-    if (fromIdx === -1 || toIdx === -1) continue;
-    if (toIdx <= fromIdx) continue;
+  for (const { train, fromIdx, toIdx, departMin, arriveMin } of rides) {
     if (options?.expressOnly && !train.isExpress) continue;
     if (options?.localOnly && train.isExpress) continue;
-
-    const departMin = parseServiceTimeToMinutes(train.stops[fromIdx].time);
-    let arriveMin = parseServiceTimeToMinutes(train.stops[toIdx].time);
-    // A trip itself may cross midnight (arrive clock earlier than depart).
-    if (arriveMin < departMin) arriveMin += 24 * 60;
     if (arriveMin > beforeMinutes) continue;
 
     const candidate: TripResult = {

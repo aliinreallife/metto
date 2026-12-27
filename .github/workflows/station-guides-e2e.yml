@@ -6,21 +6,6 @@ name: Station Guide Browser Tests
 on:
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/station-guides-e2e.yml"
-      - "app/**"
-      - "components/**"
-      - "lib/**"
-      - "data/**"
-      - "public/schedule-data.json"
-      - "tests/route-startup.spec.ts"
-      - "tests/offline.spec.ts"
-      - "tests/station-seo.spec.ts"
-      - "tests/sitelinks-seo.spec.ts"
-      - "playwright.config.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "next.config.mjs"
   workflow_dispatch: {}
 
 permissions:
@@ -72,7 +57,7 @@ jobs:
           exit 1
 
       - name: Check mobile route startup and cold offline routing
-        run: pnpm exec playwright test tests/route-startup.spec.ts tests/offline.spec.ts
+        run: pnpm exec playwright test tests/route-startup.spec.ts tests/offline.spec.ts tests/offline-transition.spec.ts tests/connectivity.spec.ts
 
       - name: Test station pages, sitelinks and offline fallback
         run: pnpm exec playwright test tests/station-seo.spec.ts tests/sitelinks-seo.spec.ts

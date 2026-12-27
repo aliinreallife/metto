@@ -6,17 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
 // Uses the system Chromium when Playwright's bundled browser cannot be
 // downloaded (offline/sandboxed CI): set PLAYWRIGHT_CHROMIUM_PATH.
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-// Vercel Deployment Protection gate: Preview deployments behind Vercel
-// Authentication answer 302 to vercel.com/sso-api for anonymous traffic.
-// When set (CI mints a short-lived GitHub OIDC token per run — see the E2E
-// workflow), every context request carries it as a Trusted Sources identity
-// token. Absent locally: no header, unchanged behavior.
-const trustedOidcToken = process.env.VERCEL_TRUSTED_OIDC_TOKEN;
-// Automation bypass for the same gate: when set (CI secret, never
-// hardcoded), every context request additionally carries it as
-// x-vercel-protection-bypass. Absent locally: no header, unchanged
-// behavior — normal tests never depend on it.
-const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+// Authentication is exchanged only at the verified preview origin.
+// Never attach automation tokens to every request (including third parties).
+const hosted = !!process.env.BASE_URL;
 
 export default defineConfig({
   testDir: "./tests",
@@ -45,21 +37,9 @@ export default defineConfig({
     // vs error page vs app), a trace shows WHY (console + network). Kept
     // only for failures; green runs store nothing.
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    trace: hosted ? "off" : "retain-on-failure",
     ...(chromiumPath
       ? { launchOptions: { executablePath: chromiumPath } }
-      : {}),
-    ...(trustedOidcToken || bypassSecret
-      ? {
-          extraHTTPHeaders: {
-            ...(trustedOidcToken
-              ? { "x-vercel-trusted-oidc-idp-token": trustedOidcToken }
-              : {}),
-            ...(bypassSecret
-              ? { "x-vercel-protection-bypass": bypassSecret }
-              : {}),
-          },
-        }
       : {}),
   },
   projects: [

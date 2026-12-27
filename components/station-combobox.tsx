@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 
 import { getCityMeta, type CityId } from "@/lib/cities"
 
+const normalizeCatalog = (s: string) => s.toLowerCase().replace(/ك/g, "ک").replace(/ي/g, "ی").replace(/\u200c/g, " ").trim()
+
 type Props = {
   placeSearchCity?: CityId
   value: string | null
@@ -60,8 +62,15 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
   const results = useMemo(() => {
     if (!open) return []
     if (!catalog) return searchStations(query, 40)
-    const normalize = (s: string) => s.toLowerCase().replace(/ك/g, "ک").replace(/ي/g, "ی").replace(/\u200c/g, " ").trim()
-    return catalog.filter(s => normalize(`${s.name.fa} ${s.name.en} ${s.cityName?.fa ?? ""} ${s.cityName?.en ?? ""}`).includes(normalize(query))).slice(0, 40)
+    const q = normalizeCatalog(query)
+    const matches: typeof catalog = []
+    for (const entry of catalog) {
+      if (normalizeCatalog(`${entry.name.fa} ${entry.name.en} ${entry.cityName?.fa ?? ""} ${entry.cityName?.en ?? ""}`).includes(q)) {
+        matches.push(entry)
+        if (matches.length === 40) break
+      }
+    }
+    return matches
   }, [open, catalog, query])
 
   useEffect(() => {

@@ -3,62 +3,37 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { classifySwProbeResponse, isExpectedPreviewUrl } from "../lib/offline/preview-auth-probe";
 
-// One-time bypass-cookie bootstrap for Vercel Deployment Protection.
-//
-// Background: page-context `extraHTTPHeaders` (OIDC identity, bypass
-// header) cover page-initiated requests, but browser-initiated requests —
-// notably the service-worker script/update fetches — don't carry them, so
-// the gate can reject exactly the worker while the app itself loads. A
-// bypass COOKIE, once stamped, is attached by the browser to EVERY request
-// class for the host, closing that gap.
-//
-// A stamped cookie name alone does NOT prove browser access to `/sw.js`, so
-// after stamping we probe `fetch('/sw.js', { redirect: 'manual' })` AND
-// perform a real `navigator.serviceWorker.register('/sw.js')` in a headerless
-// Chromium context. Failure aborts setup immediately instead of letting
-// offline shards time out for 30 minutes.
-//
-// Behavior:
-// - VERCEL_AUTOMATION_BYPASS_SECRET absent (normal local runs): writes an
-//   empty storage state and does nothing else — suite behavior identical.
-// - Present (CI): visits the cookie-setting endpoint once, verifies browser
-//   cookie-only access to `/sw.js`, then persists the resulting storage for
-//   all tests in this run.
-// - The secret is never printed and never written to disk; only the
-//   resulting (opaque) cookies land in the run-scoped state file, which is
-//   gitignored (see .gitignore: playwright/.auth/).
+// Exchange the project automation secret once, without putting it in
+// browser URLs, traces, navigation history or cross-origin requests.
+// Prove a fresh browser context can register the worker using cookies only.
 const AUTH_DIR = join(process.cwd(), "playwright", ".auth");
 const STATE_PATH = join(AUTH_DIR, "state.json");
 
 async function globalSetup(): Promise<void> {
   await mkdir(AUTH_DIR, { recursive: true });
-  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  if (!secret) {
+  const baseURL = process.env.BASE_URL?.replace(/\/$/, "");
+  if (!baseURL || !/^https:\/\/metto-[a-z0-9-]+-ali-46bb\.vercel\.app$/.test(baseURL)) {
     await writeFile(STATE_PATH, JSON.stringify({ cookies: [], origins: [] }));
     return;
   }
-  const baseURL = (process.env.BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
     try {
-      const page = await context.newPage();
-      const url =
-        `${baseURL}/?x-vercel-set-bypass-cookie=true` +
-        `&x-vercel-protection-bypass=${encodeURIComponent(secret)}`;
-      const response = await page
-        .goto(url, { waitUntil: "domcontentloaded", timeout: 60000 })
-        .catch(() => null);
-      // Observability only (never the secret, never values, never the
-      // body): always report the endpoint status plus whether a bypass
-      // cookie is actually present afterwards. A 302 here sets NO cookie —
-      // only names are logged, values never leave the browser profile.
-      const status = response?.status() ?? -1;
-      const names = (await context.cookies()).map((c) => c.name);
-      const stamped = names.some((n) => /vercel|bypass/i.test(n));
-      console.log(
-        `[auth-setup] cookie endpoint HTTP ${status}; bypass cookie present: ${stamped} (cookies: ${names.join(",") || "none"})`,
-      );
+      if (secret) {
+        const response = await context.request.get(baseURL + "/", {
+          headers: {
+            "x-vercel-protection-bypass": secret,
+            "x-vercel-set-bypass-cookie": "true",
+          },
+          maxRedirects: 0,
+          timeout: 30_000,
+        }).catch(() => null);
+        if (!response) throw new Error("[auth-setup] Could not reach the preview for cookie setup");
+        console.log(`[auth-setup] Preview cookie exchange HTTP ${response.status()}`);
+        await response.dispose();
+      }
       await context.storageState({ path: STATE_PATH });
     } finally {
       await context.close();
@@ -70,10 +45,11 @@ async function globalSetup(): Promise<void> {
     const verifyContext = await browser.newContext({ storageState: STATE_PATH });
     try {
       const verifyPage = await verifyContext.newPage();
-      await verifyPage.goto(`${baseURL}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
-      if (!isExpectedPreviewUrl(verifyPage.url(), baseURL, "/")) {
+      const root = await verifyPage.goto(`${baseURL}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
+      if (!root?.ok() || !isExpectedPreviewUrl(verifyPage.url(), baseURL, "/")) {
         throw new Error(
-          `[auth-setup] cookie-only browser navigation to / left preview origin (landed on ${new URL(verifyPage.url()).origin})`,
+          `[auth-setup] Preview root returned HTTP ${root?.status()} on ${new URL(verifyPage.url()).origin}. ` +
+            (secret ? "Verify VERCEL_AUTOMATION_BYPASS_SECRET for ali-46bb/metto." : "No automation secret was supplied."),
         );
       }
       const swProbe = await verifyPage.evaluate(async () => {

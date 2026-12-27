@@ -465,6 +465,27 @@ describe("checkForScheduleUpdate (v2 chunked)", () => {
     expect(textCalls).toEqual([]);
   });
 
+  it("reuses bundled rows without reading IndexedDB on the first incremental update", async () => {
+    const bundled: LineScheduleData[] = JSON.parse(readFileSync(join(__dirname, "../../public/schedule-data.json"), "utf8"));
+    const groups = groupRowsByKey(bundled);
+    const key = Object.keys(BUNDLED_CHUNKS)[0];
+    const changed = deepClone(groups.get(key)!);
+    changed[0].trains[0].isExpress = !changed[0].trains[0].isExpress;
+    const manifest = chunkedManifest("111111111111", { [key]: changed });
+    manifest.schedule.chunks = { ...BUNDLED_CHUNKS, ...manifest.schedule.chunks };
+    const readStored = vi.fn(async () => null);
+    const calls: string[] = [];
+    const update = await checkForScheduleUpdate(BUNDLED_SCHEDULE_VERSION, {
+      readActiveData: () => bundled, readStored,
+      fetchJson: async () => manifest,
+      fetchText: stubText({ [key]: changed }, calls),
+      persist: async () => true,
+    });
+    expect(update?.data.length).toBe(bundled.length);
+    expect(calls).toEqual([manifest.schedule.chunks[key].url]);
+    expect(readStored).not.toHaveBeenCalled();
+  });
+
   it("downloads only the changed chunk and reuses local rows", async () => {
     const oldOne = one();
     const newOne = deepClone(one());

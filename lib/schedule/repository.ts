@@ -19,7 +19,7 @@ import type { LineScheduleData } from "../schedule-data";
 import { BUNDLED_SCHEDULE_VERSION } from "./bundled-meta";
 import { parseScheduleDataset } from "./validate";
 import { readActiveSchedule, readPreviousSchedule } from "./store";
-import { checkForScheduleUpdate, type ScheduleUpdaterDeps } from "./updater";
+import type { ScheduleUpdaterDeps } from "./updater";
 
 export const BUNDLED_SCHEDULE_URL = "/schedule-data.json";
 
@@ -117,6 +117,7 @@ export async function refreshScheduleData(
 ): Promise<boolean> {
   try {
     const { activate, ...updaterDeps } = deps;
+    const { checkForScheduleUpdate } = await import("./updater");
     const update = await checkForScheduleUpdate(currentVersion, updaterDeps);
     if (!update) return false;
     activate(update.data, update.version);
