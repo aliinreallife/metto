@@ -274,11 +274,11 @@ test.describe("Effective connectivity", () => {
     });
     // Mount probe + forced resync rounds, all observable page-initiated.
     // (No readiness wait here on purpose — readiness needs a controller.)
-    // Let each probe finish before a new pageshow can abort it.
+    // A 204 is complete at the headers. Do not wait for a body event.
     for (let round = 0; round < 3; round++) {
-      const response = page.waitForResponse("**/api/connectivity");
+      const response = page.waitForResponse("**/api/connectivity", { timeout: 20_000 });
       await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-      await (await response).finished();
+      expect((await response).status()).toBe(204);
     }
     await expect
       .poll(() => Promise.resolve(hits), { timeout: 20_000 })
