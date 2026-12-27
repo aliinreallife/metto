@@ -4,7 +4,7 @@
 // deterministically precache prerendered HTML + hashed _next/static assets.
 // Docs: https://serwist.pages.dev/docs/next/config
 import { createHash } from "node:crypto";
-import { globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { serwist } from "@serwist/next/config";
 import { adapterPrecacheEntries, collectPrerenderedAppHtml } from "./scripts/prerendered-html.mjs";
 
@@ -25,29 +25,11 @@ try {
 // Mirror those App Router shells into additionalPrecacheEntries so Vercel
 // precaches the exact same offline shell set as local/CI builds (fail-closed if
 // neither layout contains prerendered HTML).
-const { source: htmlSource, files: documents } = collectPrerenderedAppHtml(".next");
+const { source: htmlSource } = collectPrerenderedAppHtml(".next");
 const adapterHtmlEntries = adapterPrecacheEntries(".next");
 if (htmlSource === "none") {
   throw new Error("serwist.config.mjs: no prerendered App Router HTML found in .next/server/app or .next/server/route-cache");
 }
-
-// First visits can load fonts before the SW controls the page. Include the
-// emitted hashed WOFF2 assets explicitly so the next launch can use them.
-const fontPaths = new Set(globSync("static/media/*.woff2", { cwd: ".next" })
-  .map(file => `/_next/${file.split("\\").join("/")}`));
-// Some build adapters move static media before Serwist runs. The route
-// document still names the hashed preloads for both Arabic and Latin.
-if (!fontPaths.size) {
-  const route = documents.find(file => file.relPath === "route.html");
-  if (route) {
-    const html = readFileSync(route.absPath, "utf8");
-    for (const url of html.match(/\/_next\/static\/media\/[a-zA-Z0-9._-]+\.woff2/g) ?? []) {
-      fontPaths.add(url);
-    }
-  }
-}
-const fonts = [...fontPaths].sort().map(url => ({ url, revision: null }));
-if (!fonts.length) console.warn("No local font assets found in build output");
 
 export default serwist({
   swSrc: "app/sw.ts",
@@ -66,7 +48,6 @@ export default serwist({
   // bootstrap, so precaching every chunk too would duplicate ~5MB. Chunks
   // are cached on demand by the runtime CacheFirst route instead.
   globIgnores: [
-    ".next/static/media/*.woff2",
     // Station and line guide HTML (~194 pages across cities) is cached on demand
     // when visited (versioned runtime cache `metto-guides-*`) instead of bulk
     // precaching every guide on every install and deploy. Unvisited guides fall
@@ -97,7 +78,6 @@ export default serwist({
     "public/data/*",
   ],
   additionalPrecacheEntries: [
-    ...fonts,
     { url: "/manifest.webmanifest", revision: manifestRevision },
     {
       url: "/timetable.worker.js",
