@@ -5,26 +5,142 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  dispatch:
-    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
+  lab:
     permissions:
-      actions: write
       contents: read
-      statuses: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      VERCEL_ENV: preview
     steps:
-      - name: Run the existing manual preview check on the verified planner branch
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
         with:
-          script: |
-            const ref = 'fix/install-offline';
-            const sha = '2b5f3249cfb5003ead6f7a0f5dbe76d5dcab877d';
-            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
-            if (branch.commit.sha !== sha) throw Error("The PR head moved");
-            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/tPZE7uYf3mSmmmGs6C3QiwRqJiVK' && s.state === 'success')) throw Error("Expected preview not ready");
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-fix-install-offline-ali-46bb.vercel.app' }
+          ref: 2b5f3249cfb5003ead6f7a0f5dbe76d5dcab877d
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check telemetry SDK interface
+        run: |
+          grep -n -E 'siq|beforeSend|sampleRate' node_modules/@vercel/speed-insights/dist/next/index.mjs | head -30
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build Metto for production
+        run: pnpm build
+
+      - name: Start local Metto server
+        run: |
+          pnpm start > /tmp/metto-station-test-server.log 2>&1 &
+          echo "METTO_SERVER_PID=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/tehran/stations/azadegan > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/metto-station-test-server.log
+          echo "::error::Local Metto server did not start"
+          exit 1
+
+
+      - run: |
+          cat > tests/mobile-audit.spec.ts <<'EOF'
+          import { devices, expect } from "@playwright/test";
+          import { networkSafeTest as test } from "./helpers/walking";
+          
+          const { userAgent, viewport, isMobile, hasTouch, deviceScaleFactor } = devices["Pixel 5"];
+          test.use({ userAgent, viewport, isMobile, hasTouch, deviceScaleFactor });
+          const trip = "?from=tajrish&to=tehran-sadeghiyeh";
+          
+          test("Android profile at 6x CPU slowdown can plan and reopen a cold offline journey", async ({ page, context }) => {
+            const session = await context.newCDPSession(page);
+            await session.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+            await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
+            await page.addInitScript(() => {
+              const stats = { blocking: 0, longest: 0, lcp: 0 };
+              Object.assign(window, { mobileVitals: stats });
+              new PerformanceObserver(list => {
+                for (const task of list.getEntries()) {
+                  stats.blocking += Math.max(0, task.duration - 50);
+                  stats.longest = Math.max(stats.longest, task.duration);
+                }
+              }).observe({ type: "longtask", buffered: true });
+              new PerformanceObserver(list => {
+                for (const paint of list.getEntries()) stats.lcp = Math.round(paint.startTime);
+              }).observe({ type: "largest-contentful-paint", buffered: true });
             });
+            for (const mode of ["online", "offline"]) {
+              if (mode === "offline") await context.setOffline(true);
+              await page.goto("/route" + trip, { waitUntil: "domcontentloaded" });
+              await expect(page.getByTestId("route-segment-card")).toHaveCount(2);
+              await expect(page.getByTestId("route-summary-stats")).toContainText("۱۲:۰۱");
+              const resultMs = await page.evaluate(() => Math.round(performance.now()));
+              await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase",
+                mode === "offline" ? "offline-ready" : "ready", { timeout: 60000 });
+              const data = await page.evaluate(() => ({
+                ...Reflect.get(window, "mobileVitals"),
+                overflow: document.documentElement.scrollWidth - innerWidth,
+              }));
+              expect(data.overflow).toBeLessThanOrEqual(0);
+              console.log("Android lab", JSON.stringify({ mode, resultMs, ...data }));
+            }
+          });
+          
+          test("repeated offline map and route switches retain a usable planner and bounded heap", async ({ page, context }) => {
+            await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
+            await page.addInitScript(() => localStorage.setItem("metto.mapSaveNoticeSeen", "1"));
+            await page.goto("/route" + trip);
+            await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60000 });
+            await context.setOffline(true);
+            const cdp = await context.newCDPSession(page);
+            const samples = [];
+            for (let cycle = 1; cycle <= 10; cycle++) {
+              await page.locator('footer a[href^="/map"]').first().click();
+              await expect(page.locator('[aria-label="Metro on real map"]')).toBeVisible();
+              await expect(page.locator(".metro-station-dot").first()).toBeAttached();
+              await page.locator('footer a[href^="/route"]').first().click();
+              await expect(page.getByTestId("route-segment-card")).toHaveCount(2);
+              await expect(page.getByTestId("route-summary-stats")).toContainText("۱۲:۰۱");
+              await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
+              await cdp.send("HeapProfiler.collectGarbage");
+              const { usedSize } = await cdp.send("Runtime.getHeapUsage");
+              samples.push({ cycle, heapMiB: +(usedSize / 1048576).toFixed(2), ...await cdp.send("Memory.getDOMCounters") });
+            }
+            console.log("Offline memory", JSON.stringify(samples));
+            // Compare warmed windows. This catches gross retention, not every leak.
+            const mean = (a: typeof samples) => a.reduce((n, s) => n + s.heapMiB, 0) / a.length;
+            expect(mean(samples.slice(-3))).toBeLessThan(mean(samples.slice(1, 4)) + 16);
+          });
+          
+          test("Speed Insights is configured for sampled, path-only planner measurements", async ({ page }) => {
+            // Observe the SDK queue without transmitting any synthetic visit.
+            await page.route("**/_vercel/speed-insights/**", route => route.fulfill({
+              status: 200, contentType: "application/javascript", body: "",
+            }));
+            await page.goto("/route" + trip);
+            const script = page.locator('script[src*="/speed-insights/"]');
+            await expect(script).toHaveAttribute("data-sample-rate", "0.1");
+            await expect.poll(() => page.evaluate(() => {
+              type Hook = (event: { url: string }) => { url: string } | null;
+              const queue = Reflect.get(window, "siq") as [string, { beforeSend?: Hook }][] | undefined;
+              const hook = queue?.find(([key]) => key === "beforeSend")?.[1]?.beforeSend;
+              if (!hook) return null;
+              const result = hook({ url: location.origin + "/route?from=a&to=b&op=1,2#private" });
+              return result?.url === location.origin + "/route";
+            })).toBe(true);
+          });
+          
+          EOF
+          pnpm typecheck
+          pnpm exec playwright test tests/mobile-audit.spec.ts tests/install-state.spec.ts
