@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
         with:
-          ref: 075756e6c6f15e645a875966feb9cf350be0d570
+          ref: f9958118fe09ddea4a6a9792d564b6bea605547a
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -73,4 +73,6 @@ jobs:
             if(mismatches)process.exitCode=1;
           })().catch(e=>{console.error(e);process.exit(1)});
           JS
-          BASE_URL=http://127.0.0.1:3200 pnpm exec playwright test tests/install-state.spec.ts tests/map-route-controls.spec.ts tests/offline-transition.spec.ts --grep 'installed Android|normal browser|station dot click|repeated tunnel' --repeat-each=3
+          pnpm start -p 3000 >/tmp/repeat.log 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/route >/dev/null
+          pnpm exec playwright test tests/offline.spec.ts tests/install-state.spec.ts tests/map-route-controls.spec.ts tests/offline-transition.spec.ts --grep 'upgrading from an existing|installed Android|normal browser|station dot click|repeated tunnel' --repeat-each=3
