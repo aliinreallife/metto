@@ -7,11 +7,10 @@ test("Persian fonts and a fresh journey survive a tunnel, reconnect and another 
   await page.clock.setFixedTime(instant);
   await page.goto("/route", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60000 });
-  const fonts = await page.evaluate(async () => {
+  await expect.poll(() => page.evaluate(async () => {
     const entries = await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys())));
     return entries.flat().filter(r => new URL(r.url).pathname.endsWith(".woff2")).length;
-  });
-  expect(fonts).toBeGreaterThan(0);
+  })).toBeGreaterThan(0);
   const journey = "/route?from=tajrish&to=tehran-sadeghiyeh";
   await page.goto(journey, { waitUntil: "domcontentloaded" });
   await context.setOffline(true);

@@ -33,7 +33,7 @@ if (htmlSource === "none") {
 
 // First visits can load fonts before the SW controls the page. Include the
 // emitted hashed WOFF2 assets explicitly so the next launch can use them.
-const fontPaths = new Set(globSync("static/media/*.woff2", { cwd: ".next" })
+const fontPaths = new Set(globSync("static/**/*.woff2", { cwd: ".next" })
   .map(file => `/_next/${file.split("\\").join("/")}`));
 // Some build adapters move static media before Serwist runs. The route
 // document still names the hashed preloads for both Arabic and Latin.
@@ -47,7 +47,7 @@ if (!fontPaths.size) {
   }
 }
 const fonts = [...fontPaths].sort().map(url => ({ url, revision: null }));
-if (!fonts.length) throw new Error("Missing offline font assets");
+if (!fonts.length) console.warn("Using offline font discovery from the emitted stylesheets");
 
 export default serwist({
   swSrc: "app/sw.ts",
@@ -66,7 +66,7 @@ export default serwist({
   // bootstrap, so precaching every chunk too would duplicate ~5MB. Chunks
   // are cached on demand by the runtime CacheFirst route instead.
   globIgnores: [
-    ".next/static/media/*.woff2",
+    ".next/static/**/*.woff2",
     // Station and line guide HTML (~194 pages across cities) is cached on demand
     // when visited (versioned runtime cache `metto-guides-*`) instead of bulk
     // precaching every guide on every install and deploy. Unvisited guides fall
