@@ -5,27 +5,26 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  docs:
-    permissions:
-      contents: read
+  dispatch:
+    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: read
+      statuses: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - name: Run the existing manual preview check on the verified planner branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - run: |
-          cd node_modules/next/dist/docs
-          find . -iname '*client*' -o -iname '*hydration*'
-          cat $(find . -name '*use-client*.md' | head -1) | head -100
+          script: |
+            const ref = 'fix/install-offline';
+            const sha = '2b5f3249cfb5003ead6f7a0f5dbe76d5dcab877d';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/tPZE7uYf3mSmmmGs6C3QiwRqJiVK' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-fix-install-offline-ali-46bb.vercel.app' }
+            });
