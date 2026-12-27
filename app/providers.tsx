@@ -73,14 +73,12 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
   const webMcpDefaultCity = activePathCity === "all" ? undefined : activePathCity;
   const [lang, setLangState] = useState<Lang>("fa");
   const [mapMode, setMapModeState] = useState<"satellite" | "minimalist">("minimalist");
-  const [originId, setOriginId] = useState<string | null>(null);
-  const [destId, setDestId] = useState<string | null>(null);
-  const [originPlace, setOriginPlace] = useState<PlacePin | null>(null);
-  const [destPlace, setDestPlace] = useState<PlacePin | null>(null);
-
-  // A null selection on the first render means storage has not been read.
-  // Never publish that transient state to another tab or a cold restart.
-  const [storageReady, setStorageReady] = useState(false);
+  // Undefined is the unread state. Only an explicit null clears persisted
+  // selections. Keep the public context nullable while the shell hydrates.
+  const [originId, setOriginId] = useState<string | null>();
+  const [destId, setDestId] = useState<string | null>();
+  const [originPlace, setOriginPlace] = useState<PlacePin | null>();
+  const [destPlace, setDestPlace] = useState<PlacePin | null>();
 
   // Bounded retry chain for the initial timetable load. Runs only while
   // schedule data is still inactive (each success activates + notifies).
@@ -127,7 +125,6 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
     if (savedOriginPlace) setOriginPlace((prev) => prev ?? savedOriginPlace);
     const savedDestPlace = readPlacePin("route.destPlace");
     if (savedDestPlace) setDestPlace((prev) => prev ?? savedDestPlace);
-    setStorageReady(true);
     if (!tehranScope) return;
     loadScheduleData()
       // Start from last-known-good/bundled immediately; adopt a newer
@@ -174,25 +171,25 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
   }, [lang]);
   // Persist route + place selections so they stick across reloads.
   useEffect(() => {
-    if (!storageReady) return;
+    if (originId === undefined) return;
     if (originId) localStorage.setItem("route.from", originId);
     else localStorage.removeItem("route.from");
-  }, [originId, storageReady]);
+  }, [originId]);
   useEffect(() => {
-    if (!storageReady) return;
+    if (destId === undefined) return;
     if (destId) localStorage.setItem("route.to", destId);
     else localStorage.removeItem("route.to");
-  }, [destId, storageReady]);
+  }, [destId]);
   useEffect(() => {
-    if (!storageReady) return;
+    if (originPlace === undefined) return;
     if (originPlace) localStorage.setItem("route.originPlace", JSON.stringify(originPlace));
     else localStorage.removeItem("route.originPlace");
-  }, [originPlace, storageReady]);
+  }, [originPlace]);
   useEffect(() => {
-    if (!storageReady) return;
+    if (destPlace === undefined) return;
     if (destPlace) localStorage.setItem("route.destPlace", JSON.stringify(destPlace));
     else localStorage.removeItem("route.destPlace");
-  }, [destPlace, storageReady]);
+  }, [destPlace]);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
@@ -205,7 +202,7 @@ export function MetroProvider({ children, cityIds = ["tehran"] }: { children: Re
   }, []);
 
   return (
-    <MetroContext.Provider value={{ cityIds: enabledCityIds, lang, setLang, mapMode, setMapMode, originId, setOriginId, destId, setDestId, originPlace, setOriginPlace, destPlace, setDestPlace }}>
+    <MetroContext.Provider value={{ cityIds: enabledCityIds, lang, setLang, mapMode, setMapMode, originId: originId ?? null, setOriginId, destId: destId ?? null, setDestId, originPlace: originPlace ?? null, setOriginPlace, destPlace: destPlace ?? null, setDestPlace }}>
       {webMcpEnabled && (
         <WebMcpRegistrar
           defaultCity={webMcpDefaultCity}
