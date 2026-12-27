@@ -148,6 +148,8 @@ test.describe("Effective connectivity", () => {
       route.abort("failed"),
     );
     const page = await context.newPage();
+    // Only advance page timers. SW installation, fetches and tile requests stay real.
+    await page.clock.install();
     const tileRequests: number[] = [];
     page.on("request", (req) => {
       if (req.url().includes("basemaps.cartocdn.com")) tileRequests.push(Date.now());
@@ -165,7 +167,7 @@ test.describe("Effective connectivity", () => {
 
     // Still offline well before the ~25 s retry window: no spurious
     // recovery, and no browser event is dispatched anywhere in this test.
-    await page.waitForTimeout(10000);
+    await page.clock.fastForward(10_000);
     expect(await connectivityOf(page)).toBe("offline");
 
     // Evict tiles so the post-recovery redraw must hit the network
@@ -174,6 +176,8 @@ test.describe("Effective connectivity", () => {
     tileRequests.length = 0;
 
     // Only the visible-only retry (~25 s cadence) can notice recovery.
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.clock.fastForward(15_000);
     // Sample connectivity edges meanwhile.
     const edges: string[] = [];
     let last = "offline";
@@ -270,11 +274,12 @@ test.describe("Effective connectivity", () => {
     });
     // Mount probe + forced resync rounds, all observable page-initiated.
     // (No readiness wait here on purpose — readiness needs a controller.)
-    await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-    await page.waitForTimeout(300);
-    await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-    await page.waitForTimeout(300);
-    await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+    // Let each probe finish before a new pageshow can abort it.
+    for (let round = 0; round < 3; round++) {
+      const response = page.waitForResponse("**/api/connectivity");
+      await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+      await (await response).finished();
+    }
     await expect
       .poll(() => Promise.resolve(hits), { timeout: 20_000 })
       .toBeGreaterThanOrEqual(3);
