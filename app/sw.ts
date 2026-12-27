@@ -267,7 +267,9 @@ const serwist = new Serwist({
         plugins: [
           new CacheableResponsePlugin({ statuses: [200] }),
           new ExpirationPlugin({
-            maxEntries: 32,
+            // Two full sets of the ten current line chunks. The validated
+            // active and rollback datasets live independently in IndexedDB.
+            maxEntries: 20,
             maxAgeSeconds: 90 * 24 * 60 * 60,
             maxAgeFrom: "last-used",
           }),

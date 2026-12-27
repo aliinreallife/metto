@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { PerformanceMonitor } from "@/components/performance-monitor";
 import { Vazirmatn } from "next/font/google";
 import { MetroProvider } from "./providers";
 import { SerwistProvider } from "./serwist";
@@ -204,7 +204,7 @@ export default function RootLayout({
         </MetroProvider>
         </SerwistProvider>
         <Analytics />
-        <SpeedInsights sampleRate={0.1} />
+        <PerformanceMonitor />
       </body>
     </html>
   );

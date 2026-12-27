@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
-// Compare fresh mobile starts on the same CI browser. These are diagnostics,
-// not Lighthouse scores. Only correctness and layout are pass/fail signals.
+// Budget the decoded Next.js assets for a fresh, empty planner. Avoid
+// timing thresholds on shared runners. Record CPU time for diagnostics.
 test.use({ viewport: { width: 390, height: 844 }, colorScheme: "dark", isMobile: true, hasTouch: true });
 
 test("mobile planner starts without interaction or horizontal overflow", async ({ page, context }) => {
@@ -38,6 +38,14 @@ test("mobile planner starts without interaction or horizontal overflow", async (
   });
   await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   expect(metrics.overflow).toBeLessThanOrEqual(0);
+  if (!process.env.BASE_URL) {
+    // Baseline 832,120 JS and 92,427 CSS bytes, measured on a production
+    // build. Fail missing measurements too, e.g. after a path change.
+    expect(metrics.jsBytes).toBeGreaterThan(0);
+    expect(metrics.cssBytes).toBeGreaterThan(0);
+    expect(metrics.jsBytes).toBeLessThanOrEqual(850_000);
+    expect(metrics.cssBytes).toBeLessThanOrEqual(94_000);
+  }
   const capture = await main.screenshot({ animations: "disabled" });
   console.log("Planner startup", JSON.stringify({
     ...metrics, formSha256: createHash("sha256").update(capture).digest("hex"),

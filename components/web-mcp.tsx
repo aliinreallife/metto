@@ -9,12 +9,6 @@
 import { useEffect, useRef } from "react";
 import type { CityId } from "@/lib/cities";
 import {
-  ALL_TOOL_NAMES,
-  METRO_TOOL_ANNOTATIONS,
-  TOOL_DESCRIPTIONS,
-  TOOL_INPUT_SCHEMAS,
-} from "@/lib/mcp/tool-defs";
-import {
   getModelContext,
   type WebMCPRegistration,
 } from "@/lib/mcp/webmcp-types";
@@ -51,35 +45,42 @@ export function WebMcpRegistrar({
     // Keep handle cleanup for older implementations and polyfills.
     const lifetime = new AbortController();
     const cleanups: Array<() => void> = [];
-    for (const name of ALL_TOOL_NAMES) {
-      if (registeredTools.has(name)) continue;
-      let handle: WebMCPRegistration;
-      try {
-        handle = modelContext.registerTool({
-          name,
-          description: TOOL_DESCRIPTIONS[name],
-          inputSchema: TOOL_INPUT_SCHEMAS[name] as unknown as Record<string, unknown>,
-          annotations: { ...METRO_TOOL_ANNOTATIONS },
-          execute: async (args, context) => {
-            const { executeWebMcpTool } = await import("@/lib/mcp/client-executors");
-            const { defaultCity: activeCity, enabledCities: cities } = scopeRef.current;
-            return executeWebMcpTool(name, args, {
-              signal: context?.signal,
-              defaultCity: activeCity,
-              enabledCities: cities,
-            });
-          },
-        }, { signal: lifetime.signal });
-      } catch {
-        // Unsupported shape or denied registration — skip this tool only.
-        continue;
+    void import("@/lib/mcp/tool-defs").then(({
+      ALL_TOOL_NAMES, METRO_TOOL_ANNOTATIONS, TOOL_DESCRIPTIONS, TOOL_INPUT_SCHEMAS,
+    }) => {
+      if (lifetime.signal.aborted) return;
+      for (const name of ALL_TOOL_NAMES) {
+        if (registeredTools.has(name)) continue;
+        let handle: WebMCPRegistration;
+        try {
+          handle = modelContext.registerTool({
+            name,
+            description: TOOL_DESCRIPTIONS[name],
+            inputSchema: TOOL_INPUT_SCHEMAS[name] as unknown as Record<string, unknown>,
+            annotations: { ...METRO_TOOL_ANNOTATIONS },
+            execute: async (args, context) => {
+              const { executeWebMcpTool } = await import("@/lib/mcp/client-executors");
+              const { defaultCity: activeCity, enabledCities: cities } = scopeRef.current;
+              return executeWebMcpTool(name, args, {
+                signal: context?.signal,
+                defaultCity: activeCity,
+                enabledCities: cities,
+              });
+            },
+          }, { signal: lifetime.signal });
+        } catch {
+          // Unsupported shape or denied registration — skip this tool only.
+          continue;
+        }
+        registeredTools.add(name);
+        cleanups.push(() => {
+          release(handle);
+          registeredTools.delete(name);
+        });
       }
-      registeredTools.add(name);
-      cleanups.push(() => {
-        release(handle);
-        registeredTools.delete(name);
-      });
-    }
+    }).catch(() => {
+      // Registration is optional when a browser cannot load this chunk.
+    });
     return () => {
       lifetime.abort();
       for (const cleanup of cleanups) cleanup();

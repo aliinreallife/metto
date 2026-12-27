@@ -1,3 +1,4 @@
+import "./motion.css";
 import type { ReactNode } from "react";
 
 // Standalone landing layout: no app header or bottom tab bar — the page

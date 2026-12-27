@@ -138,6 +138,7 @@ async function updateFromLegacyMonolith(
 }
 
 async function updateFromChunks(
+  activeVersion: string,
   manifest: MetroDataManifest,
   deps: ScheduleUpdaterDeps,
 ): Promise<ScheduleUpdate | null> {
@@ -145,39 +146,40 @@ async function updateFromChunks(
   if (!chunks) return null;
   const fetchText = deps.fetchText ?? defaultFetchText;
 
-  // Local chunk hashes: durable entry wins; otherwise the bundled baseline
-  // (when the active dataset IS the bundled copy) lets us skip unchanged
-  // chunks without any extra I/O.
+  // Never mix hashes from a different (possibly corrupt) IndexedDB
+  // entry with the rows that actually won at startup. The bundled build
+  // already knows its own hashes, even on a first visit with no IDB.
   let localHashes: Record<string, StoredChunkMeta> = {};
   let localData: LineScheduleData[] | null = deps.readActiveData?.() ?? null;
-  try {
-    const stored = deps.readStored
-      ? await deps.readStored()
-      : await readActiveSchedule();
-    if (stored?.chunks) localHashes = stored.chunks;
-    if (!localData && stored?.data) {
-      const parsed = parseScheduleDataset(stored.data);
-      if (parsed) localData = parsed;
-    }
-  } catch {
-    // Storage unreadable — download every chunk (still fail-closed below).
-  }
-  if (Object.keys(localHashes).length === 0 && !localData) {
+  if (localData && activeVersion === BUNDLED_SCHEDULE_VERSION) {
     localHashes = BUNDLED_CHUNKS;
+  } else {
+    try {
+      const stored = deps.readStored ? await deps.readStored() : await readActiveSchedule();
+      if (stored?.version === activeVersion && stored.chunks) {
+        localData ??= parseScheduleDataset(stored.data);
+        if (localData) localHashes = stored.chunks;
+      }
+    } catch {
+      // No trusted local data. Download and verify all required chunks.
+    }
   }
   const localByKey = localData ? groupRowsByKey(localData) : new Map<string, LineScheduleData[]>();
 
   const changedKeys = Object.entries(chunks)
     .filter(([key, meta]) => {
       const local = localHashes[key];
-      return !local || !sameHash(local.sha256, meta.sha256);
+      return !localByKey.has(key) || !local || !sameHash(local.sha256, meta.sha256);
     })
     .map(([key]) => key);
   // Same schedule hashes (e.g. only station metadata changed) → nothing to do.
   if (changedKeys.length === 0) return null;
 
   const downloaded = new Map<string, LineScheduleData[]>();
-  const nextHashes: Record<string, StoredChunkMeta> = { ...localHashes };
+  const nextHashes: Record<string, StoredChunkMeta> = {};
+  for (const [key, meta] of Object.entries(chunks)) {
+    nextHashes[key] = { sha256: meta.sha256.toLowerCase(), size: meta.size };
+  }
   for (const key of changedKeys) {
     const meta = chunks[key];
     let text: string;
@@ -198,7 +200,6 @@ async function updateFromChunks(
     // Fail fast per chunk before paying for full assembly.
     if (validateScheduleDataset(rows).length > 0) return null;
     downloaded.set(key, rows as LineScheduleData[]);
-    nextHashes[key] = { sha256: meta.sha256.toLowerCase(), size: meta.size };
   }
 
   // Assemble in manifest order; unchanged keys reuse local rows. A changed
@@ -244,7 +245,7 @@ export async function checkForScheduleUpdate(
     // NOTE: `await` (not bare `return`) so helper rejections land in the
     // catch below — the never-throws guarantee depends on it.
     if (manifest.schedule.chunks) {
-      return await updateFromChunks(manifest, deps);
+      return await updateFromChunks(effective, manifest, deps);
     }
     return await updateFromLegacyMonolith(manifest, deps);
   } catch {

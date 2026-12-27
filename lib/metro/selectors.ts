@@ -231,26 +231,23 @@ export function normalize(input: string): string {
     .trim();
 }
 
+// Station definitions and boarding status are immutable for this build.
+// Sort once, then preserve the old prefix-before-substring ranking.
+function indexStations() {
+  return STATIONS.filter(s => canBoardAtStation(s.id))
+    .sort((a, b) => a.name.en.localeCompare(b.name.en))
+    .map(station => ({ station, en: normalize(station.name.en), fa: normalize(station.name.fa) }));
+}
+let searchIndex: ReturnType<typeof indexStations> | undefined;
+
 export function searchStations(query: string, limit = 30): MetroStation[] {
   const q = normalize(query);
-  // Only boardable stations are valid trip endpoints.
-  const available = STATIONS.filter((s) => canBoardAtStation(s.id));
-  if (!q)
-    return available
-      .slice()
-      .sort((a, b) => a.name.en.localeCompare(b.name.en))
-      .slice(0, limit);
-  const scored: { s: MetroStation; score: number }[] = [];
-  for (const s of available) {
-    const en = normalize(s.name.en);
-    const fa = normalize(s.name.fa);
-    let score = -1;
-    if (en.startsWith(q) || fa.startsWith(q)) score = 0;
-    else if (en.includes(q) || fa.includes(q)) score = 1;
-    if (score >= 0) scored.push({ s, score });
+  const prefix: MetroStation[] = [];
+  const other: MetroStation[] = [];
+  for (const { station, en, fa } of searchIndex ??= indexStations()) {
+    if (en.startsWith(q) || fa.startsWith(q)) prefix.push(station);
+    else if (en.includes(q) || fa.includes(q)) other.push(station);
+    if (prefix.length === limit) break;
   }
-  scored.sort(
-    (a, b) => a.score - b.score || a.s.name.en.localeCompare(b.s.name.en),
-  );
-  return scored.slice(0, limit).map((x) => x.s);
+  return prefix.concat(other).slice(0, limit);
 }

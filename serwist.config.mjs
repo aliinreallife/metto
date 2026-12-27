@@ -4,7 +4,7 @@
 // deterministically precache prerendered HTML + hashed _next/static assets.
 // Docs: https://serwist.pages.dev/docs/next/config
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { serwist } from "@serwist/next/config";
 import { adapterPrecacheEntries, collectPrerenderedAppHtml } from "./scripts/prerendered-html.mjs";
 
@@ -31,6 +31,14 @@ if (htmlSource === "none") {
   throw new Error("serwist.config.mjs: no prerendered App Router HTML found in .next/server/app or .next/server/route-cache");
 }
 
+// First visits can load fonts before the SW controls the page. Include the
+// emitted hashed WOFF2 assets explicitly so the next launch can use them.
+const fonts = readdirSync(".next/static/media")
+  .filter(name => name.endsWith(".woff2"))
+  .sort()
+  .map(name => ({ url: `/_next/static/media/${name}`, revision: null }));
+if (!fonts.length) throw new Error("Missing offline font assets");
+
 export default serwist({
   swSrc: "app/sw.ts",
   swDest: "public/sw.js",
@@ -48,6 +56,7 @@ export default serwist({
   // bootstrap, so precaching every chunk too would duplicate ~5MB. Chunks
   // are cached on demand by the runtime CacheFirst route instead.
   globIgnores: [
+    ".next/static/media/*.woff2",
     // Station and line guide HTML (~194 pages across cities) is cached on demand
     // when visited (versioned runtime cache `metto-guides-*`) instead of bulk
     // precaching every guide on every install and deploy. Unvisited guides fall
@@ -78,6 +87,7 @@ export default serwist({
     "public/data/*",
   ],
   additionalPrecacheEntries: [
+    ...fonts,
     { url: "/manifest.webmanifest", revision: manifestRevision },
     {
       url: "/timetable.worker.js",

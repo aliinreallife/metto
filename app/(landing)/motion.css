@@ -1,0 +1,132 @@
+/* ---------- Welcome station ticker ---------- */
+@keyframes ticker-rtl {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(50%, 0, 0);
+  }
+}
+@keyframes ticker-ltr {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.ticker-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: ticker-ltr 140s linear infinite;
+}
+[dir="rtl"] .ticker-track {
+  animation-name: ticker-rtl;
+}
+.ticker-host:hover .ticker-track,
+.ticker-host:active .ticker-track {
+  animation-play-state: paused;
+}
+
+/* ---------- Train running along the rail (welcome page) ---------- */
+@keyframes run-rail {
+  0% {
+    inset-inline-start: -2%;
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 1;
+  }
+  100% {
+    inset-inline-start: 100%;
+    opacity: 0;
+  }
+}
+.run-rail {
+  animation: run-rail 9s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+@keyframes run-rail-v {
+  0% {
+    top: -6%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 98%;
+    opacity: 0;
+  }
+}
+.run-rail-v {
+  animation: run-rail-v 8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.6);
+  }
+}
+.soft-pulse {
+  animation: soft-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes heart-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  22% {
+    transform: scale(1.18);
+  }
+  40% {
+    transform: scale(1);
+  }
+  58% {
+    transform: scale(1.1);
+  }
+  72% {
+    transform: scale(1);
+  }
+}
+.heart-beat {
+  animation: heart-beat 1.6s ease-in-out infinite;
+}
+
+@keyframes drift-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+.drift-y {
+  animation: drift-y 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track,
+  .run-rail,
+  .run-rail-v,
+  .soft-pulse,
+  .heart-beat,
+  .drift-y {
+    animation: none;
+  }
+}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useConnectivity } from "../offline/use-connectivity";
 import { haversineKm, estimateWalkMinutes } from "../geo";
-import { getWalkingRoute, type WalkResult } from "./repository";
+import type { WalkResult } from "./repository";
 import { walkingKey, type WalkPoint } from "./route";
 import { shouldRequestDirectWalk, type WalkingMetroPlan } from "./request-policy";
 
@@ -16,9 +16,12 @@ export function useWalkingRoute(from: WalkPoint | null | undefined, to: WalkPoin
     let cancelled = false;
     // Avoid sending requests for intermediate selections while a person types/swaps.
     const timer = setTimeout(() => {
-      void getWalkingRoute(from, to, online).then((value) => {
-        if (!cancelled) setResult({ key, online, value });
-      });
+      void import("./repository")
+        .then(({ getWalkingRoute }) => cancelled ? null : getWalkingRoute(from, to, online))
+        .catch(() => null)
+        .then(value => {
+          if (!cancelled) setResult({ key, online, value });
+        });
     }, online ? 350 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
     // Points with the same rounded coordinates are the same walking request.
