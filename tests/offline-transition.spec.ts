@@ -47,3 +47,28 @@ test("Persian fonts and a fresh journey survive a tunnel, reconnect and another 
   await expect(fresh.getByTestId("route-summary-stats")).toContainText("۱۲:۰۱");
   expect(await fresh.getByTestId("route-segment-card").allInnerTexts()).toEqual(expectedLegs);
 });
+
+test("local station search works while the first timetable download is stalled", async ({ context, page }) => {
+  let stalled = false;
+  let release!: () => void;
+  const resumed = new Promise<void>(resolve => { release = resolve; });
+  await context.route("**/schedule-data.json", async route => {
+    stalled = true;
+    await resumed;
+    await route.continue();
+  });
+  try {
+    await page.goto("/route", { waitUntil: "domcontentloaded" });
+    await expect.poll(() => stalled).toBe(true);
+    await page.getByRole("button", { name: "مبدأ", exact: true }).first().click();
+    await page.getByRole("combobox", { name: "ایستگاه یا نام مکان…", exact: true }).first().fill("تج");
+    await page.getByRole("listbox").getByRole("option", { name: /تجریش/ }).first().click();
+    await expect(page).toHaveURL(/from=tajrish/);
+  } finally {
+    release();
+  }
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await context.setOffline(true);
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
+  await expect(page).toHaveURL(/from=tajrish/);
+});
