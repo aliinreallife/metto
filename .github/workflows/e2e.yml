@@ -188,7 +188,16 @@ jobs:
         env:
           VERCEL_TRUSTED_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: pnpm exec playwright test --grep-invert "@local-only" --shard=${{ matrix.shard }}/3
+          PREVIEW_SHARD: ${{ matrix.shard }}
+        run: node tests/run-preview.mjs
+
+      - name: Save test timing and outcome history
+        if: always() && hashFiles('preview-results-*.json') != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: preview-results-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          retention-days: 30
+          path: preview-results-*.json
 
       - name: Upload failure artifacts
         if: failure()

@@ -1,3 +1,4 @@
+import { CONNECTIVITY_LAST_ONLINE_KEY } from "../lib/offline/connectivity-store";
 import { expect } from "@playwright/test";
 import { networkSafeTest as test } from "./helpers/walking";
 import AxeBuilder from "@axe-core/playwright";
@@ -377,6 +378,10 @@ test.describe("a11y quick wins", () => {
         page.evaluate(() => document.documentElement.dir),
       ).toBe("rtl");
 
+      // The static header can be visible before the provider has mounted.
+      // A completed mount probe confirms the app is handling interactions.
+      await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key),
+        CONNECTIVITY_LAST_ONLINE_KEY)).toBeTruthy();
       const langToggle = page.getByRole("button", {
         name: /تغییر زبان|Toggle language/,
       });

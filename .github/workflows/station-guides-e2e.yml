@@ -60,7 +60,7 @@ jobs:
         run: pnpm exec playwright test tests/route-startup.spec.ts tests/offline.spec.ts tests/offline-transition.spec.ts tests/connectivity.spec.ts
 
       - name: Test station pages, sitelinks and offline fallback
-        run: pnpm exec playwright test tests/station-seo.spec.ts tests/sitelinks-seo.spec.ts
+        run: pnpm exec playwright test tests/station-seo.spec.ts tests/sitelinks-seo.spec.ts tests/station-guide-navigation.spec.ts tests/station-directory.spec.ts
 
       - name: Regression checks for app shell, accessibility, city switching and offline navigation
         run: pnpm exec playwright test tests/landing.spec.ts tests/multi-city.spec.ts tests/a11y.spec.ts tests/bazaar-readiness.spec.ts tests/offline-nav.spec.ts
