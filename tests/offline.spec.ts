@@ -81,6 +81,9 @@ async function expectRouteResult(page: Page) {
 
 test.describe("metto offline PWA", () => {
   test.beforeEach(async ({ context }) => {
+    // A visible arrival requires daytime service. Keep the same service
+    // instant on every new page, including post-upgrade and cold launches.
+    await context.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
     // Tehran coordinate for geolocation-dependent paths.
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 35.6892, longitude: 51.389 });
