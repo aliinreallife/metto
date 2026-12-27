@@ -1,0 +1,61 @@
+name: Request preview verification for Metto PR 292
+on:
+  push:
+    branches: ["qa/verify-preview-292"]
+    paths: [".github/workflows/verify-preview-292.yml"]
+permissions: {}
+jobs:
+
+  inventory:
+    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    env:
+      VERCEL_ENV: preview
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+        with:
+          ref: 022b627945e3f43dfabd31920ddb9a0c5f1d92b3
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compare title and project multisets including local-only checks
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 3051d138e6e3e96b746f4176db04df71e2a85d04
+          inventory() {
+            pnpm exec playwright test --list --reporter=list | sed -n -E 's/^ +([^ ]+) › .+\.spec\.ts:[0-9]+:[0-9]+ › /\1 /p' | LC_ALL=C sort
+          }
+          inventory > /tmp/candidate
+          git restore --source=3051d138e6e3e96b746f4176db04df71e2a85d04 --worktree tests
+          inventory > /tmp/baseline
+          git restore --source=HEAD --worktree tests
+          wc -l /tmp/baseline /tmp/candidate
+          test "$(wc -l </tmp/baseline)" -ge 246
+          diff -u /tmp/baseline /tmp/candidate
+          pnpm exec playwright test --list --grep-invert '@local-only' --reporter=./tests/preview-plan.ts
+          node -e 'const g=require("./preview-plan.json"); console.log(g.map(x=>[x.seconds,x.ids.length])); if(new Set(g.flatMap(x=>x.ids)).size!==246) process.exit(1)'
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - name: Stress the city switch and real worker recovery
+        run: |
+          pnpm start > /tmp/server.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/route >/dev/null; then break; fi
+            sleep 2
+          done
+          pnpm exec playwright test tests/station-guide-navigation.spec.ts tests/a11y.spec.ts tests/multi-city.spec.ts tests/isfahan-preview.spec.ts tests/connectivity.spec.ts tests/offline-nav.spec.ts --grep 'offline visited guide navigation|WebMCP stays available|syncs <html>|preview cities use normal|visible-only retry|cold query|endpoint is never cached' --repeat-each=3
