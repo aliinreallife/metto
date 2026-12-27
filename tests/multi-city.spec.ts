@@ -1,3 +1,4 @@
+import { CONNECTIVITY_LAST_ONLINE_KEY } from "../lib/offline/connectivity-store";
 import { expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { deploymentCityCounts, pickCityStation } from "./helpers/city-stations";
@@ -241,6 +242,10 @@ test("WebMCP stays available with city-aware tools across city changes", async (
   });
   const expected = ["find_nearby", "get_route", "get_station", "list_stations"];
   await expect.poll(names).toEqual(expected);
+  // navigateLocalFirst intentionally replaces the document while checking
+  // reachability. This test exercises online, same-document registration.
+  await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key),
+    CONNECTIVITY_LAST_ONLINE_KEY)).toBeTruthy();
   const originalDocument = await page.evaluateHandle(() => document);
   for (const city of ["Mashhad", "Tehran"]) {
     await page.getByRole("combobox", { name: "Choose city" }).click();
