@@ -5,57 +5,26 @@ on:
     paths: [".github/workflows/verify-preview-292.yml"]
 permissions: {}
 jobs:
-
-  inventory:
+  dispatch:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     permissions:
+      actions: write
       contents: read
-    timeout-minutes: 20
-    env:
-      VERCEL_ENV: preview
+      statuses: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      - name: Run the existing manual preview check on the verified test branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          ref: 3061505b9172cee9899a433c576de613a1cb6f36
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Compare title and project multisets including local-only checks
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin 3051d138e6e3e96b746f4176db04df71e2a85d04
-          inventory() {
-            pnpm exec playwright test --list --reporter=list | sed -n -E 's/^ +([^ ]+) › .+\.spec\.ts:[0-9]+:[0-9]+ › /\1 /p' | LC_ALL=C sort
-          }
-          inventory > /tmp/candidate
-          git restore --source=3051d138e6e3e96b746f4176db04df71e2a85d04 --worktree tests
-          inventory > /tmp/baseline
-          git restore --source=HEAD --worktree tests
-          wc -l /tmp/baseline /tmp/candidate
-          test "$(wc -l </tmp/baseline)" -ge 246
-          diff -u /tmp/baseline /tmp/candidate
-          pnpm exec playwright test --list --grep-invert '@local-only' --reporter=./tests/preview-plan.ts
-          node -e 'const g=require("./preview-plan.json"); console.log(g.map(x=>[x.seconds,x.ids.length])); if(new Set(g.flatMap(x=>x.ids)).size!==246) process.exit(1)'
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm build
-      - name: Stress the city switch and real worker recovery
-        run: |
-          pnpm start > /tmp/server.log 2>&1 &
-          for i in $(seq 1 90); do
-            if curl -fsS http://127.0.0.1:3000/route >/dev/null; then break; fi
-            sleep 2
-          done
-          pnpm exec playwright test tests/isfahan-preview.spec.ts tests/connectivity.spec.ts tests/offline-nav.spec.ts --grep 'preview cities use normal|visible-only retry|cold query|endpoint is never cached' --repeat-each=3
+          script: |
+            const ref = 'test/preview-ci';
+            const sha = '3061505b9172cee9899a433c576de613a1cb6f36';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/CN7ca2gUQnm24uPgaSf3ocwb2ibj' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-test-preview-ci-ali-46bb.vercel.app' }
+            });
