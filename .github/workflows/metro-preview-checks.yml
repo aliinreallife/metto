@@ -19,11 +19,11 @@ jobs:
         with:
           script: |
             const ref = 'fix/install-offline';
-            const sha = '15c14353e5a9ac29bf91b645627a93f22f57f573';
+            const sha = '075756e6c6f15e645a875966feb9cf350be0d570';
             const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
             if (branch.commit.sha !== sha) throw Error("The PR head moved");
             const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/5LJUGDHmpwX4gsZ3v7xnSE1QHLoE' && s.state === 'success')) throw Error("Expected preview not ready");
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/FfiMRUWvu6knxf2Um59FCNW3hcy9' && s.state === 'success')) throw Error("Expected preview not ready");
             await github.rest.actions.createWorkflowDispatch({
               ...context.repo, workflow_id: 'e2e.yml', ref,
               inputs: { base_url: 'https://metto-git-fix-install-offline-ali-46bb.vercel.app' }
