@@ -5,74 +5,26 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  visuals:
+  dispatch:
+    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     permissions:
+      actions: write
       contents: read
-    timeout-minutes: 20
-    env:
-      VERCEL_ENV: preview
+      statuses: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      - name: Run the existing manual preview check on the verified planner branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          ref: 02d44b4380f44a00665857c658fee1e10ff4f7f6
-          path: candidate
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 8116b4a891454f91ad6d3fa43c28544190b90f7c
-          path: baseline
-          persist-credentials: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-        with:
-          package_json_file: candidate/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: candidate/.nvmrc
-          cache: pnpm
-          cache-dependency-path: candidate/pnpm-lock.yaml
-
-
-      - run: |
-          set -euo pipefail
-          for dir in candidate baseline; do
-            (cd "$dir" && pnpm install --frozen-lockfile && pnpm build)
-          done
-          (cd baseline && pnpm start -p 3100) >/tmp/base.log 2>&1 &
-          cd candidate
-          pnpm exec playwright install --with-deps chromium
-          pnpm start -p 3200 >/tmp/new.log 2>&1 &
-          for port in 3100 3200; do curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:$port/route >/dev/null; done
-          node <<'JS'
-          const {chromium}=require('@playwright/test');
-          (async()=>{
-            const browser=await chromium.launch();
-            let mismatches=0;
-            for(const [width,height,colorScheme] of [[390,844,'dark'],[1440,900,'light']]) for(const lang of ['fa','en']) for(const trip of [false,true]) {
-              const images=[];
-              for(const port of [3100,3200]){
-                const page=await browser.newPage({viewport:{width,height},colorScheme,reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
-                await page.clock.setFixedTime(new Date('2026-12-20T07:30:00Z'));
-                await page.goto('http://127.0.0.1:'+port+'/route?lang='+lang+(trip?'&from=tajrish&to=tehran-sadeghiyeh':''));
-                await page.locator('html[lang="'+lang+'"] [data-testid="offline-status"][data-phase="ready"]').waitFor({state:'attached',timeout:60000});
-                await page.locator('header a[href="/#install"]').waitFor();
-                await page.getByTestId(trip?'route-segment-card':'same-station-notice').nth(trip?1:0).waitFor();
-                await page.evaluate(()=>document.fonts.ready.then(()=>true));
-                images.push(await page.screenshot({animations:'disabled'}));
-                await page.close();
-              }
-              console.log('Pixels',width,lang,trip,images[0].equals(images[1]));
-              if(!images[0].equals(images[1]))mismatches++;
-            }
-            await browser.close();
-            if(mismatches)process.exitCode=1;
-          })().catch(e=>{console.error(e);process.exit(1)});
-          JS
-          pnpm start -p 3000 >/tmp/repeat.log 2>&1 &
-          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/route >/dev/null
-          pnpm exec playwright test tests/offline.spec.ts tests/install-state.spec.ts tests/map-route-controls.spec.ts tests/offline-transition.spec.ts --grep 'upgrading from an existing|installed Android|normal browser|station dot click|repeated tunnel' --repeat-each=3
+          script: |
+            const ref = 'fix/install-offline';
+            const sha = '02d44b4380f44a00665857c658fee1e10ff4f7f6';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/CK5Ce6CDMaXGTMxuyLS7r7uRsALw' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-fix-install-offline-ali-46bb.vercel.app' }
+            });
