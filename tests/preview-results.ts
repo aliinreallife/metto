@@ -9,7 +9,7 @@ export default class PreviewResults implements Reporter {
     this.suite = suite;
   }
 
-  onEnd(result: FullResult) {
+  async onEnd(result: FullResult) {
     const shard = Number(process.env.PREVIEW_SHARD);
     const plan = JSON.parse(readFileSync("preview-plan.json", "utf8"))[shard - 1];
     const tests = this.suite.allTests();
