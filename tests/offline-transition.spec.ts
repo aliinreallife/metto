@@ -71,3 +71,36 @@ test("local station search works while the first timetable download is stalled",
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
   await expect(page).toHaveURL(/from=tajrish/);
 });
+
+test("repeated tunnel outages with a false online signal preserve both legs under latency", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
+  await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh");
+  const status = page.getByTestId("offline-status");
+  await expect(status).toHaveAttribute("data-phase", "ready", { timeout: 60000 });
+  const legs = page.getByTestId("route-segment-card");
+  await expect(legs).toHaveCount(2);
+  const original = await legs.allInnerTexts();
+  // A VPN can drop the reachability probe without any browser offline event.
+  // Inject faults only at the probe boundary, leaving SW and timetable intact.
+  await page.evaluate(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url, location.href).pathname === "/api/connectivity") {
+        await new Promise(resolve => setTimeout(resolve, 650));
+        if (document.documentElement.dataset.tunnel === "closed") throw new TypeError("Network unavailable");
+      }
+      return fetch(input, init);
+    };
+  });
+  for (const offline of [true, false, true, false]) {
+    await page.evaluate(block => {
+      document.documentElement.dataset.tunnel = block ? "closed" : "open";
+      window.dispatchEvent(new Event("pageshow"));
+    }, offline);
+    await expect(status).toHaveAttribute("data-phase", offline ? "offline-ready" : "ready");
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+    await expect(page.getByTestId("route-summary-stats")).toContainText("۱۲:۰۱");
+    expect(await legs.allInnerTexts()).toEqual(original);
+  }
+});

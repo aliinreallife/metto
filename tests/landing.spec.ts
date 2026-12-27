@@ -162,6 +162,7 @@ test.describe("old-link redirects", () => {
   test("old share link /?from&to opens the route on /route", async ({
     page,
   }) => {
+    await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
     await page.goto("/?from=tajrish&to=tehran-sadeghiyeh", {
       waitUntil: "domcontentloaded",
     });

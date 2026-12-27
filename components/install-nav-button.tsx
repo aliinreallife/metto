@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Download, Share, X } from "lucide-react";
 import { IosInstallGuide } from "@/components/ios-install-guide";
 import type { Lang } from "@/lib/i18n";
-import { isTwaPackageInstalled } from "@/lib/twa";
+import { isAndroidTwaSync, isTwaPackageInstalled } from "@/lib/twa";
 import {
   isIosDevice,
   isStandaloneDisplay,
@@ -19,6 +19,8 @@ export type InstallHeaderAction = "landing-install" | "ios-guide";
 export function resolveInstallHeaderAction(isIos: boolean): InstallHeaderAction {
   return isIos ? "ios-guide" : "landing-install";
 }
+
+const installSession = "metto.install.completed";
 
 type Props = {
   label: string;
@@ -57,14 +59,23 @@ export function InstallNavButton({
     );
 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only platform/standalone detection; an initializer would hydrate different markup.
-    setIsStandalone(standalone);
-    setPlatform(ios ? "ios" : "other");
+    setIsStandalone(standalone || isAndroidTwaSync());
+    try {
+      if (sessionStorage.getItem(installSession) === "1") setInstalled(true);
+    } catch { /* Storage is optional in private windows. */ }
 
-    const onInstalled = () => setInstalled(true);
+    const onInstalled = () => {
+      setInstalled(true);
+      try { sessionStorage.setItem(installSession, "1"); } catch { /* optional */ }
+    };
     window.addEventListener("appinstalled", onInstalled);
 
+    // Keep the existing invisible slot until package detection settles.
+    // A remount must never expose an actionable link during the probe.
     void isTwaPackageInstalled().then((hit) => {
-      if (!cancelled && hit) setTwaInstalled(true);
+      if (cancelled) return;
+      setTwaInstalled(hit);
+      setPlatform(ios ? "ios" : "other");
     });
 
     return () => {

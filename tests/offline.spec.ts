@@ -81,6 +81,9 @@ async function expectRouteResult(page: Page) {
 
 test.describe("metto offline PWA", () => {
   test.beforeEach(async ({ context }) => {
+    // A visible arrival requires daytime service. Keep the same service
+    // instant on every new page, including post-upgrade and cold launches.
+    await context.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
     // Tehran coordinate for geolocation-dependent paths.
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 35.6892, longitude: 51.389 });
@@ -273,16 +276,13 @@ test.describe("metto offline PWA", () => {
     async function assertStackedTopToBottom() {
       // Every visible card in the top stack must sit fully below the
       // previous one (2px tolerance for subpixel rounding).
-      const boxes: Array<{ y: number; height: number }> = [];
-      for (const testid of ["map-offline-banner", "map-place-card"]) {
-        const loc = page.getByTestId(testid);
-        const count = await loc.count();
-        for (let i = 0; i < count; i++) {
-          const box = await loc.nth(i).boundingBox();
-          // Only consider actually rendered cards.
-          if (box && box.height > 0) boxes.push(box);
-        }
-      }
+      // Measure one rendered frame. Separate browser round trips can mix
+      // coordinates from before and after the notice changes height.
+      const boxes = await page.locator('[data-testid="map-offline-banner"], [data-testid="map-place-card"]')
+        .evaluateAll(nodes => nodes.map(node => {
+          const { y, height } = node.getBoundingClientRect();
+          return { y, height };
+        }).filter(box => box.height > 0));
       // Order top-to-bottom as they appear in the stack.
       boxes.sort((a, b) => a.y - b.y);
       expect(boxes.length).toBeGreaterThanOrEqual(2);
@@ -395,6 +395,12 @@ test.describe("metto offline PWA", () => {
     await page.goto("/route", { waitUntil: "domcontentloaded" });
     await waitForOfflineReady(page);
 
+    await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+    await expectRouteResult(page);
+    const savedTrip = (client: Page) => client.evaluate(() =>
+      [localStorage.getItem("route.from"), localStorage.getItem("route.to")]);
+    await expect.poll(() => savedTrip(page)).toEqual([ORIGIN_ID, DEST_ID]);
+
     // Seed caches simulating an older production install (bulk-precached guides
     // inside Serwist's precache, an obsolete build-scoped guide cache, legacy
     // metto-v3, and a guide entry in metto-pages).
@@ -439,6 +445,7 @@ test.describe("metto offline PWA", () => {
 
       const page2 = await reopenAfterUpdate(page);
 
+      await expect.poll(() => savedTrip(page2)).toEqual([ORIGIN_ID, DEST_ID]);
       // Confirm stale guide caches and removed precache entries were purged.
       const audit = await page2.evaluate(async () => {
         const names = await caches.keys();
@@ -493,6 +500,9 @@ test.describe("metto offline PWA", () => {
       try {
         await page2.close();
         const offlinePage = await context.newPage();
+        await offlinePage.goto("/route", { waitUntil: "domcontentloaded" });
+        await expectRouteResult(offlinePage);
+        expect(await savedTrip(offlinePage)).toEqual([ORIGIN_ID, DEST_ID]);
         await offlinePage.goto(`/route?from=${ORIGIN_ID}&to=${DEST_ID}`, { waitUntil: "domcontentloaded" });
         await expectRouteResult(offlinePage);
         await offlinePage.goto("/tehran/stations/tajrish?lang=en", { waitUntil: "domcontentloaded" });
