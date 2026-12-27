@@ -4,10 +4,10 @@ import { haversineKm } from "../../lib/geo";
 import type { Lang } from "../../lib/i18n";
 import { mockWalkingApi } from "./walking";
 
-export constNOW = new Date("2026-09-07T10:00:00+03:30").getTime();
-export constmapUrl = (offset = 0) => `/map?from=chitgar&to=chitgar&op=${(35.7265 + offset).toFixed(5)},51.24270,Origin&dp=${(35.7300 + offset).toFixed(5)},51.24900,Destination`;
+export const NOW = new Date("2026-09-07T10:00:00+03:30").getTime();
+export const mapUrl = (offset = 0) => `/map?from=chitgar&to=chitgar&op=${(35.7265 + offset).toFixed(5)},51.24270,Origin&dp=${(35.7300 + offset).toFixed(5)},51.24900,Destination`;
 
-export async functionaccessible(page: Page, selector?: string) {
+export async function accessible(page: Page, selector?: string) {
   const builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]);
   if (selector) builder.include(selector);
   const results = await builder.analyze();
@@ -15,7 +15,7 @@ export async functionaccessible(page: Page, selector?: string) {
     .map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 }
 
-export async functionprepare(page: Page, lang: Lang = "en") {
+export async function prepare(page: Page, lang: Lang = "en") {
   await page.clock.setFixedTime(new Date(NOW));
   await page.addInitScript((language) => {
     localStorage.setItem("lang", language);
@@ -23,7 +23,7 @@ export async functionprepare(page: Page, lang: Lang = "en") {
   }, lang);
 }
 
-export async functionstreetFixture(page: Page) {
+export async function streetFixture(page: Page) {
   const calls: string[] = [];
   await mockWalkingApi(page, (url: string) => {
     calls.push(url);
@@ -40,7 +40,7 @@ export async functionstreetFixture(page: Page) {
   return calls;
 }
 
-export async functionpreparedOffline(page: Page) {
+export async function preparedOffline(page: Page) {
   const status = page.getByTestId("offline-status");
   await expect.poll(() => status.getAttribute("data-phase"), { timeout: 60_000 }).toMatch(/^(ready|offline-ready)$/);
 }
