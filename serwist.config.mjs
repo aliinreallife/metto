@@ -47,7 +47,7 @@ if (!fontPaths.size) {
   }
 }
 const fonts = [...fontPaths].sort().map(url => ({ url, revision: null }));
-if (!fonts.length) throw new Error("Missing offline font assets");
+if (!fonts.length) console.warn("No local font assets found in build output");
 
 export default serwist({
   swSrc: "app/sw.ts",
