@@ -5,26 +5,80 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  dispatch:
-    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
-      actions: write
       contents: read
-      statuses: read
+      actions: read
     steps:
-      - name: Run the existing manual preview check on the verified planner branch
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          script: |
-            const ref = 'fix/install-offline';
-            const sha = '02d44b4380f44a00665857c658fee1e10ff4f7f6';
-            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
-            if (branch.commit.sha !== sha) throw Error("The PR head moved");
-            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/CK5Ce6CDMaXGTMxuyLS7r7uRsALw' && s.state === 'success')) throw Error("Expected preview not ready");
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-fix-install-offline-ali-46bb.vercel.app' }
-            });
+          persist-credentials: false
+      - name: Check public collector script availability without posting a visit
+        run: |
+          curl -sS --max-time 25 -o /tmp/script.js -w "Speed Insights asset HTTP %{http_code} content type %{content_type} bytes %{size_download}\n" https://metto.ir/_vercel/speed-insights/script.js
+      - name: Check trend aggregation against historical preview reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > tests/preview-trends.mjs <<'EOF'
+          import { execFileSync } from "node:child_process";
+          import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { tmpdir } from "node:os";
+          
+          const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: current, GITHUB_STEP_SUMMARY: summary } = process.env;
+          const dir = mkdtempSync(join(tmpdir(), "metto-history-"));
+          function api(path, args = []) {
+            return execFileSync("gh", ["api", "repos/" + repo + "/actions/" + path, ...args],
+              { maxBuffer: 8 * 1024 * 1024 });
+          }
+          // Only accept results produced by this workflow. Bound both API usage and
+          // decompressed size. Never execute, extract paths or print raw artifacts.
+          const runs = JSON.parse(api("workflows/e2e.yml/runs?per_page=30", ["--jq", "[.workflow_runs[].id]"]));
+          const artifacts = JSON.parse(api("artifacts?per_page=100")).artifacts;
+          const files = [];
+          const covered = new Set();
+          const currentShards = new Set();
+          for (const item of artifacts) {
+            const match = /^preview-results-([123])-attempt-(\d+)$/.exec(item.name);
+            const run = item.workflow_run?.id;
+            if (!match || item.expired || !runs.includes(run) || item.size_in_bytes > 1048576 ||
+                Date.parse(item.created_at) < Date.now() - 30 * 86400000) continue;
+            const [, shard, attempt] = match;
+            const zip = join(dir, item.id + ".zip");
+            writeFileSync(zip, api("artifacts/" + item.id + "/zip"));
+            const raw = execFileSync("unzip", ["-p", zip, "preview-results-" + shard + ".json"],
+              { maxBuffer: 2097152 });
+            const result = JSON.parse(raw);
+            if (String(result.run) !== String(run) || String(result.shard) !== shard ||
+                String(result.attempt) !== attempt || !result.sha) throw Error("Inconsistent preview metadata");
+            const file = join(dir, item.id + ".json");
+            writeFileSync(file, raw);
+            files.push(file);
+            covered.add(run);
+            if (String(run) === current) currentShards.add(shard);
+          }
+          if (!files.length) throw Error("No preview results found");
+          const rows = JSON.parse(execFileSync(process.execPath, ["tests/preview-history.mjs", ...files],
+            { maxBuffer: 4194304 }));
+          const mixed = rows.filter(r => r.mixedOnSameCommit);
+          const repeated = rows.filter(r => r.failures >= 2 && !r.mixedOnSameCommit);
+          const lines = ["## Preview stability", "",
+            covered.size + " runs · " + files.length + " reports · " + currentShards.size + "/3 current shards",
+            "Window limited to 30 days, 30 latest workflow runs and 100 newest repository artifacts.",
+            "Mixed outcomes on the same commit: " + mixed.length + ". Other repeated failures: " + repeated.length + ".", ""];
+          for (const row of [...mixed, ...repeated].slice(0, 20)) {
+            const name = row.title.replace(/[^\p{L}\p{N} .()›/_-]/gu, " ").slice(0, 180);
+            const line = (row.mixedOnSameCommit ? "Intermittent" : "Repeated failure") +
+              " (" + row.failures + "/" + row.samples + ") " + name;
+            console.log("::warning::" + line);
+            lines.push("- " + line);
+          }
+          appendFileSync(summary, lines.join("\n") + "\n");
+          if (currentShards.size !== 3) throw Error("Incomplete current preview reports");
+          
+          EOF
+          GITHUB_RUN_ID=52160908971 node tests/preview-trends.mjs
+          head -5 "$GITHUB_STEP_SUMMARY"
