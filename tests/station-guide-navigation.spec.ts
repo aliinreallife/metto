@@ -164,9 +164,18 @@ test("offline visited guide navigation and timetable interactions remain usable 
   await expect(page.getByRole("heading", { name: "Tehran Metro Line 1" })).toBeVisible();
   await page.getByTestId("line-station-timeline").locator('a[href="/tehran/stations/tajrish?lang=en"]').click();
   await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
-  await page.getByRole("link", { name: "Route to this station", exact: true }).click();
-  await expect(page).toHaveURL(/\/route\?to=tajrish&lang=en/);
+  // The planner synchronizes the address to trip-only parameters on mount.
+  // Observe the full English deep link at commit, before that rewrite.
+  const routeLink = page.getByRole("link", { name: "Route to this station", exact: true });
+  await expect(routeLink).toHaveAttribute("href", "/route?to=tajrish&lang=en");
+  await Promise.all([
+    page.waitForURL(/\/route\?to=tajrish&lang=en/, { waitUntil: "commit", timeout: 20_000 }),
+    routeLink.click(),
+  ]);
   await expect(page.locator("#dest-combobox")).toBeVisible();
+  await expect(page.locator("#dest-combobox")).toContainText("Tajrish");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  expect(new URL(page.url()).searchParams.get("to")).toBe("tajrish");
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Tajrish Metro Station" })).toBeVisible();
   await page.getByRole("link", { name: "Show on Metto map", exact: true }).click();
