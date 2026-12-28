@@ -14,26 +14,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: fc66cf8694e74e84b9fbf7572297281230dac4d7
+          ref: 5d64feecaeaab4c96433918bafd216ea815b7997
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - name: Resolve the queue and Web Push dependencies without running package scripts
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium >/tmp/chromium.log
+      - run: pnpm build
+      - name: Exercise ride alerts in a shipping build
         run: |
-          pnpm add --lockfile-only --ignore-scripts --save-exact @vercel/queue web-push
-          pnpm add --lockfile-only --ignore-scripts --save-exact --save-dev @types/web-push
-          pnpm install --frozen-lockfile --ignore-scripts
-          git diff --stat
-          git diff -- package.json
-          mkdir deps
-          cp package.json pnpm-lock.yaml deps/
-          cp node_modules/@types/web-push/index.d.ts deps/web-push-types.txt
-          find node_modules/@vercel/queue/dist -name '*.d.ts' -exec cat '{}' + >deps/queue-types.txt
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: metto-push-deps
-          path: deps/
-          retention-days: 1
+          pnpm start >/tmp/metto.log 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/route >/dev/null
+          pnpm exec playwright test tests/ride-alerts.spec.ts tests/ride-push.spec.ts tests/bazaar-readiness.spec.ts
