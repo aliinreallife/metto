@@ -23,6 +23,7 @@ jobs:
         run: gh run download 52238175736 --name Metto-Ride-Preview
       - name: Check Android 14 using the existing build
         run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$USER" /dev/kvm
           image='system-images;android-34;default;x86_64'
           sdkmanager "$image" emulator platform-tools > /tmp/install.log
