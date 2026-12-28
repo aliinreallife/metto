@@ -204,12 +204,14 @@ export function RoutePanel({
   route,
   lang,
   plan,
+  previewApk,
   afterStats,
 }: {
   route: RouteResult;
   lang: Lang;
   /** Advanced time plan that produced this route (absent for "now"). */
   plan?: { mode: "depart" | "arrive"; atMs: number };
+  previewApk?: boolean;
   /** Optional content placed immediately below the three route summary cards. */
   afterStats?: ReactNode;
 }) {
@@ -290,7 +292,7 @@ export function RoutePanel({
       note={route.legTiming.includes("estimated") ? t.fallbackTimeNote : t.timeNote}
       afterStats={<>
         {afterStats}
-        {!scheduleLoading && <RideControls lang={lang} stops={rideStops(route, name)} />}
+        {!scheduleLoading && <RideControls lang={lang} previewApk={previewApk} stops={rideStops(route, name)} />}
       </>}>
       {eramAvoidance && (
         <aside data-testid="eram-route-explanation" aria-label={isFa ? "دلیل پیشنهاد مسیر" : "Why this route"} className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3.5 py-3 text-foreground">

@@ -41,14 +41,27 @@ jobs:
       - name: Boot Android 15 and check offline alarm delivery with the screen off
         timeout-minutes: 10
         run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$USER" /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager 'platform-tools' 'emulator' "$image" >/dev/null
-          echo no | avdmanager create avd -n ride -k "$image" --force
-          "$ANDROID_HOME/emulator/emulator" -avd ride -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/ride-boot.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          adb wait-for-device
-          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n ride -k "$image" --force -p "$ANDROID_AVD_HOME/ride.avd"
+          test -e "$ANDROID_AVD_HOME/ride.ini" || printf "avd.ini.encoding=UTF-8\npath=%s/ride.avd\ntarget=android-35\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/ride.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd ride -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -no-metrics -memory 2048 > /tmp/ride-boot.log 2>&1 &
+          pid=$!
+          trap 'grep -E "ERROR|FATAL|PANIC" /tmp/ride-boot.log || true; adb emu kill || true' EXIT
+          for i in $(seq 1 90); do
+            kill -0 $pid || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
           adb shell input keyevent 82
           adb install Metto-Ride-Preview.apk
-          python3 android/check-ride.py
+          timeout 90 python3 android/check-ride.py || {
+            adb shell dumpsys notification --noredact | grep -E 'ir.metto.app.ridepreview|android.title|android.text' | cut -c1-220 | tail -24
+            adb logcat -b crash -d | tail -25
+            exit 1
+          }

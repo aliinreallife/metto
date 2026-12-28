@@ -9,7 +9,9 @@ type Message = { title: string; body: string; fa: boolean; finished: boolean };
 const key = "metto.ride.v1";
 
 function chime(audio?: AudioContext) {
-  if (!audio || audio.state !== "running") return false;
+  // The first leg can be under two minutes. A new context may still be
+  // resuming from the tap. Queue its tones now so it can play immediately.
+  if (!audio || audio.state === "closed") return false;
   try {
     for (const offset of [0, 0.36]) {
       const tone = audio.createOscillator();
@@ -44,6 +46,7 @@ export function RideHost() {
     let timer = 0;
     let audio: AudioContext | undefined;
     let session: Session | undefined;
+    let transferShownUntil = 0;
     function save() {
       try {
         if (session) sessionStorage.setItem(key, JSON.stringify(session));
@@ -55,6 +58,7 @@ export function RideHost() {
     function stop() {
       clearTimeout(timer);
       session = undefined;
+      transferShownUntil = 0;
       save();
       show(null);
       void audio?.close().catch(() => {});
@@ -72,6 +76,11 @@ export function RideHost() {
       if (!stops[i] || elapsed < -30) return stop();
       const delay = (alertDelay(stops, i) - elapsed) * 1000;
       if (delay > 0) {
+        const remaining = transferShownUntil - Date.now();
+        if (remaining > 0) {
+          timer = window.setTimeout(tick, Math.min(delay, remaining));
+          return;
+        }
         const title = test ? (fa ? "آزمایش هشدار" : "Testing alert")
           : (fa ? "هشدار سفر فعال است" : "Ride alerts on");
         const body = test ? (fa ? "۱۰ ثانیه صبر کنید." : "Wait 10 seconds.")
@@ -91,6 +100,7 @@ export function RideHost() {
       if (finished) {
         timer = window.setTimeout(stop, 45000);
       } else {
+        transferShownUntil = Date.now() + 45000;
         const untilNext = (alertDelay(stops, i + 1) - elapsed) * 1000;
         timer = window.setTimeout(tick, Math.min(45000, Math.max(1, untilNext)));
       }
@@ -132,7 +142,12 @@ export function RideHost() {
       const saved = sessionStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.stops) && Number.isFinite(parsed.started)) { session = parsed; tick(); }
+        if (Array.isArray(parsed.stops) && Number.isFinite(parsed.started) &&
+            Number.isInteger(parsed.index) && parsed.index >= 0 && parsed.index < parsed.stops.length &&
+            parsed.stops.every((stop: RidePlan["stops"][number]) => Number.isFinite(stop.seconds) && typeof stop.station === "string")) {
+          session = parsed;
+          tick();
+        } else stop();
       }
     } catch { stop(); }
     return () => {

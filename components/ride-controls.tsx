@@ -6,7 +6,7 @@ import { isAndroidTwaSync } from "@/lib/twa";
 import type { Lang } from "@/lib/i18n";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
 
-export function RideControls({ lang, stops, demo = false }: { lang: Lang; stops: StopAlert[]; demo?: boolean }) {
+export function RideControls({ lang, stops, demo = false, previewApk = false }: { lang: Lang; stops: StopAlert[]; demo?: boolean; previewApk?: boolean }) {
   const fa = lang === "fa";
   const [native, setNative] = useState(false);
   const [android, setAndroid] = useState(false);
@@ -15,21 +15,19 @@ export function RideControls({ lang, stops, demo = false }: { lang: Lang; stops:
     const sync = () => setActive(document.documentElement.dataset.mettoRide === "on");
     function detectPlatform() {
       const twa = isAndroidTwaSync();
-      setNative(twa);
+      setNative(twa || (previewApk && /Android/i.test(navigator.userAgent)));
       setAndroid(twa || /Android/i.test(navigator.userAgent));
     }
     detectPlatform();
     sync();
     window.addEventListener("metto:ride-state", sync);
     return () => window.removeEventListener("metto:ride-state", sync);
-  }, []);
+  }, [previewApk]);
   if (!stops.length || active) return null;
   function begin(selected: StopAlert[]) {
     const plan: RidePlan = { stops: selected, lang, test: demo };
     if (native) {
-      const entry = performance.getEntriesByType("navigation")[0];
-      const preview = !!entry && new URL(entry.name).searchParams.get("rideApk") === "1";
-      window.location.href = androidRideUrl(plan, preview);
+      window.location.href = androidRideUrl(plan, previewApk);
       return;
     }
     window.dispatchEvent(new CustomEvent("metto:ride", { detail: plan }));
@@ -57,9 +55,9 @@ export function RideControls({ lang, stops, demo = false }: { lang: Lang; stops:
   </section>;
 }
 
-export function RideDemo({ lang }: { lang: Lang }) {
+export function RideDemo({ lang, previewApk }: { lang: Lang; previewApk: boolean }) {
   const fa = lang === "fa";
-  return <RideControls demo lang={lang} stops={[
+  return <RideControls demo previewApk={previewApk} lang={lang} stops={[
     { seconds: 130, station: fa ? "امام خمینی" : "Imam Khomeini", line: 2, direction: fa ? "تهران (صادقیه)" : "Tehran (Sadeghiyeh)" },
     { seconds: 130, station: fa ? "تجریش" : "Tajrish" },
   ]} />;

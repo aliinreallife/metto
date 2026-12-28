@@ -40,6 +40,7 @@ test.describe("phone", () => {
     await context.setOffline(true);
     const trigger = page.getByRole("button", { name: "تست مقصد" });
     const status = page.getByTestId("ride-status");
+    await expect(trigger).toBeVisible();
     await trigger.tap();
     await status.getByRole("button").tap();
     await page.clock.fastForward(11_000);
@@ -73,5 +74,19 @@ test.describe("phone", () => {
       else await expect(status).toContainText("مقصد شما");
     }
     expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+  });
+});
+
+test.describe("Android preview link", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36" });
+  test("explicit APK link opts into native delivery only for the current visit", async ({ page }) => {
+    await page.goto("/route?rideTest=1&rideApk=1", { waitUntil: "domcontentloaded" });
+    const demo = page.getByTestId("demo-alerts");
+    await expect(demo.getByRole("checkbox")).toBeChecked();
+    await expect(page.getByTestId("ride-status")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/rideTest|rideApk/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("offline-status")).toBeAttached();
+    await expect(demo).toHaveCount(0);
   });
 });

@@ -592,16 +592,10 @@ function RouteView({
   // A map can show a single selected place and its station approach,
   // same-station places, or a route whose trains are currently unavailable.
   // Do not require a full metro topology just to open the map.
-  // Only a direct test URL opts in. Planner URL synchronization later
-  // removes incidental query parameters, so read the original navigation.
-  const [demo, setDemo] = useState(false);
-  useEffect(() => {
-    const entry = performance.getEntriesByType("navigation")[0];
-    if (entry && new URL(entry.name).searchParams.get("rideTest") === "1") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only test link
-      setDemo(true);
-    }
-  }, []);
+  // Capture the link once before planner URL synchronization strips
+  // unrelated parameters. Never save the test option on a trip or device.
+  const [demo] = useState(() => searchParams.get("rideTest") === "1");
+  const [previewApk] = useState(() => searchParams.get("rideApk") === "1");
   const hasMapSelection = !!(originId || destId || originPlaceInfo || destPlaceInfo);
   const mapHref = buildMapHref({
     from: originId,
@@ -617,7 +611,7 @@ function RouteView({
   return (
     <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 p-4 md:items-center md:p-8 lg:p-10">
       <div className="flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
-        {demo && <RideDemo lang={lang} />}
+        {demo && <RideDemo lang={lang} previewApk={previewApk} />}
         <div className="flex flex-col gap-2.5">
           <RouteFields lang={lang} originId="origin-combobox" destinationId="dest-combobox"
             origin={<StationCombobox
@@ -778,6 +772,7 @@ function RouteView({
             {walkVerdict && <WalkSuggestCard lang={lang} walkMin={walkVerdict.walkMin} distanceKm={walkVerdict.walkKm}
               approximate={!walking.direct.route || walking.accessApproximate} />}
             <RoutePanel
+              previewApk={previewApk}
               route={route}
               lang={lang}
               plan={
