@@ -188,6 +188,7 @@ jobs:
         env:
           VERCEL_TRUSTED_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          PREVIEW_SHA: ${{ needs.target.outputs.sha }}
           PREVIEW_SHARD: ${{ matrix.shard }}
         run: node tests/run-preview.mjs
 
@@ -209,6 +210,25 @@ jobs:
           path: |
             playwright-report/
             test-results/
+
+  history:
+    name: Check intermittent preview results
+    needs: [target, e2e]
+    if: always() && needs.target.result == 'success' && needs.e2e.result != 'skipped' && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.target.outputs.sha }}
+          persist-credentials: false
+      - name: Summarize preview history across attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tests/preview-trends.mjs
 
   report:
     name: report preview E2E status
