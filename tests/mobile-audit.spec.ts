@@ -55,7 +55,13 @@ test("repeated offline map and route switches retain a usable planner and bounde
     await expect(page.getByTestId("route-segment-card")).toHaveCount(2);
     await expect(page.getByTestId("route-summary-stats")).toContainText("۱۲:۰۱");
     await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "offline-ready");
-    await cdp.send("HeapProfiler.collectGarbage");
+    // A cross-document navigation may still be unloading the previous
+    // document at first paint. Measure retention after it has been released.
+    await page.waitForLoadState("load");
+    await expect.poll(async () => {
+      await cdp.send("HeapProfiler.collectGarbage");
+      return (await cdp.send("Memory.getDOMCounters")).documents;
+    }, { timeout: 5000 }).toBeLessThanOrEqual(3);
     const { usedSize } = await cdp.send("Runtime.getHeapUsage");
     samples.push({ cycle, heapMiB: +(usedSize / 1048576).toFixed(2), ...await cdp.send("Memory.getDOMCounters") });
   }
@@ -67,11 +73,12 @@ test("repeated offline map and route switches retain a usable planner and bounde
 
 test("Speed Insights is configured for sampled, path-only planner measurements", async ({ page }) => {
   // Observe the SDK queue without transmitting any synthetic visit.
-  await page.route("**/_vercel/speed-insights/**", route => route.fulfill({
+  // Hosted deployments can assign an opaque first-party script path.
+  await page.route(/\/script\.js(?:\?.*)?$/, route => route.fulfill({
     status: 200, contentType: "application/javascript", body: "",
   }));
   await page.goto("/route" + trip);
-  const script = page.locator('script[src*="/speed-insights/"]');
+  const script = page.locator('script[data-sdkn^="@vercel/speed-insights"]');
   await expect(script).toHaveAttribute("data-sample-rate", "0.1");
   await expect.poll(() => page.evaluate(() => {
     type Hook = (event: { url: string }) => { url: string } | null;
