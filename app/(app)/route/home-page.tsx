@@ -594,6 +594,7 @@ function RouteView({
   // Do not require a full metro topology just to open the map.
   // Capture the link once before planner URL synchronization strips
   // unrelated parameters. Never save the test option on a trip or device.
+  const searchParams = useSearchParams();
   const [demo] = useState(() => searchParams.get("rideTest") === "1");
   const [previewApk] = useState(() => searchParams.get("rideApk") === "1");
   const hasMapSelection = !!(originId || destId || originPlaceInfo || destPlaceInfo);
