@@ -90,3 +90,23 @@ test.describe("Android preview link", () => {
     await expect(demo).toHaveCount(0);
   });
 });
+
+test("can start a ride cold offline and restore or cancel it after a full tab navigation", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"]);
+  await page.goto("/route", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await context.setOffline(true);
+  const cold = await context.newPage();
+  await cold.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
+  await cold.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+  const board = cold.getByRole("button", { name: "سوار شدم" });
+  await expect(board).toBeEnabled();
+  await board.click();
+  const status = cold.getByTestId("ride-status");
+  await expect(status).toContainText("فعال");
+  await cold.goto("/stations", { waitUntil: "domcontentloaded" });
+  await expect(status).toContainText("فعال");
+  await status.getByRole("button").click();
+  await expect(status).toHaveCount(0);
+  expect(await cold.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+});

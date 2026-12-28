@@ -10,9 +10,11 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
   const fa = lang === "fa";
   const [native, setNative] = useState(false);
   const [android, setAndroid] = useState(false);
-  const [active, setActive] = useState(false);
+  const [state, setState] = useState<string>();
+  const eligible = stops.length > 0;
   useEffect(() => {
-    const sync = () => setActive(document.documentElement.dataset.mettoRide === "on");
+    if (!eligible) return;
+    const sync = () => setState(document.documentElement.dataset.mettoRide);
     function detectPlatform() {
       const twa = isAndroidTwaSync();
       setNative(twa || (previewApk && /Android/i.test(navigator.userAgent)));
@@ -21,9 +23,11 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
     detectPlatform();
     sync();
     window.addEventListener("metto:ride-state", sync);
+    window.dispatchEvent(new Event("metto:prepare-ride"));
     return () => window.removeEventListener("metto:ride-state", sync);
-  }, [previewApk]);
-  if (!stops.length || active) return null;
+  }, [previewApk, eligible]);
+  if (!eligible || state === "on") return null;
+  const ready = native || state === "off";
   function begin(selected: StopAlert[]) {
     const plan: RidePlan = { stops: selected, lang, test: demo };
     if (native) {
@@ -33,12 +37,12 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
     window.dispatchEvent(new CustomEvent("metto:ride", { detail: plan }));
   }
   const style = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground";
-  return <section data-testid={demo ? "demo-alerts" : "ride-controls"} className="mt-2 rounded-xl border border-border bg-card p-3">
+  return <section data-ride-entry data-testid={demo ? "demo-alerts" : "ride-controls"} className="mt-2 rounded-xl border border-border bg-card p-3">
     <div className="flex flex-wrap items-center gap-3">
       {demo ? <>
-        <button type="button" className={style} onClick={() => begin([stops[0]])}>{fa ? "تست تعویض خط" : "Test transfer"}</button>
-        <button type="button" className={style} onClick={() => begin([stops[1]])}>{fa ? "تست مقصد" : "Test destination"}</button>
-      </> : <button type="button" className={style} onClick={() => begin(stops)}>
+        <button type="button" disabled={!ready} className={style} onClick={() => begin([stops[0]])}>{fa ? "تست تعویض خط" : "Test transfer"}</button>
+        <button type="button" disabled={!ready} className={style} onClick={() => begin([stops[1]])}>{fa ? "تست مقصد" : "Test destination"}</button>
+      </> : <button type="button" disabled={!ready} className={style} onClick={() => begin(stops)}>
         <Bell className="size-4" aria-hidden="true" />{fa ? "سوار شدم" : "I’ve boarded"}
       </button>}
       <p className="min-w-32 flex-1 text-xs leading-5 text-muted-foreground">
