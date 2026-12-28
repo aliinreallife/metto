@@ -34,7 +34,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -avd ride -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -no-metrics -memory 2048 > /tmp/ride-boot.log 2>&1 &
           pid=$!
-          trap 'tail -45 /tmp/ride-boot.log; adb emu kill || true' EXIT
+          trap 'grep -E "ERROR|FATAL|PANIC" /tmp/ride-boot.log || true; adb emu kill || true' EXIT
           for i in $(seq 1 90); do
             kill -0 $pid || exit 1
             if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
@@ -42,6 +42,15 @@ jobs:
           done
           adb shell input keyevent 82
           adb install Metto-Ride-Preview.apk
+          # Repeat on a fresh device with a short real, Persian, non-demo ride.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/check-ride.py")
+          script = p.read_text().replace('"test": True', '"test": False').replace('"lang": "en"', '"lang": "fa"')
+          script = script.replace('"Testing alert"', '"هشدار سفر فعال است"').replace('"Test · Change trains"', '"مقصد · تجریش"').replace('"Line 2 toward Sadeghiyeh"', '"این ایستگاه مقصد شماست"')
+          script = script.replace('"station": "Imam Khomeini", "line": 2, "direction": "Sadeghiyeh"', '"station": "تجریش"')
+          p.write_text(script.replace("Offline transfer notification", "Offline Persian destination notification"))
+          PY
           timeout 90 python3 android/check-ride.py || {
             adb shell dumpsys notification --noredact | grep -E 'ir.metto.app.ridepreview|android.title|android.text' | cut -c1-220 | tail -24
             adb logcat -b crash -d | tail -25
