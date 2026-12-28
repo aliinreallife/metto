@@ -5,26 +5,40 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  dispatch:
+  device:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
-      actions: write
       contents: read
-      statuses: read
+      actions: read
     steps:
-      - name: Run the existing manual preview check on the verified planner branch
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          script: |
-            const ref = 'feat/ride-alerts';
-            const sha = 'b9a264f21ea3bcad7721246063816150a4056096';
-            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
-            if (branch.commit.sha !== sha) throw Error("The PR head moved");
-            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/FJcXYwMrDSaAEVssyKFh9xALo7WY' && s.state === 'success')) throw Error("Expected preview not ready");
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-feat-ride-alerts-ali-46bb.vercel.app' }
-            });
+          ref: b9a264f21ea3bcad7721246063816150a4056096
+          persist-credentials: false
+      - name: Get isolated debug APK from the ride branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52238175736 --name Metto-Ride-Preview
+      - name: Check Android 14 using the existing build
+        run: |
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-34;default;x86_64'
+          sdkmanager "$image" emulator platform-tools > /tmp/install.log
+          echo no | avdmanager create avd -n ride -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd ride -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -no-metrics -memory 2048 > /tmp/ride-boot.log 2>&1 &
+          pid=$!
+          trap 'tail -45 /tmp/ride-boot.log; adb emu kill || true' EXIT
+          for i in $(seq 1 90); do
+            kill -0 $pid || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb install Metto-Ride-Preview.apk
+          timeout 90 python3 android/check-ride.py || {
+            adb shell dumpsys notification --noredact | grep -E 'ir.metto.app.ridepreview|android.title|android.text' | cut -c1-220 | tail -24
+            adb logcat -b crash -d | tail -25
+            exit 1
+          }
