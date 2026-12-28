@@ -44,6 +44,8 @@ test("Tabriz public route inherits Tehran's timed journey without the global tim
   await expect(journey.getByTestId("route-summary-stats")).toContainText(/18\s*stops/);
   await expect(journey.getByTestId("route-summary-stats")).toContainText("10:45");
   await expect(journey.locator("ol")).toContainText("10:10");
+  await expect(journey.getByTestId("route-departure").getByRole("button", { name: "On board" })).toBeEnabled();
+  await expect(page.getByTestId("ride-controls")).toHaveCount(1);
   await expect(journey.locator("ol")).toContainText("Then:");
   await expect(journey.locator("ol")).toContainText("10:25");
   await expect(page.getByTestId("travel-time-card")).toBeVisible();
@@ -70,6 +72,7 @@ test("Tabriz respects published Friday departures and no-service after last sour
   await expect(page.getByTestId("tabriz-no-service")).toBeVisible();
   await expect(page.getByTestId("tabriz-source-limit-note")).toContainText("Later trains may operate");
   await expect(page.getByTestId("route-summary-stats")).toHaveCount(0);
+  await expect(page.getByTestId("ride-controls")).toHaveCount(0);
 });
 
 test("Tabriz offers its next published first train as the primary no-service action", async ({ page }) => {

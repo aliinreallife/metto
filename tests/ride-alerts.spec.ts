@@ -87,7 +87,10 @@ test.describe("phone", () => {
     await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
     await expect(page.getByTestId("demo-alerts")).toHaveCount(0);
     await context.setOffline(true);
-    await page.getByRole("button", { name: "سوار شدم" }).tap();
+    const segments = page.getByTestId("route-segment-card");
+    await expect(segments.nth(1)).toBeVisible();
+    await expect(page.getByTestId("ride-controls")).toHaveCount(1);
+    await segments.first().getByTestId("route-departure").getByRole("button", { name: "سوار شدم" }).tap();
     await expect(page.getByRole("dialog")).toContainText("تعویض قطار");
     await expect(page.getByRole("dialog")).toContainText("صادقیه");
     await expect(page.getByRole("dialog")).toContainText("صفحه روشن بماند");
@@ -163,6 +166,7 @@ test("the permission request waits for confirmation and dismissal keeps the in-a
   await page.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
   await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
   const board = page.getByRole("button", { name: "On board", exact: true });
+  await expect(page.getByTestId("route-departure").getByRole("button", { name: "On board" })).toBeEnabled();
   const dialog = page.getByRole("dialog", { name: "Want a chime?" });
   await board.click();
   await expect(dialog).toContainText("2 minutes");
@@ -193,6 +197,26 @@ test("the permission request waits for confirmation and dismissal keeps the in-a
 
 test.describe("compact Persian prompt", () => {
   test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, colorScheme: "dark" });
+  test("the boarding button fits beside the first departure, even at 320px", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-20T15:26:00Z"));
+    await page.goto("/route?from=aghdasiyeh&to=aliabad", { waitUntil: "domcontentloaded" });
+    const header = page.getByTestId("route-departure");
+    const button = header.getByRole("button", { name: "سوار شدم" });
+    await expect(button).toBeEnabled();
+    await button.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    const fits = await header.evaluate(el => {
+      const row = el.getBoundingClientRect();
+      const btn = el.querySelector("button")!.getBoundingClientRect();
+      const time = el.querySelector(".tnum")!.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth && btn.height >= 44 &&
+        btn.left >= row.left && btn.right <= time.left && btn.bottom <= row.bottom;
+    });
+    expect(fits).toBe(true);
+    await button.tap();
+    await expect(page.getByRole("dialog")).toContainText("علی‌آباد");
+  });
+
   test("the sketch fits on small screens and the prompt is accessible", async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(Notification, "permission", { get: () => "default" });

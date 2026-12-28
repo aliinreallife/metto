@@ -284,6 +284,9 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
             approximate={!walking.direct.route || walking.accessApproximate} /></div>}
           {hasTimetable ? (TimetabledJourney ? <TimetabledJourney stationIds={result.stationIds} plannedAt={plannedAt}
             published={published} nowMs={nowMs}
+            boardingAction={publishedTrip && result.legs.length === 1 && publishedTrip.minutes > 0 && (
+              <RideControls lang={lang} stops={[{ seconds: publishedTrip.minutes * 60, station: name(to) }]} />
+            )}
             arriveBy={timeMode === "arrive"} onEditTime={expandTimeCard}
             firstTrainAtMs={firstTrainAtMs}
             onFirstTrain={() => {
@@ -301,9 +304,6 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
               legs={result.legs.map(leg => ({ line: Number(leg.lineId.split(":").at(-1)), stations: leg.stationIds,
                 terminal: planner.getTerminal(leg.lineId, leg.stationIds[0], leg.stationIds.at(-1)!) ?? leg.stationIds.at(-1)!,
                 color: planner.lines.find(l => l.id === leg.lineId)!.color, onColor: CITY_LINES.find(l => l.id === leg.lineId)!.onColor }))} />}
-          {publishedTrip && result.legs.length === 1 && publishedTrip.minutes > 0 && (
-            <RideControls lang={lang} stops={[{ seconds: publishedTrip.minutes * 60, station: name(to) }]} />
-          )}
           {(!reviewOnly || hasTimetable) && <div className="mt-3"><RouteActions origin={{ name: byId.get(from)!.names, location: byId.get(from)!.location }} lang={lang} /></div>}
         </section>}
         {city === "mashhad" && <TimetableHelpNotice lang={lang} />}

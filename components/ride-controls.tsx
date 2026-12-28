@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { BellRing, X } from "lucide-react";
 import { isAndroidTwaSync } from "@/lib/twa";
+import { cn } from "@/lib/utils";
 import type { Lang } from "@/lib/i18n";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
@@ -115,7 +116,7 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
   const twa = !!choice && isAndroidTwaSync();
   const android = twa || (!!choice && /Android/i.test(navigator.userAgent));
 
-  return <div data-ride-entry data-testid={demo ? "demo-alerts" : "ride-controls"} className="mt-2">
+  return <div data-ride-entry data-testid={demo ? "demo-alerts" : "ride-controls"} className={demo ? "mt-2" : "shrink-0"}>
     {demo ? <div className="flex flex-wrap gap-2">
       {stops.map((stop, index) => (
         <button key={index} type="button" aria-haspopup="dialog" disabled={state !== "off"} className={primary + " flex-1"}
@@ -123,7 +124,7 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
           {stop.line ? fa ? "تست تعویض خط" : "Test transfer" : fa ? "تست مقصد" : "Test destination"}
         </button>
       ))}
-    </div> : <button type="button" aria-haspopup="dialog" disabled={state !== "off"} className={primary + " w-full"}
+    </div> : <button type="button" aria-haspopup="dialog" disabled={state !== "off"} className={cn(primary, "gap-1.5 whitespace-nowrap px-3.5 max-[359px]:px-2.5")}
       onClick={() => setChoice({ stops, lang })}>
       <BellRing className="size-4" aria-hidden="true" />{fa ? "سوار شدم" : "On board"}
     </button>}

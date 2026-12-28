@@ -290,10 +290,7 @@ export function RoutePanel({
       arriveBy={plan?.mode === "arrive"} loading={scheduleLoading}
       warning={topWarning}
       note={route.legTiming.includes("estimated") ? t.fallbackTimeNote : t.timeNote}
-      afterStats={<>
-        {afterStats}
-        {!scheduleLoading && <RideControls lang={lang} previewApk={previewApk} stops={rideStops(route, name)} />}
-      </>}>
+      afterStats={afterStats}>
       {eramAvoidance && (
         <aside data-testid="eram-route-explanation" aria-label={isFa ? "دلیل پیشنهاد مسیر" : "Why this route"} className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3.5 py-3 text-foreground">
           <Footprints aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -352,6 +349,9 @@ export function RoutePanel({
               name={name}
               lang={lang}
               showNextTrain={i === 0}
+              boardingAction={i === 0 && !scheduleLoading && (
+                <RideControls lang={lang} previewApk={previewApk} stops={rideStops(route, name)} />
+              )}
               trip={route.trips[i] ?? undefined}
               isPlanned={plan !== undefined}
             />
@@ -488,12 +488,13 @@ export function RouteSummaryStats({ lang, stationCount, waitMinutes, travelMinut
 }
 
 /** Station/path summary and shared itinerary, without timetable fields. */
-export function PathRoutePanel({ lang, stationCount, legs, name, stationNote, showSummary = true, nextTrip, followingTimes = [], isPlanned = false }: {
+export function PathRoutePanel({ lang, stationCount, legs, name, stationNote, showSummary = true, nextTrip, boardingAction, followingTimes = [], isPlanned = false }: {
   lang: Lang; stationCount: number;
   legs: { line: number; stations: string[]; terminal: string; color: string; onColor: string }[];
   name: (id: string) => string; stationNote?: (id: string) => string | undefined; showSummary?: boolean;
   /** Published departure from a city adapter; never inferred from station distances. */
   nextTrip?: { departure: string; arrival: string; minutes: number };
+  boardingAction?: ReactNode;
   followingTimes?: string[]; isPlanned?: boolean;
 }) {
   const t = STRINGS[lang]; const isFa = lang === "fa";
@@ -515,6 +516,7 @@ export function PathRoutePanel({ lang, stationCount, legs, name, stationNote, sh
         <span>{t.transferTo} {persianDigits(leg.line, lang)} {t.via} {name(leg.stations[0])}</span>
       </div>}
       <SegmentView {...leg} name={name} lang={lang} boardable={() => true} stationNote={stationNote}
+        boardingAction={index === 0 ? boardingAction : undefined}
         showNextTrain={index === 0 && !!nextTrip} publishedTrip={index === 0 ? nextTrip : undefined}
         followingTimes={index === 0 ? followingTimes : []} isPlanned={isPlanned} />
     </li>)}</ol>
@@ -584,13 +586,14 @@ type SegmentViewProps = {
   line: number; stations: string[]; terminal: string;
   name: (id: string) => string; lang: Lang; showNextTrain?: boolean;
   trip?: TripResult; isPlanned?: boolean;
+  boardingAction?: ReactNode;
   /** Timetable-backed timing for a city using the shared segment UI. */
   publishedTrip?: { departure: string; arrival: string; minutes: number };
   followingTimes?: string[];
 };
 
 /** Shared itinerary card, with optional timing supplied by its city adapter. */
-export function SegmentView({ line, stations, terminal, name, lang, showNextTrain = false, trip, publishedTrip, followingTimes = [],
+export function SegmentView({ line, stations, terminal, name, lang, showNextTrain = false, trip, publishedTrip, boardingAction, followingTimes = [],
   isPlanned = false, color = LINE_COLORS[line], onColor = lineOnColor(line),
   boardable = (id: string) => canBoardAtStation(id, line), nextDep = [], stationNote,
 }: SegmentViewProps & { color?: string; onColor?: string; boardable?: (id: string) => boolean;
@@ -606,7 +609,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
     <div data-testid="route-segment-card" className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Prominent next train callout - only for first segment */}
       {showNextTrain && (
-        <div
+        <div data-testid="route-departure"
           className="flex items-center gap-3 px-4 py-3 md:gap-4 md:px-5 md:py-4"
           style={{ backgroundColor: `${color}11` }}
         >
@@ -614,7 +617,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
             {persianDigits(line, lang)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="tnum text-2xl font-bold leading-none text-foreground md:text-3xl">
                 {persianDigits(trip ? trip.departTime : (publishedTrip?.departure ?? next?.time ?? "—"), lang)}
               </span>
@@ -671,6 +674,7 @@ export function SegmentView({ line, stations, terminal, name, lang, showNextTrai
               );
             })()}
           </div>
+          {boardingAction}
         </div>
       )}
 
