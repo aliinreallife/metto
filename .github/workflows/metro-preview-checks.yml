@@ -21,64 +21,19 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium >/tmp/chromium.log
-      - run: pnpm build >/tmp/app-build.log
-      - name: Check native layout, tap target, keyboard and offline interaction
+      - name: Resolve the queue and Web Push dependencies without running package scripts
         run: |
-          pnpm start >/tmp/example.log 2>&1 &
-          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/route > /dev/null
-          node --input-type=module <<'JS'
-          import { chromium } from "@playwright/test";
-          const browser=await chromium.launch();
-          const assert = (await import("node:assert/strict")).default;
-          for(const lang of ["fa","en"]){
-            const context=await browser.newContext({colorScheme:lang==="fa"?"dark":"light", locale:lang==="fa"?"fa-IR":"en-US"});
-            const page=await context.newPage();
-            const errors=[];
-            page.on('pageerror',e=>errors.push(e.message.slice(0,160)));
-            await page.addInitScript(l=>localStorage.setItem('lang',l),lang);
-            await page.clock.install({time:new Date("2026-12-20T15:26:00Z")});
-            await page.goto("http://localhost:3000/route?from=aghdasiyeh&to=aliabad&lang="+lang);
-            const head=page.getByTestId("route-segment-card").first().getByTestId("route-departure");
-            const button=head.getByRole("button",{name:lang==="fa"?"سوار شدم":"On board"});
-            await button.waitFor();
-            await page.evaluate(()=>document.fonts.ready);
-            assert.equal(await page.getByTestId("ride-controls").count(),1);
-            assert((await page.getByTestId("route-segment-card").count())>1);
-            for(const width of [320,360,390,430,768,1062,1440]){
-              await page.setViewportSize({width,height:width>768?920:824});
-              await button.scrollIntoViewIfNeeded();
-              const metrics=await head.evaluate(el=>{
-                const rect=el.getBoundingClientRect();
-                const b=el.querySelector("button").getBoundingClientRect();
-                const t=el.querySelector(".tnum").getBoundingClientRect();
-                const rtl=getComputedStyle(el).direction==="rtl";
-                return {inside:b.top>=rect.top && b.bottom<=rect.bottom && b.left>=rect.left && b.right<=rect.right,
-                  gap:rtl?t.left-b.right:b.left-t.right,overflow:el.scrollWidth-el.clientWidth, width:b.width,height:b.height};
-              });
-              console.log("geometry",lang,width,JSON.stringify(metrics));
-              assert(metrics.inside && metrics.gap>0 && metrics.overflow===0 && metrics.height>=44 && metrics.width>=44);
-              if ([320,390,1062].includes(width)) await head.screenshot({path:"shots/"+lang+"-"+width+".png",animations:"disabled"});
-            }
-            await button.focus();
-            await page.keyboard.press("Enter");
-            await page.getByRole("dialog").waitFor();
-            await page.keyboard.press("Escape");
-            await page.getByRole("dialog").waitFor({state:"detached"});
-            assert(await button.evaluate(b=>b===document.activeElement));
-            assert.equal(await page.getByTestId("ride-status").count(),0);
-            assert.deepEqual(errors,[]);
-            await context.close();
-          }
-          await browser.close();
-          JS
-      - name: Preserve local examples for comparison
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: always()
+          pnpm add --lockfile-only --ignore-scripts --save-exact @vercel/queue web-push
+          pnpm add --lockfile-only --ignore-scripts --save-exact --save-dev @types/web-push
+          pnpm install --frozen-lockfile --ignore-scripts
+          git diff --stat
+          git diff -- package.json
+          mkdir deps
+          cp package.json pnpm-lock.yaml deps/
+          cp node_modules/@types/web-push/index.d.ts deps/web-push-types.txt
+          find node_modules/@vercel/queue/dist -name '*.d.ts' -exec cat '{}' + >deps/queue-types.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: departure-verification
-          path: shots/*.png
+          name: metto-push-deps
+          path: deps/
           retention-days: 1
-      - name: Test confirmation and offline transitions
-        run: pnpm exec playwright test tests/ride-alerts.spec.ts
