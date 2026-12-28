@@ -1,6 +1,23 @@
 import { expect } from "@playwright/test";
 import { networkSafeTest as test } from "./helpers/walking";
 
+// Observe actual source starts, including the number of samples submitted
+// to Web Audio. Merely creating a node is not evidence that a tone played.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      if (!this.buffer) return;
+      const samples = this.buffer.getChannelData(0);
+      if (!samples.some(v => Math.abs(v) > 0.1)) return;
+      const data = document.documentElement.dataset;
+      data.chimed = "yes";
+      data.cues = [data.cues, this.buffer.duration.toFixed(2)].filter(Boolean).join(",");
+    };
+  });
+});
+
 test("sample alerts require the special link and a tap on desktop", async ({ page, context }) => {
   await context.grantPermissions(["notifications"]);
   await page.clock.install();
@@ -18,6 +35,7 @@ test("sample alerts require the special link and a tap on desktop", async ({ pag
   await expect(status).toContainText("صادقیه");
   await expect(status).toContainText("خط ۲");
   await expect(status).toContainText("آزمایشی");
+  await expect(page.locator("html")).toHaveAttribute("data-cues", "0.76");
   await status.getByRole("button").click();
   await expect(status).toHaveCount(0);
 });
@@ -29,11 +47,6 @@ test.describe("phone", () => {
     await page.clock.install();
     await page.addInitScript(() => {
       Object.defineProperty(Notification, "permission", { get: () => "denied" });
-      const original = AudioContext.prototype.createOscillator;
-      AudioContext.prototype.createOscillator = function () {
-        document.documentElement.dataset.chimed = "yes";
-        return original.call(this);
-      };
     });
     await page.goto("/route?rideTest=1", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
@@ -44,6 +57,7 @@ test.describe("phone", () => {
     await trigger.tap();
     await status.getByRole("button").tap();
     await page.clock.fastForward(11_000);
+    expect(await page.locator("html").getAttribute("data-cues")).toBeNull();
     await expect(status).toHaveCount(0);
     await trigger.tap();
     await expect(status).toContainText("۱۰");
@@ -51,6 +65,7 @@ test.describe("phone", () => {
     await expect(status).toContainText("تجریش");
     await expect(status).toContainText("مقصد شما");
     await expect(page.locator("html")).toHaveAttribute("data-chimed", "yes");
+    await expect(page.locator("html")).toHaveAttribute("data-cues", "1.28");
     expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
   });
 
@@ -66,10 +81,13 @@ test.describe("phone", () => {
     await expect(status).toContainText("فعال");
     const plan = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
     expect(plan.stops.length).toBeGreaterThan(1);
+    const played: string[] = [];
     for (const stop of plan.stops) {
       const remaining = plan.started + (stop.seconds - 120) * 1000 - await page.evaluate(() => Date.now());
       await page.clock.fastForward(remaining + 500);
       await expect(status).toContainText(stop.station);
+      played.push(stop.line ? "0.76" : "1.28");
+      await expect(page.locator("html")).toHaveAttribute("data-cues", played.join(","));
       if (stop.line) await expect(status).toContainText(stop.direction);
       else await expect(status).toContainText("مقصد شما");
     }

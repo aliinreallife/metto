@@ -54,14 +54,33 @@ def transfer():
     return "Test · Change trains" in text and "Line 2 toward Sadeghiyeh" in text
 
 
+def destination():
+    text = notices()
+    return "Test · Destination" in text and "get off at Tajrish" in text
+
+
+def check_locked(stop, expected, cue):
+    launch(stop)
+    wait_for(confirmed)
+    shell("input", "keyevent", "KEYCODE_SLEEP")
+    shell("am", "kill", package)
+    wait_for(expected, 35)
+    assert "mWakefulness=Asleep" in shell("dumpsys", "power")
+    # Validate the notification's channel and its packaged, offline sound.
+    text = notices()
+    channel = "ride-" + cue + "-v1"
+    assert "channel=" + channel in text, "Wrong notification channel"
+    uri = "android.resource://" + package + "/raw/ride_" + cue
+    assert any(channel in line and uri in line for line in text.splitlines()), "Missing sound on " + channel
+    print("Offline " + cue + " notification received with screen asleep and matching sound URI")
+
+
 shell("pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
 shell("appops", "set", package, "SCHEDULE_EXACT_ALARM", "allow")
 shell("svc", "wifi", "disable")
 shell("svc", "data", "disable")
-launch({"seconds": 130, "station": "Imam Khomeini", "line": 2, "direction": "Sadeghiyeh"})
-wait_for(confirmed)
-shell("input", "keyevent", "KEYCODE_SLEEP")
-shell("am", "kill", package)
-wait_for(transfer, 35)
-assert "mWakefulness=Asleep" in shell("dumpsys", "power")
-print("Offline transfer notification received with screen asleep")
+check_locked({"seconds": 130, "station": "Imam Khomeini", "line": 2, "direction": "Sadeghiyeh"},
+             transfer, "transfer")
+shell("input", "keyevent", "KEYCODE_WAKEUP")
+shell("wm", "dismiss-keyguard")
+check_locked({"seconds": 130, "station": "Tajrish"}, destination, "destination")

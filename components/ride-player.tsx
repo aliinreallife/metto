@@ -2,29 +2,25 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
 
 type Session = RidePlan & { started: number; index: number };
 type Message = { title: string; body: string; fa: boolean; finished: boolean };
 const key = "metto.ride.v1";
 
-function chime(audio?: AudioContext) {
+function chime(cue: RideCue, audio?: AudioContext) {
   // The first leg can be under two minutes. A new context may still be
   // resuming from the tap. Queue its tones now so it can play immediately.
   if (!audio || audio.state === "closed") return false;
   try {
-    for (const offset of [0, 0.36]) {
-      const tone = audio.createOscillator();
-      const gain = audio.createGain();
-      const start = audio.currentTime + offset;
-      tone.frequency.value = 880;
-      gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(0.21, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.29);
-      tone.connect(gain).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start + 0.3);
-    }
+    const samples = renderChime(cue);
+    const buffer = audio.createBuffer(1, samples.length, CHIME_RATE);
+    buffer.getChannelData(0).set(samples);
+    const sound = audio.createBufferSource();
+    sound.buffer = buffer;
+    sound.connect(audio.destination);
+    sound.start();
     return true;
   } catch { return false; }
 }
@@ -96,7 +92,8 @@ export function RidePlayer() {
       if (finished) session = undefined;
       save();
       show(next);
-      void notify(next, chime(audio));
+      // A sample transfer is also the last event in its plan.
+      void notify(next, chime(stops[i].line ? "transfer" : "destination", audio));
       if (finished) {
         timer = window.setTimeout(stop, 45000);
       } else {

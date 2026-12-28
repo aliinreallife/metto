@@ -9,7 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.media.RingtoneManager;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
@@ -21,7 +21,9 @@ import java.util.UUID;
 /** Only the system may deliver our explicit immutable PendingIntents.
  * Elapsed time works offline and survives the browser and app being killed. */
 public final class RideReceiver extends BroadcastReceiver {
-    private static final String ALERTS = "ride-alerts-v1", STATUS = "ride-status-v1";
+    private static final String TRANSFER = "ride-transfer-v1";
+    private static final String DESTINATION = "ride-destination-v1";
+    private static final String STATUS = "ride-status-v1";
     private static final int END = 12;
     private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT |
             (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
@@ -57,25 +59,49 @@ public final class RideReceiver extends BroadcastReceiver {
         nm.cancel(id(test) + 1);
     }
 
-    private static Notification.Builder builder(Context c, boolean alert) {
+    // A channel survives app updates. Resolve the sound by name so a change
+    // in the compiled resource IDs cannot point it at a different asset.
+    private static Uri sound(Context c, String channel) {
+        int raw = TRANSFER.equals(channel) ? R.raw.ride_transfer : R.raw.ride_destination;
+        return Uri.parse("android.resource://" + c.getPackageName() + "/raw/" +
+                c.getResources().getResourceEntryName(raw));
+    }
+
+    private static void createAlertChannel(Context c, NotificationManager nm, String id, String label) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationChannel channel = new NotificationChannel(id, label, NotificationManager.IMPORTANCE_HIGH);
+        channel.setSound(sound(c, id), new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        nm.createNotificationChannel(channel);
+    }
+
+    private static Notification.Builder builder(Context c, String channel) {
+        boolean alert = !STATUS.equals(channel);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(c, alert ? ALERTS : STATUS)
+                ? new Notification.Builder(c, channel)
                 : new Notification.Builder(c).setPriority(alert ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW);
-        if (alert && Build.VERSION.SDK_INT < 26)
-            b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+        if (alert && Build.VERSION.SDK_INT < 26) b.setSound(sound(c, channel));
         return b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setShowWhen(false);
     }
 
     static void start(Context c, JSONArray stops, boolean fa, boolean test) throws JSONException {
         NotificationManager nm = (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel(ALERTS,
-                    fa ? "هشدارهای سفر" : "Ride alerts", NotificationManager.IMPORTANCE_HIGH));
+            createAlertChannel(c, nm, TRANSFER, fa ? "تعویض قطار" : "Train changes");
+            createAlertChannel(c, nm, DESTINATION, fa ? "رسیدن به مقصد" : "Destination arrival");
             nm.createNotificationChannel(new NotificationChannel(STATUS,
                     fa ? "وضعیت سفر" : "Active ride", NotificationManager.IMPORTANCE_LOW));
-            if (nm.getNotificationChannel(ALERTS).getImportance() == NotificationManager.IMPORTANCE_NONE ||
-                    nm.getNotificationChannel(STATUS).getImportance() == NotificationManager.IMPORTANCE_NONE)
+            if (nm.getNotificationChannel(STATUS).getImportance() == NotificationManager.IMPORTANCE_NONE)
                 throw new IllegalStateException();
+            // A muted or blocked transfer channel must not disable direct rides.
+            boolean canNotify = false;
+            for (int i = 0; i < stops.length(); i++) {
+                String id = stops.getJSONObject(i).has("line") ? TRANSFER : DESTINATION;
+                if (nm.getNotificationChannel(id).getImportance() != NotificationManager.IMPORTANCE_NONE)
+                    canNotify = true;
+            }
+            if (!canNotify) throw new IllegalStateException();
         }
         cancel(c, test);
         String token = UUID.randomUUID().toString();
@@ -101,7 +127,7 @@ public final class RideReceiver extends BroadcastReceiver {
             }
             String title = test ? (fa ? "آزمایش هشدار" : "Testing alert") : (fa ? "هشدار سفر فعال است" : "Ride alerts on");
             PendingIntent end = PendingIntent.getBroadcast(c, END, event(c, test, token, END), FLAGS);
-            Notification.Builder status = builder(c, false).setOngoing(true).setContentTitle(title)
+            Notification.Builder status = builder(c, STATUS).setOngoing(true).setContentTitle(title)
                     .setContentText(stops.getJSONObject(stops.length() - 1).getString("station"))
                     .addAction(android.R.drawable.ic_menu_close_clear_cancel,
                             test ? (fa ? "لغو" : "Cancel") : (fa ? "پایان سفر" : "End ride"), end);
@@ -145,7 +171,7 @@ public final class RideReceiver extends BroadcastReceiver {
             body = fa ? "برای پیاده شدن در ایستگاه " + station + " آماده شوید. این ایستگاه مقصد شماست."
                     : "Get ready to get off at " + station + ". This is your destination.";
         }
-        Notification.Builder b = builder(c, true).setContentTitle(title).setContentText(body)
+        Notification.Builder b = builder(c, line > 0 ? TRANSFER : DESTINATION).setContentTitle(title).setContentText(body)
                 .setCategory(Notification.CATEGORY_REMINDER).setStyle(new Notification.BigTextStyle().bigText(body));
         if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(remaining);
         try { nm.notify(id(test) + 1, b.build()); }
