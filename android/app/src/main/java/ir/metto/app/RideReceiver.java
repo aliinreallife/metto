@@ -164,12 +164,12 @@ public final class RideReceiver extends BroadcastReceiver {
                 (line > 0 ? (fa ? "تعویض قطار" : "Change trains") : (fa ? "مقصد" : "Destination")) + " · " + station;
         String body;
         if (line > 0) {
-            body = fa ? "در " + station + " پیاده شوید. " + (change ? "قطار را عوض کنید و " : "") +
+            body = fa ? (change ? "قطار را عوض کنید و " : "") +
                     "سوار خط " + String.format(new java.util.Locale("fa"), "%d", line) + " به سمت " + direction + " شوید."
-                : "Get off at " + station + ". " + (change ? "Change trains on" : "Take") + " Line " + line + " toward " + direction + ".";
+                : (change ? "Change trains on" : "Take") + " Line " + line + " toward " + direction + ".";
         } else {
-            body = fa ? "برای پیاده شدن در ایستگاه " + station + " آماده شوید. این ایستگاه مقصد شماست."
-                    : "Get ready to get off at " + station + ". This is your destination.";
+            body = fa ? "مقصد شما نزدیک است. آمادهٔ پیاده شدن باشید."
+                    : "Get ready to get off at " + station + ".";
         }
         Notification.Builder b = builder(c, line > 0 ? TRANSFER : DESTINATION).setContentTitle(title).setContentText(body)
                 .setCategory(Notification.CATEGORY_REMINDER).setStyle(new Notification.BigTextStyle().bigText(body));

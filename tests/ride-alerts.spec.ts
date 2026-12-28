@@ -89,6 +89,8 @@ test.describe("phone", () => {
     await context.setOffline(true);
     await page.getByRole("button", { name: "سوار شدم" }).tap();
     await expect(page.getByRole("dialog")).toContainText("تعویض قطار");
+    await expect(page.getByRole("dialog")).toContainText("صادقیه");
+    await expect(page.getByRole("dialog")).toContainText("صفحه روشن بماند");
     await page.getByTestId("ride-confirm").tap();
     const status = page.getByTestId("ride-status");
     await expect(status).toContainText("فعال");
@@ -161,9 +163,11 @@ test("the permission request waits for confirmation and dismissal keeps the in-a
   await page.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
   await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
   const board = page.getByRole("button", { name: "On board", exact: true });
-  const dialog = page.getByRole("dialog", { name: "Want ride alerts?" });
+  const dialog = page.getByRole("dialog", { name: "Want a chime?" });
   await board.click();
   await expect(dialog).toContainText("2 minutes");
+  await expect(dialog).toContainText("Imam Khomeini");
+  await expect(dialog).toContainText("Keep Metto visible");
   await expect(dialog).not.toContainText("each transfer");
   await expect(dialog.getByTestId("ride-permission-guide")).toContainText("address bar");
   await page.keyboard.press("Escape");
@@ -195,7 +199,7 @@ test.describe("compact Persian prompt", () => {
     });
     await page.goto("/route?rideTest=1");
     await page.getByRole("button", { name: "تست مقصد" }).tap();
-    const dialog = page.getByRole("dialog", { name: "هشدار سفر می‌خواهید؟" });
+    const dialog = page.getByRole("dialog", { name: "با صدا خبرتان کنیم؟" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("ride-permission-guide")).toBeVisible();
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

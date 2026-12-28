@@ -83,7 +83,7 @@ export function RidePlayer() {
         const title = test ? (fa ? "آزمایش هشدار" : "Testing alert")
           : (fa ? "هشدار سفر فعال است" : "Ride alerts on");
         const body = test ? (fa ? "۱۰ ثانیه صبر کنید." : "Wait 10 seconds.")
-          : (fa ? "هشدار بعدی در نزدیکی " : "Next alert near ") + stops[i].station;
+          : (fa ? "هشدار بعدی · " : "Next alert · ") + stops[i].station;
         show({ title, body, fa, finished: false });
         timer = window.setTimeout(tick, delay);
         save();
@@ -193,7 +193,7 @@ export function RidePlayer() {
       <RidePermissionGuide fa={message.fa} />
     </div>}
     {!message.finished && access === "in-app" && <p role="status" className="text-xs leading-5 text-foreground/80">
-      {message.fa ? "هشدار فقط داخل متو پخش می‌شود. صفحه را روشن نگه دارید." : "In-app alerts only. Keep the screen awake."}
+      {message.fa ? "فقط در متو. صفحه روشن بماند." : "In-app alerts only. Keep the screen on."}
     </p>}
   </aside>;
 }

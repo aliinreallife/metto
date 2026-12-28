@@ -16,10 +16,10 @@ export function RidePermissionGuide({ fa, native = false }: { fa: boolean; nativ
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
     window.matchMedia("(display-mode: standalone)").matches;
   const hint = native
-    ? fa ? "پس از «شروع»، در پیام اندروید اجازهٔ اعلان بدهید." : "After Start, allow notifications if Android asks."
+    ? fa ? "پس از «شروع»، اعلان اندروید را تأیید کنید." : "After Start, allow Android notifications."
     : mobile
-      ? fa ? "در پیام اعلان روی صفحه، اجازه بدهید." : "Allow notifications in the prompt on your screen."
-      : fa ? "در پیام اعلان کنار نوار آدرس، اجازه بدهید." : "Look for the notification prompt near the address bar.";
+      ? fa ? "در پیام روی صفحه، اعلان را تأیید کنید." : "Allow notifications in the pop-up."
+      : fa ? "کنار نوار آدرس، اعلان را تأیید کنید." : "Allow notifications near the address bar.";
   return (
     <div data-testid="ride-permission-guide" className="flex items-center gap-1 rounded-xl bg-muted/60 px-3 py-2">
       <p className="min-w-0 flex-1 text-start text-xs leading-5 text-foreground">{hint}</p>

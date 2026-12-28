@@ -53,9 +53,9 @@ public final class RideActivity extends Activity {
                 details.append("\n");
             }
             details.append(demo ? text("هشدار آزمایشی پس از ۱۰ ثانیه", "Test alert in 10 seconds")
-                    : text("حدود ۲ دقیقه قبل از هر توقف بالا، براساس زمان تخمینی.",
-                           "About 2 minutes before each stop above, based on estimated times."));
-            if (!demo) details.append(text("\nاین سفر جایگزین سفر قبلی می‌شود.", "\nReplaces the previous ride."));
+                    : text("حدود ۲ دقیقه پیش از هر توقف بالا.",
+                           "About 2 minutes before each listed stop."));
+            if (!demo) details.append(text("\nجایگزین سفر قبلی می‌شود.", "\nReplaces the previous ride."));
             new AlertDialog.Builder(this)
                 .setTitle(text("هشدار سفر متو", "Metto ride alerts"))
                 .setMessage(details.toString())

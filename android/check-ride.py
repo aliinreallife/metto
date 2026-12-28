@@ -59,6 +59,27 @@ def destination():
     return "Test · Destination" in text and "get off at Tajrish" in text
 
 
+def settings_foreground():
+    return any("com.android.settings/" in line and "ResumedActivity" in line
+               for line in shell("dumpsys", "activity", "activities").splitlines())
+
+
+def switched_destination():
+    text = notices()
+    return "Test · Destination" in text and "get off at Aliabad" in text
+
+
+def check_background():
+    launch({"seconds": 130, "station": "Aliabad"})
+    wait_for(confirmed)
+    shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+    wait_for(settings_foreground)
+    assert not switched_destination(), "Alert fired before the switch"
+    wait_for(switched_destination, 35)
+    assert settings_foreground(), "Metto took focus from the other app"
+    print("Offline destination notification received while Settings stayed in front")
+
+
 def check_locked(stop, expected, cue):
     launch(stop)
     wait_for(confirmed)
@@ -79,6 +100,7 @@ shell("pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
 shell("appops", "set", package, "SCHEDULE_EXACT_ALARM", "allow")
 shell("svc", "wifi", "disable")
 shell("svc", "data", "disable")
+check_background()
 check_locked({"seconds": 130, "station": "Imam Khomeini", "line": 2, "direction": "Sadeghiyeh"},
              transfer, "transfer")
 shell("input", "keyevent", "KEYCODE_WAKEUP")

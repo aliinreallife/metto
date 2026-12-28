@@ -20,10 +20,10 @@ export function describeStop(stop: StopAlert, lang: Lang, test = false) {
     (stop.line ? (fa ? "تعویض قطار" : "Change trains") : (fa ? "مقصد" : "Destination")) + " · " + stop.station;
   const line = stop.line?.toLocaleString(fa ? "fa-IR" : "en-US");
   const body = stop.line
-    ? fa ? `در ${stop.station} پیاده شوید. ${stop.sameLine ? "قطار را عوض کنید و " : ""}سوار خط ${line} به سمت ${stop.direction} شوید.`
-         : `Get off at ${stop.station}. ${stop.sameLine ? "Change trains on" : "Take"} Line ${line} toward ${stop.direction}.`
-    : fa ? `برای پیاده شدن در ایستگاه ${stop.station} آماده شوید. این ایستگاه مقصد شماست.`
-         : `Get ready to get off at ${stop.station}. This is your destination.`;
+    ? fa ? `${stop.sameLine ? "قطار را عوض کنید و " : ""}سوار خط ${line} به سمت ${stop.direction} شوید.`
+         : `${stop.sameLine ? "Change trains on" : "Take"} Line ${line} toward ${stop.direction}.`
+    : fa ? "مقصد شما نزدیک است. آمادهٔ پیاده شدن باشید."
+         : `Get ready to get off at ${stop.station}.`;
   return { title, body };
 }
 

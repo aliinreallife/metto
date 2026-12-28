@@ -38,10 +38,10 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
   }
 
   const description = plan.test
-    ? fa ? "صدای آزمایشی را ۱۰ ثانیه دیگر می‌شنوید." : "Hear a sample chime in 10 seconds."
+    ? fa ? "صدای آزمایشی ۱۰ ثانیه بعد." : "Test chime in 10 seconds."
     : fa
-      ? `حدود ۲ دقیقه پیش از ${transfer ? "تعویض قطار و " : ""}رسیدن به ${dest} با صدا خبرتان می‌کنیم.`
-      : `We’ll chime about 2 minutes before ${transfer ? "each transfer and " : ""}arrival at ${dest}.`;
+      ? `حدود ۲ دقیقه قبل از ${transfer ? "هر تعویض قطار و " : ""}رسیدن به ${dest}.`
+      : `About 2 minutes before ${transfer ? "each transfer and " : ""}arrival at ${dest}.`;
 
   return (
     <dialog ref={dialog} lang={plan.lang} dir={fa ? "rtl" : "ltr"} aria-labelledby={title} aria-describedby={title + "-description"}
@@ -54,7 +54,7 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
             <BellRing aria-hidden="true" className="size-5" />
           </span>
           <h2 id={title} className="flex-1 text-base font-bold">
-            {fa ? "هشدار سفر می‌خواهید؟" : "Want ride alerts?"}
+            {fa ? "با صدا خبرتان کنیم؟" : "Want a chime?"}
           </h2>
           <button type="button" className={"flex size-11 items-center justify-center rounded-full hover:bg-muted " + focus}
             aria-label={fa ? "بستن" : "Close"} onClick={dismiss}>
@@ -64,17 +64,17 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
         <p className="text-sm leading-6" id={title + "-description"}>{description}</p>
         {android && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-primary" checked={native} onChange={event => setNative(event.target.checked)} />
-          {fa ? "هشدار روی صفحهٔ قفل با اپ متو" : "Lock-screen alerts with the Metto app"}
+          {fa ? "هشدار صفحهٔ قفل با اپ متو" : "Lock-screen alerts via Metto app"}
         </label>}
         {(native || permission === "default") && <RidePermissionGuide fa={fa} native={native} />}
         <p className="text-xs leading-5 text-foreground/80">
           {native
-            ? fa ? "در صورت درخواست، دسترسی «هشدارها و یادآورها» را هم فعال کنید." : "Allow Alarms & reminders if asked."
+            ? fa ? "در صورت نیاز، «هشدارها و یادآورها» را فعال کنید." : "Allow Alarms & reminders if asked."
             : <>
               {appOnly && (permission === "denied"
-                ? fa ? "اعلان‌ها بسته‌اند. فقط داخل متو خبرتان می‌کنیم. " : "Notifications are blocked. Alerts will play in Metto only. "
-                : fa ? "هشدار فقط داخل متو پخش می‌شود. " : "Alerts will play in Metto only. ")}
-              {fa ? "متو را باز و صفحه را روشن نگه دارید." : "Keep Metto open and the screen awake."}
+                ? fa ? "اعلان‌ها بسته‌اند. هشدار فقط در متو. " : "Notifications blocked. In-app alerts only. "
+                : fa ? "هشدار فقط در متو. " : "In-app alerts only. ")}
+              {fa ? "متو باز و صفحه روشن بماند." : "Keep Metto visible and the screen on."}
             </>}
         </p>
         <div className="flex items-center gap-2 pt-1">
