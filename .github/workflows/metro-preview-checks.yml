@@ -18,13 +18,13 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
-            const ref = 'ci/quality-history';
-            const sha = '9d404ccfd6fb037bb1695fd5cb1880c660380692';
+            const ref = 'feat/ride-alerts';
+            const sha = 'b9a264f21ea3bcad7721246063816150a4056096';
             const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
             if (branch.commit.sha !== sha) throw Error("The PR head moved");
             const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/4ZKxuffQT752qRdfxgc9oPY7iqXR' && s.state === 'success')) throw Error("Expected preview not ready");
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/FJcXYwMrDSaAEVssyKFh9xALo7WY' && s.state === 'success')) throw Error("Expected preview not ready");
             await github.rest.actions.createWorkflowDispatch({
               ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-ci-quality-history-ali-46bb.vercel.app' }
+              inputs: { base_url: 'https://metto-git-feat-ride-alerts-ali-46bb.vercel.app' }
             });
