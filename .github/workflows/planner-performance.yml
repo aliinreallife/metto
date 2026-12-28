@@ -1,0 +1,55 @@
+name: Planner performance
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: planner-performance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  lighthouse:
+    name: Compare mobile and desktop on the same runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Build candidate
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base-build
+          persist-credentials: false
+      - name: Build base
+        working-directory: base-build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Measure three cold navigations per build and device
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lab" --no-audit --no-fund lighthouse@13.9.1
+          export CHROME_PATH="$(which google-chrome)"
+          pnpm start -p 3200 >/tmp/candidate.log 2>&1 &
+          (cd base-build && pnpm start -p 3100) >/tmp/base.log 2>&1 &
+          for port in 3100 3200; do
+            curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/route" >/dev/null
+          done
+          node tests/compare-planner.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && hashFiles('planner-metrics.json') != ''
+        with:
+          name: planner-metrics
+          path: planner-metrics.json
+          retention-days: 30

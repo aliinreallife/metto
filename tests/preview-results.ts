@@ -20,7 +20,7 @@ export default class PreviewResults implements Reporter {
       ms: test.results.reduce((sum, r) => sum + r.duration, 0),
     })).sort((a, b) => b.ms - a.ms);
     // Allow-list only timings and test names. No URLs, headers or errors.
-    const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: sha } = process.env;
+    const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, PREVIEW_SHA: sha } = process.env;
     writeFileSync(`preview-results-${shard}.json`, JSON.stringify({ run, attempt, sha, shard, rows }));
     const summary = process.env.GITHUB_STEP_SUMMARY;
     if (summary) {
