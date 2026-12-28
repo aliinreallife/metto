@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { networkSafeTest as test } from "./helpers/walking";
 
 // Observe actual source starts, including the number of samples submitted
@@ -30,6 +31,10 @@ test("sample alerts require the special link and a tap on desktop", async ({ pag
   const status = page.getByTestId("ride-status");
   await expect(status).toHaveCount(0);
   await demo.getByRole("button", { name: "تست تعویض خط" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByTestId("ride-permission-guide")).toHaveCount(0);
+  await expect(status).toHaveCount(0);
+  await page.getByTestId("ride-confirm").click();
   await expect(status).toContainText("۱۰");
   await page.clock.fastForward(10_500);
   await expect(status).toContainText("صادقیه");
@@ -55,11 +60,17 @@ test.describe("phone", () => {
     const status = page.getByTestId("ride-status");
     await expect(trigger).toBeVisible();
     await trigger.tap();
+    await expect(page.getByRole("dialog")).toContainText("اعلان‌ها بسته‌اند");
+    await expect(page.getByTestId("ride-permission-guide")).toHaveCount(0);
+    await page.getByTestId("ride-confirm").tap();
     await status.getByRole("button").tap();
     await page.clock.fastForward(11_000);
     expect(await page.locator("html").getAttribute("data-cues")).toBeNull();
     await expect(status).toHaveCount(0);
     await trigger.tap();
+    await expect(page.getByRole("dialog")).toContainText("اعلان‌ها بسته‌اند");
+    await expect(page.getByTestId("ride-permission-guide")).toHaveCount(0);
+    await page.getByTestId("ride-confirm").tap();
     await expect(status).toContainText("۱۰");
     await page.clock.fastForward(10_500);
     await expect(status).toContainText("تجریش");
@@ -77,6 +88,8 @@ test.describe("phone", () => {
     await expect(page.getByTestId("demo-alerts")).toHaveCount(0);
     await context.setOffline(true);
     await page.getByRole("button", { name: "سوار شدم" }).tap();
+    await expect(page.getByRole("dialog")).toContainText("تعویض قطار");
+    await page.getByTestId("ride-confirm").tap();
     const status = page.getByTestId("ride-status");
     await expect(status).toContainText("فعال");
     const plan = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
@@ -100,7 +113,11 @@ test.describe("Android preview link", () => {
   test("explicit APK link opts into native delivery only for the current visit", async ({ page }) => {
     await page.goto("/route?rideTest=1&rideApk=1", { waitUntil: "domcontentloaded" });
     const demo = page.getByTestId("demo-alerts");
+    await demo.getByRole("button", { name: "تست مقصد" }).click();
     await expect(demo.getByRole("checkbox")).toBeChecked();
+    await expect(page.getByRole("dialog")).toContainText("اندروید");
+    await expect(page.getByTestId("ride-confirm")).toHaveText("ادامه در اپ");
+    await page.getByRole("button", { name: "فعلاً نه" }).click();
     await expect(page.getByTestId("ride-status")).toHaveCount(0);
     await expect(page).not.toHaveURL(/rideTest|rideApk/);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -120,6 +137,7 @@ test("can start a ride cold offline and restore or cancel it after a full tab na
   const board = cold.getByRole("button", { name: "سوار شدم" });
   await expect(board).toBeEnabled();
   await board.click();
+  await cold.getByTestId("ride-confirm").click();
   const status = cold.getByTestId("ride-status");
   await expect(status).toContainText("فعال");
   await cold.goto("/stations", { waitUntil: "domcontentloaded" });
@@ -127,4 +145,64 @@ test("can start a ride cold offline and restore or cancel it after a full tab na
   await status.getByRole("button").click();
   await expect(status).toHaveCount(0);
   expect(await cold.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+});
+
+test("the permission request waits for confirmation and dismissal keeps the in-app fallback", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("lang", "en");
+    Object.defineProperty(Notification, "permission", { get: () => "default" });
+    Object.defineProperty(Notification, "requestPermission", { value: () => {
+      const data = document.documentElement.dataset;
+      data.asks = String(Number(data.asks ?? 0) + 1);
+      data.gesture = String(navigator.userActivation.isActive);
+      return new Promise(resolve => window.addEventListener("reject-test-prompt", () => resolve("default"), { once: true }));
+    } });
+  });
+  await page.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
+  await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
+  const board = page.getByRole("button", { name: "On board", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Want ride alerts?" });
+  await board.click();
+  await expect(dialog).toContainText("2 minutes");
+  await expect(dialog).not.toContainText("each transfer");
+  await expect(dialog.getByTestId("ride-permission-guide")).toContainText("address bar");
+  await page.keyboard.press("Escape");
+  await expect(board).toBeFocused();
+  await board.click();
+  await dialog.getByRole("button", { name: "Not now" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("ride-status")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+  await board.click();
+  expect(await page.locator("html").getAttribute("data-asks")).toBeNull();
+  await dialog.getByRole("button", { name: "Yes, notify me" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-asks", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-gesture", "true");
+  const status = page.getByTestId("ride-status");
+  await expect(status.getByTestId("ride-permission-guide")).toContainText("Allow");
+  await page.evaluate(() => { window.dispatchEvent(new Event("reject-test-prompt")); });
+  await expect(status).toContainText("In-app alerts only");
+  await expect(page.getByTestId("ride-permission-guide")).toHaveCount(0);
+  await status.getByRole("button", { name: "End ride" }).click();
+  await expect(board).toBeVisible();
+});
+
+test.describe("compact Persian prompt", () => {
+  test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, colorScheme: "dark" });
+  test("the sketch fits on small screens and the prompt is accessible", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", { get: () => "default" });
+    });
+    await page.goto("/route?rideTest=1");
+    await page.getByRole("button", { name: "تست مقصد" }).tap();
+    const dialog = page.getByRole("dialog", { name: "هشدار سفر می‌خواهید؟" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("ride-permission-guide")).toBeVisible();
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const scan = await new AxeBuilder({ page }).include("dialog[open]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(scan.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
+    await dialog.getByRole("button", { name: "بستن" }).tap();
+    await expect(page.getByTestId("ride-status")).toHaveCount(0);
+  });
 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
 
@@ -26,7 +27,7 @@ function chime(cue: RideCue, audio?: AudioContext) {
 }
 
 async function notify(message: Message, sounded: boolean) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (notificationAccess() !== "granted") return;
   try {
     const options = { body: message.body, tag: "metto-ride", silent: sounded,
       lang: message.fa ? "fa" : "en", data: { ride: true } };
@@ -38,6 +39,7 @@ async function notify(message: Message, sounded: boolean) {
 
 export function RidePlayer() {
   const [message, show] = useState<Message | null>(null);
+  const [access, setAccess] = useState<"quiet" | "asking" | "in-app">("quiet");
   useEffect(() => {
     let timer = 0;
     let audio: AudioContext | undefined;
@@ -55,6 +57,7 @@ export function RidePlayer() {
       clearTimeout(timer);
       session = undefined;
       transferShownUntil = 0;
+      setAccess("quiet");
       save();
       show(null);
       void audio?.close().catch(() => {});
@@ -109,10 +112,21 @@ export function RidePlayer() {
         audio = new AudioContext();
         void audio.resume().catch(() => {});
       } catch { /* Visual and OS alerts still work. */ }
-      if ("Notification" in window && Notification.permission === "default") {
-        try { void Notification.requestPermission().catch(() => {}); } catch { /* Unsupported browser. */ }
-      }
       session = { ...plan, started: Date.now(), index: 0 };
+      // This event is dispatched synchronously by the confirmation button.
+      // Keep the gesture for the API and start the timer even if a browser
+      // leaves its quiet permission prompt unanswered.
+      const ride = session;
+      const permission = notificationAccess();
+      if (permission === "default") {
+        setAccess("asking");
+        const resolved = (value: NotificationPermission) => {
+          if (session === ride) setAccess(value === "granted" ? "quiet" : "in-app");
+        };
+        try {
+          void Notification.requestPermission().then(resolved, () => resolved("denied"));
+        } catch { resolved("denied"); }
+      } else if (permission !== "granted") setAccess("in-app");
       tick();
     }
     function resume() {
@@ -166,12 +180,20 @@ export function RidePlayer() {
   }, []);
   if (!message) return null;
   const action = message.finished ? (message.fa ? "بستن" : "Dismiss") : (message.fa ? "پایان سفر" : "End ride");
-  return <aside data-testid="ride-status" dir={message.fa ? "rtl" : "ltr"} className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 text-sm">
-    <div lang={message.fa ? "fa" : "en"} role={message.finished ? "alert" : "status"} aria-atomic="true">
-      <strong>{message.title}</strong><p className="text-xs leading-5">{message.body}</p>
+  return <aside data-testid="ride-status" dir={message.fa ? "rtl" : "ltr"} className="shrink-0 border-b border-border bg-card px-4 py-2 text-sm">
+    <div className="flex items-center justify-between gap-2">
+      <div lang={message.fa ? "fa" : "en"} role={message.finished ? "alert" : "status"} aria-atomic="true">
+        <strong>{message.title}</strong><p className="text-xs leading-5">{message.body}</p>
+      </div>
+      <button type="button" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-border px-2 text-xs" onClick={() => window.dispatchEvent(new Event("metto:stop-ride"))}>
+        <X aria-hidden="true" className="size-4" />{action}
+      </button>
     </div>
-    <button type="button" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-border px-2 text-xs" onClick={() => window.dispatchEvent(new Event("metto:stop-ride"))}>
-      <X aria-hidden="true" className="size-4" />{action}
-    </button>
+    {!message.finished && access === "asking" && <div role="status" className="mx-auto mt-1 max-w-md">
+      <RidePermissionGuide fa={message.fa} />
+    </div>}
+    {!message.finished && access === "in-app" && <p role="status" className="text-xs leading-5 text-foreground/80">
+      {message.fa ? "هشدار فقط داخل متو پخش می‌شود. صفحه را روشن نگه دارید." : "In-app alerts only. Keep the screen awake."}
+    </p>}
   </aside>;
 }
