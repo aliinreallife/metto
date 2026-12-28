@@ -27,7 +27,11 @@ jobs:
           sudo chown "$USER" /dev/kvm
           image='system-images;android-34;default;x86_64'
           sdkmanager "$image" emulator platform-tools > /tmp/install.log
-          echo no | avdmanager create avd -n ride -k "$image" --force
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n ride -k "$image" --force -p "$ANDROID_AVD_HOME/ride.avd"
+          test -e "$ANDROID_AVD_HOME/ride.ini" || printf "avd.ini.encoding=UTF-8\npath=%s/ride.avd\ntarget=android-34\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/ride.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -avd ride -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -no-metrics -memory 2048 > /tmp/ride-boot.log 2>&1 &
           pid=$!
           trap 'tail -45 /tmp/ride-boot.log; adb emu kill || true' EXIT
