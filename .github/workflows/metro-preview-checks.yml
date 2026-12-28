@@ -5,38 +5,26 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  verify:
+  dispatch:
+    if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 2
     permissions:
+      actions: write
       contents: read
+      statuses: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - name: Run the existing manual preview check on the verified planner branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - run: |
-          head -195 node_modules/@vercel/speed-insights/dist/next/index.mjs
-          node <<'JS'
-          const {chromium}=require('@playwright/test');
-          (async()=>{
-            const browser=await chromium.launch({channel:'chrome'});
-            const page=await browser.newPage();
-            await page.route("**/*",route=>["GET","HEAD"].includes(route.request().method())?route.continue():route.abort());
-            await page.goto("https://metto.ir/route",{waitUntil:"load"});
-            await page.waitForTimeout(3000);
-            console.log("Public scripts",await page.evaluate(()=>JSON.stringify([...document.scripts].filter(s=>s.src&&!s.src.includes("_next/")).map(s=>[new URL(s.src).pathname,s.dataset.sampleRate,Object.keys(s.dataset)]))));
-            await browser.close();
-          })().catch(e=>{console.error(e);process.exit(1)});
-          JS
+          script: |
+            const ref = 'test/mobile-audit';
+            const sha = 'ec20c0504bfe386ebbdf9807b7a6029d3818581c';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/3wk31KmknpPoiVR4xmhuG6hahVcz' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-test-mobile-audit-ali-46bb.vercel.app' }
+            });
