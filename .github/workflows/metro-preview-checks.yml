@@ -5,62 +5,26 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  diagnostic:
+  dispatch:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
-    permissions:
-      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      NEXT_TELEMETRY_DISABLED: 1
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: read
+      statuses: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run the existing manual preview check on the verified planner branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          ref: 5785e108cdb445a87604566ee5c7db61b06d5f21
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Build candidate
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: cf3844064d34111a81d37286e082bf3f0e53e437
-          path: base-build
-          persist-credentials: false
-      - name: Build base
-        working-directory: base-build
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-      - name: Compare seven mobile runs per build and identify the largest painted element
-        run: |
-          npm install --prefix "$RUNNER_TEMP/lab" --no-audit --no-fund lighthouse@13.9.1
-          export CHROME_PATH="$(which google-chrome)"
-          pnpm start -p 3200 >/tmp/candidate.log 2>&1 &
-          (cd base-build && pnpm start -p 3100) >/tmp/base.log 2>&1 &
-          for port in 3100 3200; do
-            curl -fsS --retry 20 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/route" >/dev/null
-          done
-          python3 - <<'PY'
-          from pathlib import Path
-          src = Path("base-build/tests/compare-planner.mjs").read_text()
-          src = src.replace('["mobile", "desktop"]','["mobile"]').replace('i < 3;', 'i < 7;').replace('(a, b) => a - b)[1]', '(a, b) => a - b)[3]')
-          src = src.replace('samples.push(', '''
-            const details = Object.keys(audits).filter(k => /lcp|layout-shift|largest-contentful/.test(k));
-            for (const name of details) {
-              const nodes = [];
-              JSON.stringify(audits[name].details, (key, v) => {
-                if (key === 'selector') nodes.push(v);
-                return v;
-              });
-              if (nodes.length) console.log("Elements",name, JSON.stringify(nodes.slice(0,4)));
-            }
-            samples.push(''')
-          Path("tests/compare-planner.mjs").write_text(src)
-          PY
-          node tests/compare-planner.mjs
+          script: |
+            const ref = 'feat/ride-alerts';
+            const sha = 'da37b9872e7129cde6d8076f79e20a00a42d9dc2';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/2RvmfTTJS9be16CRXu4dskXsMvvZ' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-feat-ride-alerts-ali-46bb.vercel.app' }
+            });
