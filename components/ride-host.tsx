@@ -1,0 +1,158 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
+
+type Session = RidePlan & { started: number; index: number };
+type Message = { title: string; body: string; fa: boolean; finished: boolean };
+const key = "metto.ride.v1";
+
+function chime(audio?: AudioContext) {
+  if (!audio || audio.state !== "running") return false;
+  try {
+    for (const offset of [0, 0.36]) {
+      const tone = audio.createOscillator();
+      const gain = audio.createGain();
+      const start = audio.currentTime + offset;
+      tone.frequency.value = 880;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.21, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.29);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.3);
+    }
+    return true;
+  } catch { return false; }
+}
+
+async function notify(message: Message, sounded: boolean) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const options = { body: message.body, tag: "metto-ride", silent: sounded,
+      lang: message.fa ? "fa" : "en", data: { ride: true } };
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg?.active) await reg.showNotification(message.title, options);
+    else new Notification(message.title, options);
+  } catch { /* The in-app alert stays available even if the OS refuses. */ }
+}
+
+export function RideHost() {
+  const [message, show] = useState<Message | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    let audio: AudioContext | undefined;
+    let session: Session | undefined;
+    function save() {
+      try {
+        if (session) sessionStorage.setItem(key, JSON.stringify(session));
+        else sessionStorage.removeItem(key);
+      } catch { /* Continue in memory. */ }
+      document.documentElement.dataset.mettoRide = session ? "on" : "off";
+      window.dispatchEvent(new Event("metto:ride-state"));
+    }
+    function stop() {
+      clearTimeout(timer);
+      session = undefined;
+      save();
+      show(null);
+      void audio?.close().catch(() => {});
+      audio = undefined;
+    }
+    function tick() {
+      clearTimeout(timer);
+      if (!session) return;
+      const { stops, lang, started, test } = session;
+      const fa = lang === "fa";
+      const elapsed = (Date.now() - started) / 1000;
+      // Do not play stale instructions when a suspended browser returns.
+      while (session.index < stops.length && elapsed >= stops[session.index].seconds) session.index++;
+      const i = session.index;
+      if (!stops[i] || elapsed < -30) return stop();
+      const delay = (alertDelay(stops, i) - elapsed) * 1000;
+      if (delay > 0) {
+        const title = test ? (fa ? "آزمایش هشدار" : "Testing alert")
+          : (fa ? "هشدار سفر فعال است" : "Ride alerts on");
+        const body = test ? (fa ? "۱۰ ثانیه صبر کنید." : "Wait 10 seconds.")
+          : (fa ? "هشدار بعدی در نزدیکی " : "Next alert near ") + stops[i].station;
+        show({ title, body, fa, finished: false });
+        timer = window.setTimeout(tick, delay);
+        save();
+        return;
+      }
+      const finished = i === stops.length - 1;
+      const next = { ...describeStop(stops[i], lang, test), fa, finished };
+      session.index++;
+      if (finished) session = undefined;
+      save();
+      show(next);
+      void notify(next, chime(audio));
+      if (finished) {
+        timer = window.setTimeout(stop, 45000);
+      } else {
+        const untilNext = (alertDelay(stops, i + 1) - elapsed) * 1000;
+        timer = window.setTimeout(tick, Math.min(45000, Math.max(1, untilNext)));
+      }
+    }
+    function start(event: Event) {
+      const plan = (event as CustomEvent<RidePlan>).detail;
+      stop();
+      try {
+        audio = new AudioContext();
+        void audio.resume().catch(() => {});
+      } catch { /* Visual and OS alerts still work. */ }
+      if ("Notification" in window && Notification.permission === "default") {
+        try { void Notification.requestPermission().catch(() => {}); } catch { /* Unsupported browser. */ }
+      }
+      session = { ...plan, started: Date.now(), index: 0 };
+      tick();
+    }
+    function resume() {
+      if (document.visibilityState === "visible" && session) {
+        if (audio?.state === "suspended") void audio.resume().catch(() => {});
+        tick();
+      }
+    }
+    // A full offline tab navigation creates a fresh document. Restore audio
+    // on the next user gesture if the browser needs permission again.
+    function unlock() {
+      if (!session || audio?.state === "running") return;
+      try {
+        audio ??= new AudioContext();
+        void audio.resume().catch(() => {});
+      } catch { /* OS and visual alerts remain available. */ }
+    }
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("metto:ride", start);
+    window.addEventListener("metto:stop-ride", stop);
+    document.addEventListener("visibilitychange", resume);
+    try {
+      const saved = sessionStorage.getItem(key);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.stops) && Number.isFinite(parsed.started)) { session = parsed; tick(); }
+      }
+    } catch { stop(); }
+    return () => {
+      clearTimeout(timer);
+      void audio?.close().catch(() => {});
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("metto:ride", start);
+      window.removeEventListener("metto:stop-ride", stop);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, []);
+  if (!message) return null;
+  const action = message.finished ? (message.fa ? "بستن" : "Dismiss") : (message.fa ? "پایان سفر" : "End ride");
+  return <aside data-testid="ride-status" dir={message.fa ? "rtl" : "ltr"} className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 text-sm">
+    <div lang={message.fa ? "fa" : "en"} role={message.finished ? "alert" : "status"} aria-atomic="true">
+      <strong>{message.title}</strong><p className="text-xs leading-5">{message.body}</p>
+    </div>
+    <button type="button" className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-border px-2 text-xs" onClick={() => window.dispatchEvent(new Event("metto:stop-ride"))}>
+      <X aria-hidden="true" className="size-4" />{action}
+    </button>
+  </aside>;
+}

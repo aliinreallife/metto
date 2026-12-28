@@ -585,4 +585,15 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("notificationclick", (event) => {
+  if (event.notification.data?.ride !== true) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window" });
+    const planner = clients.find(client => new URL(client.url).pathname === "/route");
+    if (planner) await planner.focus();
+    else await self.clients.openWindow("/route");
+  })());
+});
+
 serwist.addEventListeners();

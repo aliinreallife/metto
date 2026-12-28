@@ -17,6 +17,7 @@ import { useTripWalking } from "@/lib/walking/use-walking-route";
 import { WalkingRouteInfo } from "@/components/walking-route-info";
 import { RouteFields } from "@/components/route-fields";
 import { TimetableHelpNotice } from "@/components/timetable-help-notice";
+import { RideControls } from "@/components/ride-controls";
 import { RouteActions } from "@/components/route-actions";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { PathRoutePanel, PastTimeNotice, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
@@ -300,6 +301,9 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
               legs={result.legs.map(leg => ({ line: Number(leg.lineId.split(":").at(-1)), stations: leg.stationIds,
                 terminal: planner.getTerminal(leg.lineId, leg.stationIds[0], leg.stationIds.at(-1)!) ?? leg.stationIds.at(-1)!,
                 color: planner.lines.find(l => l.id === leg.lineId)!.color, onColor: CITY_LINES.find(l => l.id === leg.lineId)!.onColor }))} />}
+          {publishedTrip && result.legs.length === 1 && publishedTrip.minutes > 0 && (
+            <RideControls lang={lang} stops={[{ seconds: publishedTrip.minutes * 60, station: name(to) }]} />
+          )}
           {(!reviewOnly || hasTimetable) && <div className="mt-3"><RouteActions origin={{ name: byId.get(from)!.names, location: byId.get(from)!.location }} lang={lang} /></div>}
         </section>}
         {city === "mashhad" && <TimetableHelpNotice lang={lang} />}

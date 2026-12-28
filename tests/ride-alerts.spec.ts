@@ -1,0 +1,77 @@
+import { expect } from "@playwright/test";
+import { networkSafeTest as test } from "./helpers/walking";
+
+test("sample alerts require the special link and a tap on desktop", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"]);
+  await page.clock.install();
+  await page.goto("/route", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("offline-status")).toBeAttached();
+  await expect(page.getByTestId("demo-alerts")).toHaveCount(0);
+  await page.goto("/route?rideTest=1", { waitUntil: "domcontentloaded" });
+  const demo = page.getByTestId("demo-alerts");
+  await expect(demo).toBeVisible();
+  const status = page.getByTestId("ride-status");
+  await expect(status).toHaveCount(0);
+  await demo.getByRole("button", { name: "تست تعویض خط" }).click();
+  await expect(status).toContainText("۱۰");
+  await page.clock.fastForward(10_500);
+  await expect(status).toContainText("صادقیه");
+  await expect(status).toContainText("خط ۲");
+  await expect(status).toContainText("آزمایشی");
+  await status.getByRole("button").click();
+  await expect(status).toHaveCount(0);
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("a sample can be cancelled or played offline with notification access denied", async ({ page, context }) => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", { get: () => "denied" });
+      const original = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function () {
+        document.documentElement.dataset.chimed = "yes";
+        return original.call(this);
+      };
+    });
+    await page.goto("/route?rideTest=1", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+    await context.setOffline(true);
+    const trigger = page.getByRole("button", { name: "تست مقصد" });
+    const status = page.getByTestId("ride-status");
+    await trigger.tap();
+    await status.getByRole("button").tap();
+    await page.clock.fastForward(11_000);
+    await expect(status).toHaveCount(0);
+    await trigger.tap();
+    await expect(status).toContainText("۱۰");
+    await page.clock.fastForward(10_500);
+    await expect(status).toContainText("تجریش");
+    await expect(status).toContainText("مقصد شما");
+    await expect(page.locator("html")).toHaveAttribute("data-chimed", "yes");
+    expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+  });
+
+  test("selected route alerts once per transfer and on arrival without a network", async ({ page, context }) => {
+    await context.grantPermissions(["notifications"]);
+    await page.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
+    await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+    await expect(page.getByTestId("demo-alerts")).toHaveCount(0);
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "سوار شدم" }).tap();
+    const status = page.getByTestId("ride-status");
+    await expect(status).toContainText("فعال");
+    const plan = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
+    expect(plan.stops.length).toBeGreaterThan(1);
+    for (const stop of plan.stops) {
+      const remaining = plan.started + (stop.seconds - 120) * 1000 - await page.evaluate(() => Date.now());
+      await page.clock.fastForward(remaining + 500);
+      await expect(status).toContainText(stop.station);
+      if (stop.line) await expect(status).toContainText(stop.direction);
+      else await expect(status).toContainText("مقصد شما");
+    }
+    expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+  });
+});

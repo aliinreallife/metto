@@ -21,6 +21,8 @@ import { LINE_COLORS, lineOnColor } from "@/lib/metro/lines";
 import { canBoardAtStation } from "@/lib/metro/selectors";
 import { STATION_MAP, type RouteResult } from "@/lib/route";
 import { getEramAvoidanceReason } from "@/lib/route-explanations";
+import { RideControls } from "@/components/ride-controls";
+import { rideStops } from "@/lib/ride-stops";
 import { passengerDirectionTerminal } from "@/lib/passenger-direction";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { formatTehranClock } from "@/lib/tehran-time";
@@ -286,7 +288,10 @@ export function RoutePanel({
       arriveBy={plan?.mode === "arrive"} loading={scheduleLoading}
       warning={topWarning}
       note={route.legTiming.includes("estimated") ? t.fallbackTimeNote : t.timeNote}
-      afterStats={afterStats}>
+      afterStats={<>
+        {afterStats}
+        {!scheduleLoading && <RideControls lang={lang} stops={rideStops(route, name)} />}
+      </>}>
       {eramAvoidance && (
         <aside data-testid="eram-route-explanation" aria-label={isFa ? "دلیل پیشنهاد مسیر" : "Why this route"} className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3.5 py-3 text-foreground">
           <Footprints aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
