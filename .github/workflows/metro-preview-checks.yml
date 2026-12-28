@@ -5,26 +5,80 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  dispatch:
+  check:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 15
     permissions:
-      actions: write
       contents: read
-      statuses: read
     steps:
-      - name: Run the existing manual preview check on the verified planner branch
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          script: |
-            const ref = 'feat/ride-alerts';
-            const sha = 'fc66cf8694e74e84b9fbf7572297281230dac4d7';
-            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
-            if (branch.commit.sha !== sha) throw Error("The PR head moved");
-            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/7KMhALYvgEnVuDNjjfVHMYrTfQca' && s.state === 'success')) throw Error("Expected preview not ready");
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-feat-ride-alerts-ali-46bb.vercel.app' }
-            });
+          ref: fc66cf8694e74e84b9fbf7572297281230dac4d7
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium >/tmp/chromium.log
+      - run: pnpm build >/tmp/app-build.log
+      - name: Check native layout, tap target, keyboard and offline interaction
+        run: |
+          pnpm start >/tmp/example.log 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/route > /dev/null
+          node --input-type=module <<'JS'
+          import { chromium } from "@playwright/test";
+          const browser=await chromium.launch();
+          const assert = (await import("node:assert/strict")).default;
+          for(const lang of ["fa","en"]){
+            const context=await browser.newContext({colorScheme:lang==="fa"?"dark":"light", locale:lang==="fa"?"fa-IR":"en-US"});
+            const page=await context.newPage();
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message.slice(0,160)));
+            await page.addInitScript(l=>localStorage.setItem('lang',l),lang);
+            await page.clock.install({time:new Date("2026-12-20T15:26:00Z")});
+            await page.goto("http://localhost:3000/route?from=aghdasiyeh&to=aliabad&lang="+lang);
+            const head=page.getByTestId("route-segment-card").first().getByTestId("route-departure");
+            const button=head.getByRole("button",{name:lang==="fa"?"سوار شدم":"On board"});
+            await button.waitFor();
+            await page.evaluate(()=>document.fonts.ready);
+            assert.equal(await page.getByTestId("ride-controls").count(),1);
+            assert((await page.getByTestId("route-segment-card").count())>1);
+            for(const width of [320,360,390,430,768,1062,1440]){
+              await page.setViewportSize({width,height:width>768?920:824});
+              await button.scrollIntoViewIfNeeded();
+              const metrics=await head.evaluate(el=>{
+                const rect=el.getBoundingClientRect();
+                const b=el.querySelector("button").getBoundingClientRect();
+                const t=el.querySelector(".tnum").getBoundingClientRect();
+                const rtl=getComputedStyle(el).direction==="rtl";
+                return {inside:b.top>=rect.top && b.bottom<=rect.bottom && b.left>=rect.left && b.right<=rect.right,
+                  gap:rtl?t.left-b.right:b.left-t.right,overflow:el.scrollWidth-el.clientWidth, width:b.width,height:b.height};
+              });
+              console.log("geometry",lang,width,JSON.stringify(metrics));
+              assert(metrics.inside && metrics.gap>0 && metrics.overflow===0 && metrics.height>=44 && metrics.width>=44);
+              if ([320,390,1062].includes(width)) await head.screenshot({path:"shots/"+lang+"-"+width+".png",animations:"disabled"});
+            }
+            await button.focus();
+            await page.keyboard.press("Enter");
+            await page.getByRole("dialog").waitFor();
+            await page.keyboard.press("Escape");
+            await page.getByRole("dialog").waitFor({state:"detached"});
+            assert(await button.evaluate(b=>b===document.activeElement));
+            assert.equal(await page.getByTestId("ride-status").count(),0);
+            assert.deepEqual(errors,[]);
+            await context.close();
+          }
+          await browser.close();
+          JS
+      - name: Preserve local examples for comparison
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: departure-verification
+          path: shots/*.png
+          retention-days: 1
+      - name: Test confirmation and offline transitions
+        run: pnpm exec playwright test tests/ride-alerts.spec.ts
