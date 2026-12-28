@@ -5,8 +5,9 @@ import { X } from "lucide-react";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
+import { cancelPush, schedulePush, subscribe, type ActiveRide, type PushOption } from "@/lib/ride-push/browser";
+import { takeNotice } from "@/lib/ride-push/inbox";
 
-type Session = RidePlan & { started: number; index: number };
 type Message = { title: string; body: string; fa: boolean; finished: boolean };
 const key = "metto.ride.v1";
 
@@ -39,11 +40,11 @@ async function notify(message: Message, sounded: boolean) {
 
 export function RidePlayer() {
   const [message, show] = useState<Message | null>(null);
-  const [access, setAccess] = useState<"quiet" | "asking" | "in-app">("quiet");
+  const [access, setAccess] = useState<"quiet" | "asking" | "in-app" | "online" | "fallback">("quiet");
   useEffect(() => {
     let timer = 0;
     let audio: AudioContext | undefined;
-    let session: Session | undefined;
+    let session: ActiveRide | undefined;
     let transferShownUntil = 0;
     function save() {
       try {
@@ -55,6 +56,7 @@ export function RidePlayer() {
     }
     function stop() {
       clearTimeout(timer);
+      if (session?.pushId) void cancelPush(session.pushId);
       session = undefined;
       transferShownUntil = 0;
       setAccess("quiet");
@@ -91,12 +93,24 @@ export function RidePlayer() {
       }
       const finished = i === stops.length - 1;
       const next = { ...describeStop(stops[i], lang, test), fa, finished };
+      const { pushId } = session;
       session.index++;
       if (finished) session = undefined;
       save();
       show(next);
       // A sample transfer is also the last event in its plan.
-      void notify(next, chime(stops[i].line ? "transfer" : "destination", audio));
+      const ring = () => {
+        const audible = !pushId || document.visibilityState === "visible";
+        void notify(next, audible && chime(stops[i].line ? "transfer" : "destination", audio));
+      };
+      if (!pushId) ring();
+      else {
+        // The worker may already have alerted the rider while the page slept.
+        // A storage failure must not silence a working local timer.
+        void takeNotice(pushId, i).then(notice => {
+          if (notice && notice.until > Date.now()) ring();
+        }).catch(ring);
+      }
       if (finished) {
         timer = window.setTimeout(stop, 45000);
       } else {
@@ -106,7 +120,7 @@ export function RidePlayer() {
       }
     }
     function start(event: Event) {
-      const plan = (event as CustomEvent<RidePlan>).detail;
+      const { plan, option } = (event as CustomEvent<{ plan: RidePlan; option?: PushOption }>).detail;
       stop();
       try {
         audio = new AudioContext();
@@ -118,7 +132,19 @@ export function RidePlayer() {
       // leaves its quiet permission prompt unanswered.
       const ride = session;
       const permission = notificationAccess();
-      if (permission === "default") {
+      if (option) {
+        setAccess("asking");
+        const fallback = () => {
+          if (session === ride) setAccess(notificationAccess() === "granted" ? "fallback" : "in-app");
+        };
+        try {
+          void subscribe(option).then(sub => schedulePush(ride, sub, () => session === ride))
+            .then(armed => {
+              if (!armed) return fallback();
+              if (session === ride) { save(); setAccess("online"); }
+            }).catch(fallback);
+        } catch { fallback(); }
+      } else if (permission === "default") {
         setAccess("asking");
         const resolved = (value: NotificationPermission) => {
           if (session === ride) setAccess(value === "granted" ? "quiet" : "in-app");
@@ -157,6 +183,7 @@ export function RidePlayer() {
             Number.isInteger(parsed.index) && parsed.index >= 0 && parsed.index < parsed.stops.length &&
             parsed.stops.every((stop: RidePlan["stops"][number]) => Number.isFinite(stop.seconds) && typeof stop.station === "string")) {
           session = parsed;
+          if (parsed.pushId) setAccess("online");
           tick();
         } else stop();
       }
@@ -192,6 +219,12 @@ export function RidePlayer() {
     {!message.finished && access === "asking" && <div role="status" className="mx-auto mt-1 max-w-md">
       <RidePermissionGuide fa={message.fa} />
     </div>}
+    {!message.finished && access === "online" && <p role="status" className="text-xs leading-5 text-foreground/80">
+      {message.fa ? "پس‌زمینه با اینترنت · آفلاین، متو را باز نگه دارید." : "Background alerts need internet. Offline, keep Metto visible."}
+    </p>}
+    {!message.finished && access === "fallback" && <p role="status" className="text-xs leading-5 text-foreground/80">
+      {message.fa ? "هشدار پس‌زمینه فعال نشد. متو باز و صفحه روشن بماند." : "Background alerts unavailable. Keep Metto visible and the screen on."}
+    </p>}
     {!message.finished && access === "in-app" && <p role="status" className="text-xs leading-5 text-foreground/80">
       {message.fa ? "فقط در متو. صفحه روشن بماند." : "In-app alerts only. Keep the screen on."}
     </p>}

@@ -6,6 +6,7 @@ import { isAndroidTwaSync } from "@/lib/twa";
 import { cn } from "@/lib/utils";
 import type { Lang } from "@/lib/i18n";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
+import { pushOption, type PushOption } from "@/lib/ride-push/browser";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -16,16 +17,25 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
   android: boolean;
   initialNative: boolean;
   onCancel: () => void;
-  onConfirm: (native: boolean) => void;
+  onConfirm: (native: boolean, option?: PushOption) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [native, setNative] = useState(initialNative);
   const [permission] = useState(notificationAccess);
+  const [option, setOption] = useState<PushOption | null>(null);
+  const [background, setBackground] = useState(false);
   const fa = plan.lang === "fa";
   const transfer = plan.stops.some(stop => stop.line);
   const dest = plan.stops[plan.stops.length - 1].station;
   const appOnly = !native && (permission === "denied" || permission === "unsupported");
+
+  useEffect(() => {
+    if (native || appOnly || option) return;
+    let open = true;
+    void pushOption().then(value => { if (open) setOption(value); }).catch(() => {});
+    return () => { open = false; };
+  }, [appOnly, native, option]);
 
   useEffect(() => {
     const el = dialog.current!;
@@ -67,10 +77,18 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
           <input type="checkbox" className="size-4 accent-primary" checked={native} onChange={event => setNative(event.target.checked)} />
           {fa ? "هشدار صفحهٔ قفل با اپ متو" : "Lock-screen alerts via Metto app"}
         </label>}
+        {!native && option && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-primary" checked={background}
+            onChange={event => setBackground(event.target.checked)} />
+          {fa ? "هشدار در پس‌زمینه با اینترنت" : "Background alerts while online"}
+        </label>}
         {(native || permission === "default") && <RidePermissionGuide fa={fa} native={native} />}
         <p className="text-xs leading-5 text-foreground/80">
           {native
             ? fa ? "در صورت نیاز، «هشدارها و یادآورها» را فعال کنید." : "Allow Alarms & reminders if asked."
+            : background && option
+              ? fa ? "زمان‌ها و اشتراک اعلان موقتاً ذخیره می‌شوند. نام ایستگاه‌ها روی دستگاه می‌ماند."
+                : "We temporarily save alert times and your push subscription. Stations stay on this device."
             : <>
               {appOnly && (permission === "denied"
                 ? fa ? "اعلان‌ها بسته‌اند. هشدار فقط در متو. " : "Notifications blocked. In-app alerts only. "
@@ -79,7 +97,7 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
             </>}
         </p>
         <div className="flex items-center gap-2 pt-1">
-          <button type="button" className={primary + " flex-1"} data-testid="ride-confirm" onClick={() => { dialog.current?.close(); onConfirm(native); }}>
+          <button type="button" className={primary + " flex-1"} data-testid="ride-confirm" onClick={() => { dialog.current?.close(); onConfirm(native, !native && background && option ? option : undefined); }}>
             {native ? fa ? "ادامه در اپ" : "Continue in app" : fa ? "بله، خبرم کن" : "Yes, notify me"}
           </button>
           <button type="button" className={"min-h-11 rounded-xl px-4 text-sm font-medium hover:bg-muted " + focus} onClick={dismiss}>
@@ -106,11 +124,11 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
   }, [eligible]);
   if (!eligible || state === "on") return null;
 
-  function confirm(native: boolean) {
+  function confirm(native: boolean, option?: PushOption) {
     if (!choice) return;
     setChoice(null);
     if (native) window.location.href = androidRideUrl(choice, previewApk);
-    else window.dispatchEvent(new CustomEvent("metto:ride", { detail: choice }));
+    else window.dispatchEvent(new CustomEvent("metto:ride", { detail: { plan: choice, option } }));
   }
 
   const twa = !!choice && isAndroidTwaSync();

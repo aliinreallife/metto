@@ -15,7 +15,7 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
   fa: {
     title: "حریم خصوصی",
     intro:
-      "متو بدون ثبت‌نام کار می‌کند و داده‌ای درباره شما روی سرور نگه نمی‌دارد. این صفحه دقیقاً می‌گوید چه چیزی کجا می‌رود.",
+      "متو بدون ثبت‌نام کار می‌کند. اینجا می‌بینید چه داده‌ای روی دستگاه می‌ماند و چه چیزی ارسال می‌شود.",
     back: "بازگشت به مسیریاب",
     sections: [
       {
@@ -56,10 +56,18 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
         ],
       },
       {
+        h: "هشدار سفر",
+        ps: [
+          "هشدارهای داخل متو و هشدار صفحهٔ قفل اپ اندروید روی دستگاه تنظیم می‌شوند. در مرورگر برای هشدار آفلاین، متو باید باز و صفحه روشن باشد.",
+          "با انتخاب هشدار اینترنتی در پس‌زمینه، اشتراک اعلان مرورگر، شناسهٔ تصادفی و زمان هشدارها تا پایان سفر و حداکثر شش ساعت نزد متو می‌ماند. نام ایستگاه‌ها و متن هشدار روی دستگاه می‌مانند. سرویس اعلان مرورگر برای تحویل پیام به اینترنت نیاز دارد.",
+          "«پایان سفر» هشدارها را روی دستگاه لغو می‌کند. اگر آنلاین باشید درخواست حذف هم ارسال می‌شود. داده‌های محدودسازی درخواست‌ها تا ده دقیقه می‌مانند.",
+        ],
+      },
+      {
         h: "ذخیره‌سازی روی گوشی شما",
         ps: [
           "زبان، انتخاب‌های مسیر و حافظه نصب فقط در مرورگر شما می‌ماند. پوسته برنامه و داده‌ها برای استفاده آفلاین روی گوشی ذخیره می‌شوند.",
-          "حساب کاربری وجود ندارد. با پاک کردن داده‌های سایت، همه‌چیز پاک می‌شود؛ چیزی روی سرور برای حذف کردن نیست.",
+          "حساب کاربری وجود ندارد. پاک کردن داده‌های سایت، اطلاعات این مرورگر را حذف می‌کند. برای قطع اعلان‌ها دسترسی آن‌ها را در مرورگر ببندید.",
         ],
       },
       {
@@ -79,7 +87,7 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
   en: {
     title: "Privacy",
     intro:
-      "metto works with no sign-up and keeps no data about you on a server. This page states exactly what goes where.",
+      "Metto works without an account. Here’s what stays on your device and what is shared.",
     back: "Back to route planner",
     sections: [
       {
@@ -120,10 +128,18 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
         ],
       },
       {
+        h: "Ride alerts",
+        ps: [
+          "In-app alerts and Android lock-screen alarms run on your device. Offline, keep the web planner visible and the screen on.",
+          "If you choose online background alerts, Metto temporarily stores the browser push subscription, random ID and alert times for the trip, for up to six hours. Station names and instructions stay on your device. The browser’s push service needs internet to deliver a reminder.",
+          "End ride cancels locally and requests deletion when online. Rate-limit counters expire after ten minutes. Your browser may retain notification permission and its subscription until you revoke access.",
+        ],
+      },
+      {
         h: "On-device storage",
         ps: [
           "Language, route selections and install memory stay only in your browser. The app shell and data are cached on the device for offline use.",
-          "There is no account. Clearing site data removes everything; there is nothing on a server to delete.",
+          "Clearing site data removes local data. Missed reminders are discarded when the next ride registers. Clearing data offline does not immediately erase a pending server schedule.",
         ],
       },
       {
