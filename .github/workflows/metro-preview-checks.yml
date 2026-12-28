@@ -5,26 +5,64 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  dispatch:
+  check:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 15
     permissions:
-      actions: write
       contents: read
-      statuses: read
     steps:
-      - name: Run the existing manual preview check on the verified planner branch
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          script: |
-            const ref = 'feat/ride-alerts';
-            const sha = 'ce90856f8fc4292c46c1d583513f7bfeb7a6beb1';
-            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
-            if (branch.commit.sha !== sha) throw Error("The PR head moved");
-            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/HJhpFNTL3bGvAdWRieZrtNrKD1Qq' && s.state === 'success')) throw Error("Expected preview not ready");
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-feat-ride-alerts-ali-46bb.vercel.app' }
-            });
+          ref: ce90856f8fc4292c46c1d583513f7bfeb7a6beb1
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium >/tmp/chromium.log
+      - run: pnpm build >/tmp/app-build.log
+      - name: Inspect a local example in Persian and English
+        run: |
+          pnpm start >/tmp/example.log 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/route > /dev/null
+          node --input-type=module <<'JS'
+          import { chromium } from "@playwright/test";
+          const browser=await chromium.launch();
+          const view=async (name, width, height, mobile, lang, theme) => {
+            const ctx=await browser.newContext({viewport:{width,height}, isMobile:mobile,hasTouch:mobile,colorScheme:theme});
+            const page=await ctx.newPage();
+            await page.addInitScript(lang=>{
+              localStorage.setItem('lang',lang);
+              Object.defineProperty(Notification, "permission", {get:()=>"default"});
+              Object.defineProperty(Notification, "requestPermission", {value:()=>new Promise(()=>{})});
+            },lang);
+            await page.clock.install({time:new Date("2026-12-20T07:30:00Z")});
+            await page.goto("http://localhost:3000/route?from=tajrish&to=tehran-sadeghiyeh");
+            const board = page.getByTestId('ride-controls').getByRole('button');
+            await board.waitFor();
+            await page.evaluate(()=>document.fonts.ready);
+            await board.scrollIntoViewIfNeeded();
+            async function snap(locator,id) {
+              const jpg=await locator.screenshot({type:"jpeg",quality:86,animations:'disabled'});
+              const str=jpg.toString('base64');
+              for(let i=0;i<str.length;i+=4096) console.log('FRAME_'+id+' '+str.slice(i,i+4096));
+            }
+            if(mobile) await snap(page,name+'board');
+            await board.click();
+            const dialog=page.locator("dialog[open]");
+            await dialog.waitFor();
+            await snap(mobile?page:dialog,name);
+            await page.getByTestId('ride-confirm').click();
+            await page.getByTestId('ride-status').waitFor();
+            await snap(page.getByTestId('ride-status'),name+'permission');
+            await ctx.close();
+          };
+          await view("fa",360,740,true,'fa','dark');
+          await view("en",1200,840,false,'en','light');
+          await browser.close();
+          JS
+      - name: Test confirmation and offline transitions
+        run: pnpm exec playwright test tests/ride-alerts.spec.ts
