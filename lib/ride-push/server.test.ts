@@ -101,3 +101,26 @@ it("keeps instructions local and ignores a stop already handled during permissio
   expect(notices[0].title).toContain("Aliabad");
   expect(scheduleSchema.safeParse({ ...plan, events: notices }).success).toBe(false);
 });
+
+
+it("isolates protected feature preview signing keys and rejects production keys in unrelated previews", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_PROJECT_ID", "fixture-project");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "unrelated-preview");
+  vi.resetModules();
+  const unrelated = await import("./server");
+  expect(unrelated.configured()).toBe(false);
+  await expect(unrelated.signingKeys()).rejects.toThrow("Push is off");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feat/ride-web-push");
+  vi.resetModules();
+  const first = await import("./server");
+  expect(first.configured()).toBe(true);
+  const firstKeys = await first.signingKeys();
+  expect(firstKeys.publicKey).not.toBe("test");
+  expect(await first.signingKeys()).toEqual(firstKeys);
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feat/ride-card-polish");
+  vi.resetModules();
+  const second = await import("./server");
+  expect(second.configured()).toBe(true);
+  expect((await second.signingKeys()).publicKey).not.toBe(firstKeys.publicKey);
+});

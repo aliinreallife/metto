@@ -6,22 +6,30 @@ import { redisFromEnv, resolveRedisConfig } from "../holidays/store";
 
 // Only the opaque ride ID and event number enter the delivery queue.
 // A subscription is a capability. Never log it or the provider's response.
-const scope = "ride:v1:" + (process.env.VERCEL_ENV ?? "local") + ":";
-const redisKey = (id: string) => scope + "session:" + id;
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
-const preview = process.env.VERCEL_ENV === "preview" &&
-  process.env.VERCEL_GIT_COMMIT_REF === "feat/ride-web-push";
-const signingKey = scope + "preview-key:" + digest(process.env.VERCEL_PROJECT_ID || "metto");
+const environment = process.env.VERCEL_ENV ?? "local";
+const branch = process.env.VERCEL_GIT_COMMIT_REF ?? "";
+const preview = environment === "preview" &&
+  ["feat/ride-web-push", "feat/ride-card-polish"].includes(branch);
+// Keep synthetic preview rides, rate counters and VAPID keys distinct by
+// project and branch. Never reuse production signing keys in any preview.
+const scope = "ride:v1:" + environment + ":" + (environment === "preview"
+  ? digest((process.env.VERCEL_PROJECT_ID || "metto") + "|" + branch) + ":" : "");
+const redisKey = (id: string) => scope + "session:" + id;
+const signingKey = scope + "preview-key";
 
 export function configured() {
-  return !!resolveRedisConfig() && (preview ||
-    !!(process.env.METTO_VAPID_PUBLIC_KEY && process.env.METTO_VAPID_PRIVATE_KEY));
+  if (!resolveRedisConfig()) return false;
+  if (environment === "preview") return preview;
+  return !!(process.env.METTO_VAPID_PUBLIC_KEY && process.env.METTO_VAPID_PRIVATE_KEY);
 }
 
 export async function signingKeys() {
-  const publicKey = process.env.METTO_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.METTO_VAPID_PRIVATE_KEY;
-  if (publicKey && privateKey) return { publicKey, privateKey };
+  if (environment !== "preview") {
+    const publicKey = process.env.METTO_VAPID_PUBLIC_KEY;
+    const privateKey = process.env.METTO_VAPID_PRIVATE_KEY;
+    if (publicKey && privateKey) return { publicKey, privateKey };
+  }
   if (!preview) throw new Error("Push is off");
   // Isolate the protected feature preview from production and from Jishoo.
   const redis = redisFromEnv();

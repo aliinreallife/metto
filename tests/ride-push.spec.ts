@@ -12,8 +12,8 @@ test.use({ launchOptions: {
 
 // Exercise the shipping UI, worker and IndexedDB. Substitute the subscription
 // and scheduler so no automated browser sends a real rider a message.
-async function openDemo(page: Page, fail = false) {
-  await page.addInitScript(unavailable => {
+async function openDemo(page: Page, fail = false, unavailable = false) {
+  await page.addInitScript(({ fail, unavailable }) => {
     localStorage.setItem("lang", "en");
     Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => {
       document.documentElement.dataset.subscribed = "yes";
@@ -28,23 +28,24 @@ async function openDemo(page: Page, fail = false) {
       if (path !== "/api/ride-alerts") return real(input, init);
       if (init?.method === "POST") {
         document.documentElement.dataset.schedule = String(init.body);
-        return Response.json({}, { status: unavailable ? 503 : 201 });
+        return Response.json({}, { status: fail ? 503 : 201 });
       }
       if (init?.method === "DELETE") {
         document.documentElement.dataset.removed = String(init.body);
         return Response.json({});
       }
-      return Response.json({ publicKey: "B" + "A".repeat(86) });
+      return Response.json(unavailable ? { available: false } : { publicKey: "B" + "A".repeat(86) });
     };
-  }, fail);
+  }, { fail, unavailable });
   await page.goto("/route?rideTest=1");
   // Grant only the exact test/preview origin and prove the browser accepted it.
   await page.context().grantPermissions(["notifications"], { origin: new URL(page.url()).origin });
   await expect.poll(() => page.evaluate(() => Notification.permission)).toBe("granted");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await page.getByRole("button", { name: "Test destination" }).click();
-  const choice = page.getByTestId("ride-confirm-background");
-  await expect(choice).toBeVisible();
+  const choice = page.getByTestId("ride-confirm");
+  await expect(choice).toBeEnabled();
+  await expect(page.getByRole("dialog")).toContainText(unavailable ? "Keep Metto visible" : "Online, even when Metto is closed");
   await expect(page.getByRole("dialog").getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByTestId("ride-permission-guide")).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-subscribed", "yes");
@@ -69,8 +70,8 @@ const notifications = (page: Page) => page.evaluate(async () => {
   return (await reg.getNotifications({ tag: "metto-ride" })).map(n => n.title);
 });
 
-test("local alerts never subscribe by default", async ({ page }) => {
-  await openDemo(page);
+test("unavailable background delivery falls back without subscribing", async ({ page }) => {
+  await openDemo(page, false, true);
   await page.getByTestId("ride-confirm").click();
   await expect(page.getByTestId("ride-status")).toContainText("Testing alert");
   await expect(page.locator("html")).not.toHaveAttribute("data-subscribed", "yes");

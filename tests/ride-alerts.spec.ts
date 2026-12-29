@@ -121,7 +121,7 @@ test.describe("Android preview link", () => {
     await demo.getByRole("button", { name: "تست مقصد" }).click();
     await expect(page.getByRole("dialog").getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toContainText("اندروید");
-    await expect(page.getByTestId("ride-confirm")).toContainText("ادامه در اپ");
+    await expect(page.getByTestId("ride-confirm")).toContainText("فعال کردن هشدار");
     await page.getByRole("button", { name: "فعلاً نه" }).click();
     await expect(page.getByTestId("ride-status")).toHaveCount(0);
     await expect(page).not.toHaveURL(/rideTest|rideApk/);
@@ -183,7 +183,7 @@ test("the permission request waits for confirmation and dismissal keeps the in-a
   expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
   await board.click();
   expect(await page.locator("html").getAttribute("data-asks")).toBeNull();
-  await dialog.getByRole("button", { name: "Yes, notify me" }).click();
+  await dialog.getByRole("button", { name: "Start ride alerts" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-asks", "1");
   await expect(page.locator("html")).toHaveAttribute("data-gesture", "true");
   const status = page.getByTestId("ride-status");
@@ -302,8 +302,9 @@ test("granted permission selects background mode directly without showing anothe
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await page.getByRole("button", { name: "Test destination" }).click();
   const dialog = page.getByRole("dialog");
-  const background = dialog.getByTestId("ride-confirm-background");
-  await expect(background).toBeVisible();
+  const background = dialog.getByTestId("ride-confirm");
+  await expect(background).toBeEnabled();
+  await expect(dialog).toContainText("Online, even when Metto is closed");
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(dialog.getByTestId("ride-permission-guide")).toHaveCount(0);
   await expect(dialog).toContainText("Stations stay on this device.");
@@ -321,4 +322,30 @@ test("granted permission selects background mode directly without showing anothe
   await expect(status).toContainText("Background alerts need internet.");
   await expect(page.locator("html")).not.toHaveAttribute("data-unexpected-permission", "true");
   await status.getByRole("button", { name: "End ride" }).click();
+});
+
+test("a stalled capability check still offers a single local activation", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("lang", "en");
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+      if (path === "/api/ride-alerts") return new Promise<Response>(() => {});
+      return real(input, init);
+    };
+  });
+  await page.clock.install();
+  await page.goto("/route?rideTest=1");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Test destination" }).click();
+  const dialog = page.getByRole("dialog");
+  const start = dialog.getByTestId("ride-confirm");
+  await expect(start).toBeDisabled();
+  await page.clock.fastForward(5000);
+  await expect(start).toBeEnabled();
+  await expect(dialog).toContainText("Keep Metto visible");
+  await expect(dialog.getByRole("button", { name: "Start ride alerts" })).toHaveCount(1);
+  await start.click();
+  await expect(page.getByTestId("ride-status")).toContainText("Testing alert");
 });

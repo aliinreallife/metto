@@ -59,7 +59,7 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
         h: "هشدار سفر",
         ps: [
           "هشدارهای داخل متو و هشدار صفحهٔ قفل اپ اندروید روی دستگاه تنظیم می‌شوند. در مرورگر برای هشدار آفلاین، متو باید باز و صفحه روشن باشد.",
-          "با انتخاب هشدار اینترنتی در پس‌زمینه، اشتراک اعلان مرورگر، شناسهٔ تصادفی و زمان هشدارها تا پایان سفر و حداکثر شش ساعت نزد متو می‌ماند. نام ایستگاه‌ها و متن هشدار روی دستگاه می‌مانند. سرویس اعلان مرورگر برای تحویل پیام به اینترنت نیاز دارد.",
+          "با فعال کردن هشدار سفر، اگر هشدار اینترنتی در پس‌زمینه در دسترس باشد، اشتراک اعلان مرورگر، شناسهٔ تصادفی و زمان هشدارها تا پایان سفر و حداکثر شش ساعت نزد متو می‌ماند. نام ایستگاه‌ها و متن هشدار روی دستگاه می‌مانند. سرویس اعلان مرورگر برای تحویل پیام به اینترنت نیاز دارد.",
           "«پایان سفر» هشدارها را روی دستگاه لغو می‌کند. اگر آنلاین باشید درخواست حذف هم ارسال می‌شود. داده‌های محدودسازی درخواست‌ها تا ده دقیقه می‌مانند.",
         ],
       },
@@ -131,7 +131,7 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
         h: "Ride alerts",
         ps: [
           "In-app alerts and Android lock-screen alarms run on your device. Offline, keep the web planner visible and the screen on.",
-          "If you choose online background alerts, Metto temporarily stores the browser push subscription, random ID and alert times for the trip, for up to six hours. Station names and instructions stay on your device. The browser’s push service needs internet to deliver a reminder.",
+          "When you start ride alerts and online background delivery is available, Metto temporarily stores the browser push subscription, random ID and alert times for the trip, for up to six hours. Station names and instructions stay on your device. The browser’s push service needs internet to deliver a reminder.",
           "End ride cancels locally and requests deletion when online. Rate-limit counters expire after ten minutes. Your browser may retain notification permission and its subscription until you revoke access.",
         ],
       },

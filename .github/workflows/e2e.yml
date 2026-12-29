@@ -1,11 +1,11 @@
 # Offline Playwright suite against a real Vercel Preview deployment (Chromium, serial).
 #
 # Only native Vercel Preview dispatches for the active destination project
-# (`ali-46bb/metto`, project ID `prj_ktipAS9mA5UpV27CnpEbc2mYhWj6`) may publish
+# (`ali-outsider/metto`, project ID `prj_ktipAS9mA5UpV27CnpEbc2mYhWj6`) may publish
 # the canonical `Metto Preview E2E` commit status. Production dispatches and any
 # legacy/other Vercel project dispatches are skipped and post nothing.
 #
-# Manual `workflow_dispatch` runs require a validated `ali-46bb/metto` Preview
+# Manual `workflow_dispatch` runs require a validated `ali-outsider/metto` Preview
 # URL and never overwrite the canonical `Metto Preview E2E` commit status.
 #
 # Payload contract (Vercel `vercel.deployment.success` repository_dispatch):
@@ -30,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: "Vercel Preview URL for ali-46bb/metto (https://metto-...-ali-46bb.vercel.app)"
+        description: "Vercel Preview URL for ali-outsider/metto (https://metto-<deployment-hash>-ali-outsider.vercel.app)"
         required: true
         type: string
 
@@ -40,7 +40,7 @@ jobs:
   target:
     name: Verify Metto Preview
     # Gate strictly to manual runs or native Vercel Preview dispatches from the
-    # active destination project (`ali-46bb/metto`).
+    # active destination project (`ali-outsider/metto`).
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.sender.login == 'vercel[bot]' &&
@@ -65,7 +65,7 @@ jobs:
             if (typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha)) {
               throw new Error('Expected a full 40-character deployed commit SHA');
             }
-            const allowedPreview = /^https:\/\/metto-[a-z0-9-]+-ali-46bb\.vercel\.app\/?$/;
+            const allowedPreview = /^https:\/\/metto-[a-z0-9]+-ali-outsider\.vercel\.app\/?$/;
             let rawUrl;
             if (manual) {
               rawUrl = context.payload.inputs?.base_url || '';
@@ -75,13 +75,13 @@ jobs:
                 payload?.environment !== 'preview' ||
                 payload?.project?.id !== 'prj_ktipAS9mA5UpV27CnpEbc2mYhWj6'
               ) {
-                throw new Error('Not a native ali-46bb/metto Preview dispatch');
+                throw new Error('Not a native ali-outsider/metto Preview dispatch');
               }
               rawUrl = payload?.url || '';
             }
             if (typeof rawUrl !== 'string' || !allowedPreview.test(rawUrl)) {
               throw new Error(
-                'Refusing preview URL outside the active ali-46bb/metto project (expected https://metto-*-ali-46bb.vercel.app)',
+                'Refusing preview URL outside the active ali-outsider/metto project (expected https://metto-<deployment-hash>-ali-outsider.vercel.app)',
               );
             }
             const origin = new URL(rawUrl).origin;
@@ -188,6 +188,7 @@ jobs:
         env:
           VERCEL_TRUSTED_OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          PREVIEW_SHA: ${{ needs.target.outputs.sha }}
           PREVIEW_SHARD: ${{ matrix.shard }}
         run: node tests/run-preview.mjs
 
@@ -209,6 +210,25 @@ jobs:
           path: |
             playwright-report/
             test-results/
+
+  history:
+    name: Check intermittent preview results
+    needs: [target, e2e]
+    if: always() && needs.target.result == 'success' && needs.e2e.result != 'skipped' && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.target.outputs.sha }}
+          persist-credentials: false
+      - name: Summarize preview history across attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tests/preview-trends.mjs
 
   report:
     name: report preview E2E status

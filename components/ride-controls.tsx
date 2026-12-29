@@ -12,9 +12,8 @@ import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#cd2235] px-4 text-sm font-semibold text-white hover:bg-[#b91e2f] disabled:opacity-60 " + focus;
 
-function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
+function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
   plan: RidePlan;
-  android: boolean;
   initialNative: boolean;
   onCancel: () => void;
   onConfirm: (native: boolean, option?: PushOption) => void;
@@ -22,18 +21,26 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [permission] = useState(notificationAccess);
-  const [option, setOption] = useState<PushOption | null>(null);
+  const [option, setOption] = useState<PushOption | null | undefined>(undefined);
   const fa = plan.lang === "fa";
   const transfer = plan.stops.some(stop => stop.line);
   const dest = plan.stops[plan.stops.length - 1].station;
   const appOnly = permission === "denied" || permission === "unsupported";
 
   useEffect(() => {
-    if (appOnly) return;
+    if (appOnly || initialNative) return;
     let open = true;
-    void pushOption().then(value => { if (open) setOption(value); }).catch(() => {});
-    return () => { open = false; };
-  }, [appOnly]);
+    let settled = false;
+    const finish = (value: PushOption | null) => {
+      if (!open || settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      setOption(value);
+    };
+    const timeout = window.setTimeout(() => finish(null), 5000);
+    void pushOption().then(finish, () => finish(null));
+    return () => { open = false; clearTimeout(timeout); };
+  }, [appOnly, initialNative]);
 
   useEffect(() => {
     const el = dialog.current!;
@@ -46,9 +53,12 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
     onCancel();
   }
 
-  const choose = (native: boolean, delivery?: PushOption) => { dialog.current?.close(); onConfirm(native, delivery); };
-  const alternate = android || !!option;
-  const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted " + focus;
+  const loading = !initialNative && !appOnly && option === undefined;
+  const online = !initialNative && !appOnly && !!option;
+  const ModeIcon = initialNative ? Smartphone : online ? Wifi : BellRing;
+  const mode = initialNative ? fa ? "صفحهٔ قفل، حتی آفلاین" : "Lock screen, even offline"
+    : online ? fa ? "با اینترنت، حتی وقتی متو بسته است" : "Online, even when Metto is closed"
+    : fa ? "متو باز و صفحه روشن بماند." : "Keep Metto visible and the screen on.";
   const description = plan.test
     ? fa ? "صدای آزمایشی ۱۰ ثانیه بعد." : "Test chime in 10 seconds."
     : fa
@@ -74,49 +84,34 @@ function RidePrompt({ plan, android, initialNative, onCancel, onConfirm }: {
           </button>
         </div>
         <p className="text-sm leading-6" id={title + "-description"}>{description}</p>
-        {initialNative ? <RidePermissionGuide fa={fa} native /> : permission === "default" && <RidePermissionGuide fa={fa} />}
-        <div className="space-y-2">
-          {android && <button type="button" className={cn(initialNative ? primary : secondary, "w-full justify-start py-2 text-start")}
-            data-testid={initialNative ? "ride-confirm" : "ride-confirm-native"} onClick={() => choose(true)}>
-            <Smartphone aria-hidden="true" className="size-5 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block">{fa ? "ادامه در اپ" : "Continue in app"}</span>
-              <span className="block text-xs font-normal opacity-90">{fa ? "صفحهٔ قفل، حتی آفلاین" : "Lock screen, even offline"}</span>
-            </span>
-          </button>}
-          {option && <>
-            <button type="button" className={cn(initialNative ? secondary : primary, "w-full justify-start py-2 text-start")}
-              data-testid="ride-confirm-background" aria-describedby={title + "-background"} onClick={() => choose(false, option)}>
-              <Wifi aria-hidden="true" className="size-5 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block">{fa ? "هشدار پس‌زمینه" : "Background alerts"}</span>
-                <span className="block text-xs font-normal opacity-90">{fa ? "با اینترنت، حتی وقتی متو بسته است" : "Online, even when Metto is closed"}</span>
-              </span>
-            </button>
-            <p id={title + "-background"} className="px-1 text-xs leading-5 text-foreground/80">
+        <div className="flex items-start gap-2 rounded-xl bg-muted/60 p-3 text-start text-sm leading-5">
+          <ModeIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+          <div role="status" className="min-w-0 flex-1">
+            <p className="font-semibold">{loading ? fa ? "در حال بررسی هشدار…" : "Checking alert availability…" : mode}</p>
+            {!loading && online && <p id={title + "-background"} className="mt-1 text-xs leading-5 text-foreground/80">
               {fa ? "زمان‌ها و اشتراک اعلان موقتاً ذخیره می‌شوند. نام ایستگاه‌ها روی دستگاه می‌ماند."
                 : "We temporarily save alert times and your push subscription. Stations stay on this device."}
-            </p>
-          </>}
-          <button type="button" className={cn(alternate ? secondary : primary, "w-full justify-start py-2 text-start")}
-            data-testid={initialNative ? "ride-confirm-local" : "ride-confirm"} onClick={() => choose(false)}>
-            <BellRing aria-hidden="true" className="size-5 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block">{alternate ? fa ? "فقط در متو" : "In-app alerts only" : fa ? "بله، خبرم کن" : "Yes, notify me"}</span>
-              <span className="block text-xs font-normal opacity-90">{fa ? "متو باز و صفحه روشن بماند." : "Keep Metto visible and the screen on."}</span>
-            </span>
-          </button>
-          {appOnly && !initialNative && <p className="px-1 text-xs leading-5 text-foreground/80">
-            {permission === "denied" ? fa ? "اعلان‌ها بسته‌اند. هشدار فقط در متو." : "Notifications blocked. In-app alerts only."
-              : fa ? "هشدار فقط در متو." : "In-app alerts only."}
-          </p>}
-          {android && <p className="px-1 text-xs leading-5 text-foreground/80">
-            {fa ? "در اپ، تنها در صورت نیاز دسترسی اعلان‌ها و هشدارها را فعال کنید." : "In the app, allow notifications and Alarms & reminders only if asked."}
-          </p>}
+            </p>}
+            {!loading && appOnly && !initialNative && <p className="mt-1 text-xs text-foreground/80">
+              {permission === "denied" ? fa ? "اعلان‌ها بسته‌اند. هشدار فقط در متو." : "Notifications blocked. In-app alerts only."
+                : fa ? "هشدار فقط در متو." : "In-app alerts only."}
+            </p>}
+          </div>
         </div>
-        <button type="button" className={"w-full min-h-11 rounded-xl px-4 text-sm font-medium hover:bg-muted " + focus} onClick={dismiss}>
-          {fa ? "فعلاً نه" : "Not now"}
-        </button>
+        {initialNative ? <>
+          <RidePermissionGuide fa={fa} native />
+          <p className="text-xs leading-5 text-foreground/80">{fa ? "در اپ، تنها در صورت نیاز دسترسی اعلان‌ها و هشدارها را فعال کنید." : "In the app, allow notifications and Alarms & reminders only if asked."}</p>
+        </> : permission === "default" && <RidePermissionGuide fa={fa} />}
+        <div className="flex items-center gap-2 pt-1">
+          <button type="button" className={primary + " flex-1"} data-testid="ride-confirm" disabled={loading}
+            aria-describedby={online ? title + "-background" : undefined}
+            onClick={() => { if (loading) return; dialog.current?.close(); onConfirm(initialNative, online && option ? option : undefined); }}>
+            {fa ? "فعال کردن هشدار" : "Start ride alerts"}
+          </button>
+          <button type="button" className={"min-h-11 rounded-xl px-4 text-sm font-medium hover:bg-muted " + focus} onClick={dismiss}>
+            {fa ? "فعلاً نه" : "Not now"}
+          </button>
+        </div>
       </div>
     </dialog>
   );
@@ -159,7 +154,7 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
       onClick={() => setChoice({ stops, lang })}>
       <BellRing className="size-4" aria-hidden="true" />{fa ? "سوار شدم" : "On board"}
     </button>}
-    {choice && <RidePrompt plan={choice} android={android} initialNative={twa || (previewApk && android)}
+    {choice && <RidePrompt plan={choice} initialNative={twa || (previewApk && android)}
       onCancel={() => setChoice(null)} onConfirm={confirm} />}
   </div>;
 }
