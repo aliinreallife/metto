@@ -5,26 +5,88 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  dispatch:
+  check:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 8
     permissions:
-      actions: write
       contents: read
-      statuses: read
     steps:
-      - name: Run the existing manual preview check on the verified planner branch
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          script: |
-            const ref = 'feat/ride-web-push';
-            const sha = 'bc77becfac37bae30963e89ffb230a1d59e04602';
-            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
-            if (branch.commit.sha !== sha) throw Error("The PR head moved");
-            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
-            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/FN5gJjwwtomZ6pvPQXUqSpBSV9p8' && s.state === 'success')) throw Error("Expected preview not ready");
-            await github.rest.actions.createWorkflowDispatch({
-              ...context.repo, workflow_id: 'e2e.yml', ref,
-              inputs: { base_url: 'https://metto-git-feat-ride-web-push-ali-46bb.vercel.app' }
+          ref: bc77becfac37bae30963e89ffb230a1d59e04602
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium >/tmp/browser-setup.log
+      - name: Prepare the isolated preview check
+        run: |
+          cat > tests/temp-preview-push.spec.ts <<'PREVIEW'
+          import { test, expect } from "@playwright/test";
+          test("protected preview accepts and cancels an isolated test schedule", async ({ page }) => {
+            await page.goto("/route?rideTest=1");
+            const result = await page.evaluate(async () => {
+              const url = "/api/ride-alerts";
+              const status = await fetch(url, {cache: "no-store", referrerPolicy: "no-referrer"});
+              const {publicKey} = await status.json();
+              if (!publicKey) return ["off", status.status];
+              // A marker under an unused resource, unique to this test. Cancel long
+              // before its due time. There is no rider or real device subscription.
+              const id = crypto.randomUUID();
+              const sub = {endpoint: "https://fcm.googleapis.com/fcm/send/metto-ci-" + id,
+                keys:{auth:"A".repeat(22), p256dh: "B" + "A".repeat(86)}};
+              const request = (method,body) => fetch(url, {method, cache:"no-store", referrerPolicy:"no-referrer",
+                headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+              let create, remove;
+              try {
+                create = await request("POST", { id, subscription: sub, events: [{index:0,inSeconds:600,validFor:40}] });
+              } finally {
+                remove = await request("DELETE", {id});
+              }
+              return ["schedule", create.status, "cancel", remove.status];
             });
+            console.log("Real preview scheduler", result);
+            expect(result).toEqual(["schedule", 201, "cancel", 200]);
+          });
+          test.describe("isolated real device subscription", () => {
+            test.use({ channel: "chrome", launchOptions: { ignoreDefaultArgs: ["--disable-background-networking"] } });
+            test("Web Push reaches Chrome on a clean CI profile after closing the tab", async ({ page, context }) => {
+              await context.grantPermissions(["notifications"]);
+              await page.addInitScript(() => localStorage.setItem("lang","en"));
+              await page.goto("/route?rideTest=1");
+              await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase","ready",{timeout:60000});
+              await page.getByRole("button",{name:"Test destination"}).click();
+              await page.getByRole("checkbox",{name:"Background alerts while online"}).check();
+              const observer = await context.newPage();
+              await observer.goto("/route");
+              await page.bringToFront();
+              page.on("response", res => {
+                if (res.url().endsWith("/api/ride-alerts")) console.log("Delivery registration",res.request().method(),res.status());
+              });
+              await page.getByTestId("ride-confirm").click();
+              await expect(page.getByTestId("ride-status")).toContainText("Background alerts need internet.",{timeout:9500});
+              await page.close();
+              try {
+                await expect.poll(() => observer.evaluate(async () => {
+                  const reg = await navigator.serviceWorker.ready;
+                  return (await reg.getNotifications({tag:"metto-ride"})).some(n => n.title.includes("Tajrish"));
+                }),{timeout:60000}).toBe(true);
+              } finally {
+                await observer.evaluate(async () => {
+                  const reg = await navigator.serviceWorker.ready;
+                  const s = await reg.pushManager.getSubscription();
+                  if (s) await s.unsubscribe();
+                });
+              }
+            });
+          });
+          PREVIEW
+      - name: Verify the existing preview via the project test setup
+        env:
+          BASE_URL: https://metto-git-feat-ride-web-push-ali-46bb.vercel.app
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: pnpm exec playwright test tests/temp-preview-push.spec.ts
