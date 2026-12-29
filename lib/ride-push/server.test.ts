@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { cancel, deliver, schedule, scheduleSchema } from "./server";
 import { DELETE, POST } from "../../app/api/ride-alerts/route";
 import { noticesFor } from "./browser";
 
 const data = vi.hoisted(() => new Map<string, unknown>());
 const batch = vi.hoisted(() => vi.fn());
+vi.mock("web-push", { spy: true });
 vi.mock("@vercel/queue", () => ({ sendBatch: batch }));
 vi.mock("../holidays/store", () => ({
   resolveRedisConfig: () => true,
@@ -37,7 +38,7 @@ beforeEach(() => {
   vi.stubEnv("METTO_VAPID_PRIVATE_KEY", "test");
   data.clear();
   batch.mockReset().mockResolvedValue([{ status: "sent" }]);
-  vi.spyOn(webpush, "sendNotification").mockResolvedValue({ statusCode: 201, headers: {}, body: "" });
+  vi.mocked(webpush.sendNotification).mockClear().mockResolvedValue({ statusCode: 201, headers: {}, body: "" });
 });
 afterEach(() => {
   vi.restoreAllMocks();

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sendBatch } from "@vercel/queue";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { z } from "zod";
 import { redisFromEnv, resolveRedisConfig } from "../holidays/store";
 
