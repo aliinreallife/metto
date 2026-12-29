@@ -6,7 +6,7 @@ import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide
 import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
 import { cancelPush, schedulePush, subscribe, type ActiveRide, type PushOption } from "@/lib/ride-push/browser";
-import { RIDE_NOTIFICATION_ICONS, takeNotice } from "@/lib/ride-push/inbox";
+import { RIDE_NOTIFICATION_ICONS, rideNotificationAttention, takeNotice } from "@/lib/ride-push/inbox";
 
 type Message = {
   title: string;
@@ -20,9 +20,9 @@ type Message = {
 const key = "metto.ride.v1";
 
 function chime(cue: RideCue, audio?: AudioContext) {
-  // The first leg can be under two minutes. A new context may still be
-  // resuming from the tap. Queue its tones now so it can play immediately.
-  if (!audio || audio.state === "closed") return false;
+  // A suspended/interrupted context can accept a source without playing it.
+  // Never mute the OS notification on the strength of a queued sound.
+  if (!audio || audio.state !== "running") return false;
   try {
     const samples = renderChime(cue);
     const buffer = audio.createBuffer(1, samples.length, CHIME_RATE);
@@ -38,7 +38,7 @@ function chime(cue: RideCue, audio?: AudioContext) {
 async function notify(message: Message, sounded: boolean) {
   if (notificationAccess() !== "granted") return;
   try {
-    const options = { body: message.body, tag: "metto-ride", silent: sounded, ...RIDE_NOTIFICATION_ICONS,
+    const options = { body: message.body, tag: "metto-ride", ...rideNotificationAttention(sounded), ...RIDE_NOTIFICATION_ICONS,
       lang: message.fa ? "fa" : "en", dir: message.fa ? "rtl" as const : "ltr" as const, data: { ride: true } };
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg?.active) await reg.showNotification(message.title, options);
@@ -133,7 +133,7 @@ export function RidePlayer() {
       show(next);
       // A sample transfer is also the last event in its plan.
       const ring = () => {
-        const audible = !pushId || document.visibilityState === "visible";
+        const audible = document.visibilityState === "visible";
         void notify(next, audible && chime(stops[i].line ? "transfer" : "destination", audio));
       };
       if (!pushId) ring();

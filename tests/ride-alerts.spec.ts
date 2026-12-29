@@ -381,3 +381,27 @@ test("local web notifications include the Metto icon and monochrome badge", asyn
   const icons = await page.evaluate(async () => Promise.all(["/icon-192.png", "/notification-badge.png"].map(async url => (await fetch(url)).ok)));
   expect(icons).toEqual([true, true]);
 });
+
+test("a suspended audio context leaves the system reminder audible and requests vibration", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("lang", "en");
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    Object.defineProperty(AudioContext.prototype, "state", { get: () => "suspended" });
+    Object.defineProperty(ServiceWorkerRegistration.prototype, "showNotification", { value: async (_: string, options: NotificationOptions & { vibrate?: number[]; renotify?: boolean }) => {
+      document.documentElement.dataset.rideAttention = JSON.stringify({
+        silent: options.silent, vibrate: options.vibrate, renotify: options.renotify,
+      });
+    } });
+    const real = window.fetch.bind(window);
+    window.fetch = (input, init) => new URL(input instanceof Request ? input.url : input, location.href).pathname === "/api/ride-alerts"
+      ? Promise.resolve(Response.json({ available: false })) : real(input, init);
+  });
+  await page.clock.install();
+  await page.goto("/route?rideTest=1");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Test destination" }).click();
+  await page.getByTestId("ride-confirm").click();
+  await page.clock.fastForward(10500);
+  await expect(page.locator("html")).toHaveAttribute("data-ride-attention", JSON.stringify({ silent: false, vibrate: [250, 100, 250], renotify: true }));
+  expect(await page.locator("html").getAttribute("data-chimed")).toBeNull();
+});

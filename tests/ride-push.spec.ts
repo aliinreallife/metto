@@ -133,10 +133,10 @@ test("a push after the planner closes uses only locally stored instructions", as
   const icons = await observer.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
     return (await reg.getNotifications({ tag: "metto-ride" })).map(n => ({
-      icon: new URL(n.icon, location.href).pathname, badge: new URL(n.badge, location.href).pathname,
+      icon: new URL(n.icon, location.href).pathname, badge: new URL(n.badge, location.href).pathname, silent: n.silent,
     }));
   });
-  expect(icons).toEqual([{ icon: "/icon-192.png", badge: "/notification-badge.png" }]);
+  expect(icons).toEqual([{ icon: "/icon-192.png", badge: "/notification-badge.png", silent: false }]);
   await observer.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
     for (const n of await reg.getNotifications({ tag: "metto-ride" })) n.close();

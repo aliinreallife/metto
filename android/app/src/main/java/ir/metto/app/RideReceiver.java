@@ -25,6 +25,7 @@ public final class RideReceiver extends BroadcastReceiver {
     private static final String DESTINATION = "ride-destination-v1";
     private static final String STATUS = "ride-status-v1";
     private static final int END = 12;
+    private static final long[] ALERT_VIBRATION = {0, 250, 100, 250};
     private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT |
             (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
 
@@ -73,6 +74,9 @@ public final class RideReceiver extends BroadcastReceiver {
         channel.setSound(sound(c, id), new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        // Android retains user changes to already-created channels.
+        channel.setVibrationPattern(ALERT_VIBRATION);
+        channel.enableVibration(true);
         nm.createNotificationChannel(channel);
     }
 
@@ -81,7 +85,7 @@ public final class RideReceiver extends BroadcastReceiver {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(c, channel)
                 : new Notification.Builder(c).setPriority(alert ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW);
-        if (alert && Build.VERSION.SDK_INT < 26) b.setSound(sound(c, channel));
+        if (alert && Build.VERSION.SDK_INT < 26) b.setSound(sound(c, channel)).setVibrate(ALERT_VIBRATION);
         return b.setSmallIcon(R.drawable.ic_ride_notification).setColor(0xffcc0e2d).setShowWhen(false);
     }
 

@@ -92,8 +92,10 @@ def check_locked(stop, expected, cue):
     channel = "ride-" + cue + "-v1"
     assert "channel=" + channel in text, "Wrong notification channel"
     uri = "android.resource://" + package + "/raw/ride_" + cue
-    assert any(channel in line and uri in line for line in text.splitlines()), "Missing sound on " + channel
-    print("Offline " + cue + " notification received with screen asleep and matching sound URI")
+    channel_lines = [line for line in text.splitlines() if channel in line and uri in line]
+    assert channel_lines, "Missing sound on " + channel
+    assert any("mVibrationEnabled=true" in line for line in channel_lines), "Vibration not enabled on " + channel
+    print("Offline " + cue + " notification received with screen asleep, matching sound URI and vibration enabled")
 
 
 shell("pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
