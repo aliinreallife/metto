@@ -234,3 +234,39 @@ test.describe("compact Persian prompt", () => {
     await expect(page.getByTestId("ride-status")).toHaveCount(0);
   });
 });
+
+test.describe("active ride card", () => {
+  test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, colorScheme: "dark" });
+  test("the next alert estimate and end action stay visible on a compact Persian screen", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", { get: () => "denied" });
+    });
+    await page.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
+    await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+    const board = page.getByRole("button", { name: "سوار شدم" });
+    await expect(board).toBeEnabled();
+    await board.tap();
+    await page.getByTestId("ride-confirm").tap();
+    const status = page.getByTestId("ride-status");
+    await expect(status).toContainText("هشدار بعدی");
+    await expect(status).toContainText("دقیقه");
+    await expect(status).toContainText("فقط در متو");
+    const estimate = status.getByText(/حدود .* دقیقه|کمتر از یک دقیقه/);
+    const initialEstimate = await estimate.innerText();
+    await page.clock.fastForward(60_000);
+    await expect(estimate).not.toHaveText(initialEstimate);
+    const end = status.getByRole("button", { name: "پایان سفر" });
+    await expect(end).toBeVisible();
+    expect(await status.evaluate(el => {
+      const button = el.querySelector("button")!.getBoundingClientRect();
+      const card = el.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth && button.height >= 44 && button.left >= card.left && button.right <= card.right;
+    })).toBe(true);
+    const audit = await new AxeBuilder({ page }).include('[data-testid="ride-status"]')
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(audit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
+    await end.tap();
+    await expect(status).toHaveCount(0);
+    await expect(board).toBeVisible();
+  });
+});
