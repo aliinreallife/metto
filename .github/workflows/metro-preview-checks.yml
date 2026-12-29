@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 60ac8c8866173892d05b13115c46f562818ad037
+          ref: bc77becfac37bae30963e89ffb230a1d59e04602
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -22,11 +22,18 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check installed provider API
+        run: |
+          node --input-type=module -e 'import * as p from "web-push"; console.log("Web Push exports",Object.keys(p).join(","))'
+          ls node_modules/web-push
+          grep -nE 'sendNotification|generateVAPIDKeys|exports|type' node_modules/web-push/package.json node_modules/web-push/README.md | head -40
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+        if: ${{ !cancelled() }}
       - run: pnpm exec playwright install --with-deps chromium >/tmp/chromium.log
       - run: pnpm build
+        if: ${{ !cancelled() }}
       - name: Exercise ride alerts in a shipping build
         run: |
           pnpm start >/tmp/metto.log 2>&1 &
