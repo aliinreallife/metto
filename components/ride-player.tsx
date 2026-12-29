@@ -251,7 +251,7 @@ export function RidePlayer() {
   const accessText = access === "connecting"
     ? message.fa ? "در حال فعال‌سازی هشدار پس‌زمینه…" : "Setting up background alerts…"
     : access === "online"
-    ? message.fa ? "اینترنت دارید؟ نیازی نیست متو باز بماند.\nبدون اینترنت، متو را باز و صفحه را روشن نگه دارید." : "Have internet? You don’t need to keep Metto open.\nWithout internet, keep Metto visible and the screen on."
+    ? message.fa ? "وقتی اینترنتتون روشنه، نیازی نیست متو باز بمونه.\nبدون اینترنت، متو رو باز و صفحه رو روشن نگه دارید." : "Have internet? You don’t need to keep Metto open.\nWithout internet, keep Metto visible and the screen on."
     : access === "fallback"
       ? message.fa ? "هشدار پس‌زمینه فعال نشد. متو باز و صفحه روشن بماند." : "Background alerts unavailable. Keep Metto visible and the screen on."
       : access === "in-app"
