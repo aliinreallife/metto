@@ -12,7 +12,7 @@ const STATE_PATH = join(AUTH_DIR, "state.json");
 async function globalSetup(): Promise<void> {
   await mkdir(AUTH_DIR, { recursive: true });
   const baseURL = process.env.BASE_URL?.replace(/\/$/, "");
-  if (!baseURL || !/^https:\/\/metto-[a-z0-9-]+-ali-46bb\.vercel\.app$/.test(baseURL)) {
+  if (!baseURL || !/^https:\/\/metto-[a-z0-9]+-ali-outsider\.vercel\.app$/.test(baseURL)) {
     await writeFile(STATE_PATH, JSON.stringify({ cookies: [], origins: [] }));
     return;
   }
@@ -49,7 +49,7 @@ async function globalSetup(): Promise<void> {
       if (!root?.ok() || !isExpectedPreviewUrl(verifyPage.url(), baseURL, "/")) {
         throw new Error(
           `[auth-setup] Preview root returned HTTP ${root?.status()} on ${new URL(verifyPage.url()).origin}. ` +
-            (secret ? "Verify VERCEL_AUTOMATION_BYPASS_SECRET for ali-46bb/metto." : "No automation secret was supplied."),
+            (secret ? "Verify VERCEL_AUTOMATION_BYPASS_SECRET for ali-outsider/metto." : "No automation secret was supplied."),
         );
       }
       const swProbe = await verifyPage.evaluate(async () => {
