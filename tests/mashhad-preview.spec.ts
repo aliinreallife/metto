@@ -35,13 +35,21 @@ test("selects Mashhad landmarks as exact endpoints and preserves them after relo
   if(!new URL(page.url()).searchParams.get("op")) await place.click();
   await expect(page.getByTestId("city-route-result")).toBeVisible();
   expect(queries.map(q => q.split(",").map(Number))).toContainEqual([59.35,36.10,59.85,36.50]);
+  // The planner renders the route before its effect persists the station ID
+  // into the URL. Wait for both values instead of sampling between commits.
+  await expect.poll(() => {
+    const current = new URL(page.url());
+    return { from: current.searchParams.get("from"), op: current.searchParams.get("op") };
+  }).toEqual({ from: expect.stringMatching(/^mashhad:station:/), op: expect.stringMatching(/.+/) });
   const url=new URL(page.url());
-  expect(url.searchParams.get("from")).toMatch(/^mashhad:station:/);
-  expect(url.searchParams.get("op")).toBeTruthy();
   await expect(page.getByRole("main")).toContainText("Nader Shah Tomb");
   await page.reload();
   await expect(page.getByTestId("city-route-result")).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("op")).toBe(url.searchParams.get("op"));
+  await expect.poll(() => {
+    const reloaded = new URL(page.url());
+    return { from: reloaded.searchParams.get("from"), op: reloaded.searchParams.get("op") };
+  }).toEqual({ from: url.searchParams.get("from"), op: url.searchParams.get("op") });
+  await expect(page.getByRole("main")).toContainText("Nader Shah Tomb");
 });
 
 // The same station/path scope is available in production and previews.
