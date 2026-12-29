@@ -5,37 +5,26 @@ on:
     paths: [".github/workflows/metro-preview-checks.yml"]
 permissions: {}
 jobs:
-  check:
+  dispatch:
     if: github.repository == 'aliinreallife/metto' && github.actor == 'aliinreallife'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 2
     permissions:
+      actions: write
       contents: read
+      statuses: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run the existing manual preview check on the verified planner branch
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          ref: bc77becfac37bae30963e89ffb230a1d59e04602
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Check installed provider API
-        run: |
-          node --input-type=module -e 'import * as p from "web-push"; console.log("Web Push exports",Object.keys(p).join(","))'
-          ls node_modules/web-push
-          grep -nE 'sendNotification|generateVAPIDKeys|exports|type' node_modules/web-push/package.json node_modules/web-push/README.md | head -40
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-        if: ${{ !cancelled() }}
-      - run: pnpm exec playwright install --with-deps chromium >/tmp/chromium.log
-      - run: pnpm build
-        if: ${{ !cancelled() }}
-      - name: Exercise ride alerts in a shipping build
-        run: |
-          pnpm start >/tmp/metto.log 2>&1 &
-          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/route >/dev/null
-          pnpm exec playwright test tests/ride-alerts.spec.ts tests/ride-push.spec.ts tests/bazaar-readiness.spec.ts
+          script: |
+            const ref = 'feat/ride-web-push';
+            const sha = 'bc77becfac37bae30963e89ffb230a1d59e04602';
+            const { data: branch } = await github.rest.repos.getBranch({ ...context.repo, branch: ref });
+            if (branch.commit.sha !== sha) throw Error("The PR head moved");
+            const { data: status } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: sha });
+            if (!status.statuses.some(s => s.target_url === 'https://vercel.com/ali-46bb/metto/FN5gJjwwtomZ6pvPQXUqSpBSV9p8' && s.state === 'success')) throw Error("Expected preview not ready");
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'e2e.yml', ref,
+              inputs: { base_url: 'https://metto-git-feat-ride-web-push-ali-46bb.vercel.app' }
+            });
