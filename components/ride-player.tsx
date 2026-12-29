@@ -71,7 +71,7 @@ function NextAlertEstimate({ at, fa }: { at: number; fa: boolean }) {
 
 export function RidePlayer() {
   const [message, show] = useState<Message | null>(null);
-  const [access, setAccess] = useState<"quiet" | "asking" | "in-app" | "online" | "fallback">("quiet");
+  const [access, setAccess] = useState<"quiet" | "asking" | "connecting" | "in-app" | "online" | "fallback">("quiet");
   useEffect(() => {
     let timer = 0;
     let audio: AudioContext | undefined;
@@ -166,12 +166,17 @@ export function RidePlayer() {
       const ride = session;
       const permission = notificationAccess();
       if (option) {
-        setAccess("asking");
+        // The permission guide is only for an actual permission prompt, not
+        // for an already-authorized subscription or the scheduler request.
+        setAccess(permission === "granted" ? "connecting" : "asking");
         const fallback = () => {
           if (session === ride) setAccess(notificationAccess() === "granted" ? "fallback" : "in-app");
         };
         try {
-          void subscribe(option).then(sub => schedulePush(ride, sub, () => session === ride))
+          void subscribe(option).then(sub => {
+            if (session === ride) setAccess("connecting");
+            return schedulePush(ride, sub, () => session === ride);
+          })
             .then(armed => {
               if (!armed) return fallback();
               if (session === ride) { save(); setAccess("online"); }
@@ -242,8 +247,10 @@ export function RidePlayer() {
   const action = message.finished ? (message.fa ? "بستن" : "Dismiss") : (message.fa ? "پایان سفر" : "End ride");
   const waiting = message.kind === "waiting";
   const Icon = waiting ? TrainFront : message.kind === "transfer" ? ArrowLeftRight : MapPin;
-  const AccessIcon = access === "online" ? Wifi : access === "fallback" ? BellRing : Smartphone;
-  const accessText = access === "online"
+  const AccessIcon = access === "online" || access === "connecting" ? Wifi : access === "fallback" ? BellRing : Smartphone;
+  const accessText = access === "connecting"
+    ? message.fa ? "در حال فعال‌سازی هشدار پس‌زمینه…" : "Setting up background alerts…"
+    : access === "online"
     ? message.fa ? "پس‌زمینه با اینترنت · آفلاین، متو را باز نگه دارید." : "Background alerts need internet. Offline, keep Metto visible."
     : access === "fallback"
       ? message.fa ? "هشدار پس‌زمینه فعال نشد. متو باز و صفحه روشن بماند." : "Background alerts unavailable. Keep Metto visible and the screen on."

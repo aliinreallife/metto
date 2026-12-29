@@ -43,18 +43,18 @@ async function openDemo(page: Page, fail = false) {
   await expect.poll(() => page.evaluate(() => Notification.permission)).toBe("granted");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await page.getByRole("button", { name: "Test destination" }).click();
-  const choice = page.getByRole("checkbox", { name: "Background alerts while online" });
+  const choice = page.getByTestId("ride-confirm-background");
   await expect(choice).toBeVisible();
-  await expect(choice).not.toBeChecked();
+  await expect(page.getByRole("dialog").getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByTestId("ride-permission-guide")).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-subscribed", "yes");
   return choice;
 }
 
 async function arm(page: Page) {
   const choice = await openDemo(page);
-  await choice.check();
   await expect(page.getByRole("dialog")).toContainText("Stations stay on this device.");
-  await page.getByTestId("ride-confirm").click();
+  await choice.click();
   await expect(page.getByTestId("ride-status")).toContainText("Background alerts need internet.");
   const body = await page.locator("html").getAttribute("data-schedule");
   expect(body).not.toMatch(/Tajrish|route|station|direction|destination|lang|title/i);
@@ -98,8 +98,7 @@ for (const fail of [false, true]) {
     await page.clock.install();
     if (fail) {
       const choice = await openDemo(page, true);
-      await choice.check();
-      await page.getByTestId("ride-confirm").click();
+      await choice.click();
       await expect(page.getByTestId("ride-status")).toContainText("Background alerts unavailable.");
     } else await arm(page);
     await context.setOffline(true);

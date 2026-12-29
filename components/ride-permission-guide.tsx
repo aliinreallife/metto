@@ -16,7 +16,7 @@ export function RidePermissionGuide({ fa, native = false }: { fa: boolean; nativ
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
     window.matchMedia("(display-mode: standalone)").matches;
   const hint = native
-    ? fa ? "پس از «شروع»، اعلان اندروید را تأیید کنید." : "After Start, allow Android notifications."
+    ? fa ? "اگر اندروید درخواست کرد، اعلان را تأیید کنید." : "If Android asks, allow notifications."
     : mobile
       ? fa ? "در پیام روی صفحه، اعلان را تأیید کنید." : "Allow notifications in the pop-up."
       : fa ? "کنار نوار آدرس، اعلان را تأیید کنید." : "Allow notifications near the address bar.";

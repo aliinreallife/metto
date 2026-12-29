@@ -119,9 +119,9 @@ test.describe("Android preview link", () => {
     await page.goto("/route?rideTest=1&rideApk=1", { waitUntil: "domcontentloaded" });
     const demo = page.getByTestId("demo-alerts");
     await demo.getByRole("button", { name: "تست مقصد" }).click();
-    await expect(demo.getByRole("checkbox")).toBeChecked();
+    await expect(page.getByRole("dialog").getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toContainText("اندروید");
-    await expect(page.getByTestId("ride-confirm")).toHaveText("ادامه در اپ");
+    await expect(page.getByTestId("ride-confirm")).toContainText("ادامه در اپ");
     await page.getByRole("button", { name: "فعلاً نه" }).click();
     await expect(page.getByTestId("ride-status")).toHaveCount(0);
     await expect(page).not.toHaveURL(/rideTest|rideApk/);
@@ -269,4 +269,56 @@ test.describe("active ride card", () => {
     await expect(status).toHaveCount(0);
     await expect(board).toBeVisible();
   });
+});
+
+
+test("granted permission selects background mode directly without showing another permission guide", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript(() => {
+    localStorage.setItem("lang", "en");
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    Object.defineProperty(Notification, "requestPermission", { value: () => {
+      document.documentElement.dataset.unexpectedPermission = "true";
+      return Promise.resolve("granted");
+    } });
+    Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => ({ toJSON: () => ({
+      endpoint: "https://fcm.googleapis.com/fcm/send/test",
+      keys: { auth: "A".repeat(22), p256dh: "B" + "A".repeat(86) },
+    }) }) });
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+      if (path !== "/api/ride-alerts") return real(input, init);
+      if (init?.method === "POST") {
+        document.documentElement.dataset.scheduled = "true";
+        return new Promise(resolve => window.addEventListener("complete-synthetic-schedule", () => resolve(Response.json({}, { status: 201 })), { once: true }));
+      }
+      if (init?.method === "DELETE") return Response.json({});
+      return Response.json({ publicKey: "B" + "A".repeat(86) });
+    };
+  });
+  await page.goto("/route?rideTest=1");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Test destination" }).click();
+  const dialog = page.getByRole("dialog");
+  const background = dialog.getByTestId("ride-confirm-background");
+  await expect(background).toBeVisible();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(dialog.getByTestId("ride-permission-guide")).toHaveCount(0);
+  await expect(dialog).toContainText("Stations stay on this device.");
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page }).include("dialog[open]")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(audit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-scheduled", "true");
+  await background.click();
+  const status = page.getByTestId("ride-status");
+  await expect(status).toContainText("Setting up background alerts");
+  await expect(status.getByTestId("ride-permission-guide")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-scheduled", "true");
+  await page.evaluate(() => window.dispatchEvent(new Event("complete-synthetic-schedule")));
+  await expect(status).toContainText("Background alerts need internet.");
+  await expect(page.locator("html")).not.toHaveAttribute("data-unexpected-permission", "true");
+  await status.getByRole("button", { name: "End ride" }).click();
 });
