@@ -1,10 +1,18 @@
 import { expect, type Page } from "@playwright/test";
 import { networkSafeTest as test } from "./helpers/walking";
 
+// Playwright 1.48's legacy Chromium headless shell denies Notifications
+// even with a grant. Use Chrome's real headless mode for this spec only,
+// so service-worker showNotification and permission behavior stay real.
+test.use({ launchOptions: {
+  ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
+  ignoreDefaultArgs: ["--headless=old"],
+  args: ["--headless=new"],
+} });
+
 // Exercise the shipping UI, worker and IndexedDB. Substitute the subscription
 // and scheduler so no automated browser sends a real rider a message.
 async function openDemo(page: Page, fail = false) {
-  await page.context().grantPermissions(["notifications"]);
   await page.addInitScript(unavailable => {
     localStorage.setItem("lang", "en");
     Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => {
@@ -30,6 +38,9 @@ async function openDemo(page: Page, fail = false) {
     };
   }, fail);
   await page.goto("/route?rideTest=1");
+  // Grant only the exact test/preview origin and prove the browser accepted it.
+  await page.context().grantPermissions(["notifications"], { origin: new URL(page.url()).origin });
+  await expect.poll(() => page.evaluate(() => Notification.permission)).toBe("granted");
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await page.getByRole("button", { name: "Test destination" }).click();
   const choice = page.getByRole("checkbox", { name: "Background alerts while online" });
