@@ -1,5 +1,7 @@
 // Shared by the page and active service worker. The provider receives only
 // { id, index }. Never render text, commands or URLs supplied by a push.
+export const RIDE_NOTIFICATION_ICONS = { icon: "/icon-192.png", badge: "/notification-badge.png" } as const;
+
 export type Notice = {
   id: string;
   index: number;
@@ -70,7 +72,7 @@ export async function showPush(registration: ServiceWorkerRegistration, payload:
   const n = await takeNotice(data.id, data.index);
   if (!n || n.until <= Date.now()) return;
   const options: NotificationOptions & { renotify: boolean } = {
-    body: n.body, tag: "metto-ride", renotify: true, icon: "/icon-192.png",
+    body: n.body, tag: "metto-ride", renotify: true, ...RIDE_NOTIFICATION_ICONS,
     lang: n.lang, dir: n.lang === "fa" ? "rtl" : "ltr", data: { ride: true },
   };
   await registration.showNotification(n.title, options);

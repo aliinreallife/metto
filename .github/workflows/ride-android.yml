@@ -1,7 +1,7 @@
 name: Android ride preview
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/ride-web-push]
     paths:
       - "android/**"
       - "lib/ride-*.ts"

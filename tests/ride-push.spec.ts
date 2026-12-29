@@ -57,7 +57,7 @@ async function arm(page: Page) {
   await expect(page.getByRole("dialog").getByRole("link", { name: "Privacy" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).not.toContainText("temporarily save");
   await choice.click();
-  await expect(page.getByTestId("ride-status")).toContainText("Background alerts need internet.");
+  await expect(page.getByTestId("ride-status")).toContainText("Have internet? You don’t need to keep Metto open.");
   const body = await page.locator("html").getAttribute("data-schedule");
   expect(body).not.toMatch(/Tajrish|route|station|direction|destination|lang|title/i);
   const plan = JSON.parse(body!);
@@ -130,6 +130,13 @@ test("a push after the planner closes uses only locally stored instructions", as
   });
   await deliver();
   await expect.poll(() => notifications(observer)).toEqual(["Test · Destination · Tajrish"]);
+  const icons = await observer.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    return (await reg.getNotifications({ tag: "metto-ride" })).map(n => ({
+      icon: new URL(n.icon, location.href).pathname, badge: new URL(n.badge, location.href).pathname,
+    }));
+  });
+  expect(icons).toEqual([{ icon: "/icon-192.png", badge: "/notification-badge.png" }]);
   await observer.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
     for (const n of await reg.getNotifications({ tag: "metto-ride" })) n.close();

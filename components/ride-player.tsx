@@ -6,7 +6,7 @@ import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide
 import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
 import { cancelPush, schedulePush, subscribe, type ActiveRide, type PushOption } from "@/lib/ride-push/browser";
-import { takeNotice } from "@/lib/ride-push/inbox";
+import { RIDE_NOTIFICATION_ICONS, takeNotice } from "@/lib/ride-push/inbox";
 
 type Message = {
   title: string;
@@ -38,8 +38,8 @@ function chime(cue: RideCue, audio?: AudioContext) {
 async function notify(message: Message, sounded: boolean) {
   if (notificationAccess() !== "granted") return;
   try {
-    const options = { body: message.body, tag: "metto-ride", silent: sounded,
-      lang: message.fa ? "fa" : "en", data: { ride: true } };
+    const options = { body: message.body, tag: "metto-ride", silent: sounded, ...RIDE_NOTIFICATION_ICONS,
+      lang: message.fa ? "fa" : "en", dir: message.fa ? "rtl" as const : "ltr" as const, data: { ride: true } };
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg?.active) await reg.showNotification(message.title, options);
     else new Notification(message.title, options);
@@ -251,7 +251,7 @@ export function RidePlayer() {
   const accessText = access === "connecting"
     ? message.fa ? "در حال فعال‌سازی هشدار پس‌زمینه…" : "Setting up background alerts…"
     : access === "online"
-    ? message.fa ? "پس‌زمینه با اینترنت · آفلاین، متو را باز نگه دارید." : "Background alerts need internet. Offline, keep Metto visible."
+    ? message.fa ? "اینترنت دارید؟ نیازی نیست متو باز بماند.\nبدون اینترنت، متو را باز و صفحه را روشن نگه دارید." : "Have internet? You don’t need to keep Metto open.\nWithout internet, keep Metto visible and the screen on."
     : access === "fallback"
       ? message.fa ? "هشدار پس‌زمینه فعال نشد. متو باز و صفحه روشن بماند." : "Background alerts unavailable. Keep Metto visible and the screen on."
       : access === "in-app"
@@ -277,9 +277,10 @@ export function RidePlayer() {
           </div>
           {message.nextAlertAt !== undefined && <NextAlertEstimate key={message.nextAlertAt} at={message.nextAlertAt} fa={message.fa} />}
         </div>
-        <button type="button" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-border px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-3"
+        <button type="button" aria-label={action}
+          className={`inline-flex min-h-11 shrink-0 items-center justify-center text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${message.finished ? "size-11 self-start rounded-full" : "gap-1 rounded-xl border border-border px-2 text-xs font-medium sm:px-3"}`}
           onClick={() => window.dispatchEvent(new Event("metto:stop-ride"))}>
-          <X aria-hidden="true" className="size-4" />{action}
+          <X aria-hidden="true" className={message.finished ? "size-5" : "size-4"} />{!message.finished && action}
         </button>
       </div>
       {!message.finished && access === "asking" && <div role="status" className="mx-auto max-w-md border-t border-border px-3 py-2 sm:px-4">
@@ -287,7 +288,7 @@ export function RidePlayer() {
       </div>}
       {!message.finished && access !== "asking" && <div role="status" className="flex items-start gap-1.5 border-t border-border bg-muted/35 px-3 py-1.5 text-[11px] leading-4 text-muted-foreground sm:px-4 sm:text-xs sm:leading-5">
         <AccessIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        <p className="min-w-0">{accessText}</p>
+        <p className="min-w-0 whitespace-pre-line">{accessText}</p>
       </div>}
     </div>
   </aside>;

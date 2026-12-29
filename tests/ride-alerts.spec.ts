@@ -41,7 +41,11 @@ test("sample alerts require the special link and a tap on desktop", async ({ pag
   await expect(status).toContainText("خط ۲");
   await expect(status).toContainText("آزمایشی");
   await expect(page.locator("html")).toHaveAttribute("data-cues", "0.76");
-  await status.getByRole("button").click();
+  const close = status.getByRole("button", { name: "بستن", exact: true });
+  await expect(close).toBeVisible();
+  const tapTarget = await close.boundingBox();
+  expect(tapTarget && tapTarget.width >= 44 && tapTarget.height >= 44).toBe(true);
+  await close.click();
   await expect(status).toHaveCount(0);
 });
 
@@ -320,7 +324,8 @@ test("granted permission selects background mode directly without showing anothe
   await expect(status.getByTestId("ride-permission-guide")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-scheduled", "true");
   await page.evaluate(() => window.dispatchEvent(new Event("complete-synthetic-schedule")));
-  await expect(status).toContainText("Background alerts need internet.");
+  await expect(status).toContainText("Have internet? You don’t need to keep Metto open.");
+  await expect(status).toContainText("Without internet, keep Metto visible and the screen on.");
   await expect(page.locator("html")).not.toHaveAttribute("data-unexpected-permission", "true");
   await status.getByRole("button", { name: "End ride" }).click();
 });
@@ -349,4 +354,30 @@ test("a stalled capability check still offers a single local activation", async 
   await expect(dialog.getByRole("button", { name: "Start ride alerts" })).toHaveCount(1);
   await start.click();
   await expect(page.getByTestId("ride-status")).toContainText("Testing alert");
+});
+
+
+test("local web notifications include the Metto icon and monochrome badge", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("lang", "en");
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    Object.defineProperty(ServiceWorkerRegistration.prototype, "showNotification", { value: async (_: string, options: NotificationOptions) => {
+      document.documentElement.dataset.rideIcons = JSON.stringify({ icon: options.icon, badge: options.badge });
+    } });
+    const real = window.fetch.bind(window);
+    window.fetch = (input, init) => new URL(input instanceof Request ? input.url : input, location.href).pathname === "/api/ride-alerts"
+      ? Promise.resolve(Response.json({ available: false })) : real(input, init);
+  });
+  await page.clock.install();
+  await page.goto("/route?rideTest=1");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Test destination" }).click();
+  await page.getByTestId("ride-confirm").click();
+  await expect(page.getByTestId("ride-status")).toContainText("Testing alert");
+  await page.clock.fastForward(10500);
+  await expect(page.locator("html")).toHaveAttribute("data-ride-icons", JSON.stringify({ icon: "/icon-192.png", badge: "/notification-badge.png" }));
+  // Both images must also remain available after the connection is lost.
+  await page.context().setOffline(true);
+  const icons = await page.evaluate(async () => Promise.all(["/icon-192.png", "/notification-badge.png"].map(async url => (await fetch(url)).ok)));
+  expect(icons).toEqual([true, true]);
 });

@@ -82,7 +82,7 @@ public final class RideReceiver extends BroadcastReceiver {
                 ? new Notification.Builder(c, channel)
                 : new Notification.Builder(c).setPriority(alert ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW);
         if (alert && Build.VERSION.SDK_INT < 26) b.setSound(sound(c, channel));
-        return b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setShowWhen(false);
+        return b.setSmallIcon(R.drawable.ic_ride_notification).setColor(0xffcc0e2d).setShowWhen(false);
     }
 
     static void start(Context c, JSONArray stops, boolean fa, boolean test) throws JSONException {
