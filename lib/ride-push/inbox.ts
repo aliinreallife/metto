@@ -69,8 +69,9 @@ export async function showPush(registration: ServiceWorkerRegistration, payload:
       typeof data.index !== "number" || !Number.isInteger(data.index) || data.index < 0 || data.index >= 12) return;
   const n = await takeNotice(data.id, data.index);
   if (!n || n.until <= Date.now()) return;
-  await registration.showNotification(n.title, {
+  const options: NotificationOptions & { renotify: boolean } = {
     body: n.body, tag: "metto-ride", renotify: true, icon: "/icon-192.png",
     lang: n.lang, dir: n.lang === "fa" ? "rtl" : "ltr", data: { ride: true },
-  });
+  };
+  await registration.showNotification(n.title, options);
 }

@@ -25,8 +25,10 @@ export async function pushOption(): Promise<PushOption | null> {
 export function subscribe(option: PushOption) {
   // Invoked in the button gesture. subscribe() requests notification
   // permission itself, including on installed iOS web apps.
+  const encoded = option.key.replace(/-/g, "+").replace(/_/g, "/") + "=";
+  const applicationServerKey = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
   return option.registration.pushManager.subscribe({
-    userVisibleOnly: true, applicationServerKey: option.key,
+    userVisibleOnly: true, applicationServerKey,
   });
 }
 

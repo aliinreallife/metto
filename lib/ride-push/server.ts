@@ -72,8 +72,7 @@ export async function withinBudget(ip: string, endpoint: string) {
   const period = Math.floor(Date.now() / 600000);
   const limits = await Promise.all([ip, endpoint].map(async (value, i) => {
     const key = scope + "rate:" + i + ":" + digest(period + "|" + value);
-    const hits = await redis.incr(key);
-    if (hits === 1) await redis.expire(key, 600);
+    const [hits] = await redis.multi().incr(key).expire(key, 600).exec<[number, number]>();
     return hits <= (i === 0 ? 120 : 12);
   }));
   return limits.every(Boolean);

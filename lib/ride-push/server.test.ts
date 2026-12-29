@@ -17,8 +17,7 @@ vi.mock("../holidays/store", () => ({
     },
     get: (k: string) => data.get(k),
     del: (k: string) => data.delete(k),
-    incr: () => 1,
-    expire: () => 1,
+    multi: () => ({ incr: () => ({ expire: () => ({ exec: () => [1, 1] }) }) }),
   }),
 }));
 const id = "52fdbfe7-e472-4722-adf9-a2c1523204a6";

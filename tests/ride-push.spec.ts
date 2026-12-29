@@ -1,0 +1,138 @@
+import { expect, type Page } from "@playwright/test";
+import { networkSafeTest as test } from "./helpers/walking";
+
+// Exercise the shipping UI, worker and IndexedDB. Substitute the subscription
+// and scheduler so no automated browser sends a real rider a message.
+async function openDemo(page: Page, fail = false) {
+  await page.context().grantPermissions(["notifications"]);
+  await page.addInitScript(unavailable => {
+    localStorage.setItem("lang", "en");
+    Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => {
+      document.documentElement.dataset.subscribed = "yes";
+      return { toJSON: () => ({
+        endpoint: "https://fcm.googleapis.com/fcm/send/test",
+        keys: { auth: "A".repeat(22), p256dh: "B" + "A".repeat(86) },
+      }) };
+    } });
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+      if (path !== "/api/ride-alerts") return real(input, init);
+      if (init?.method === "POST") {
+        document.documentElement.dataset.schedule = String(init.body);
+        return Response.json({}, { status: unavailable ? 503 : 201 });
+      }
+      if (init?.method === "DELETE") {
+        document.documentElement.dataset.removed = String(init.body);
+        return Response.json({});
+      }
+      return Response.json({ publicKey: "B" + "A".repeat(86) });
+    };
+  }, fail);
+  await page.goto("/route?rideTest=1");
+  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Test destination" }).click();
+  const choice = page.getByRole("checkbox", { name: "Background alerts while online" });
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
+  await expect(page.locator("html")).not.toHaveAttribute("data-subscribed", "yes");
+  return choice;
+}
+
+async function arm(page: Page) {
+  const choice = await openDemo(page);
+  await choice.check();
+  await expect(page.getByRole("dialog")).toContainText("Stations stay on this device.");
+  await page.getByTestId("ride-confirm").click();
+  await expect(page.getByTestId("ride-status")).toContainText("Background alerts need internet.");
+  const body = await page.locator("html").getAttribute("data-schedule");
+  expect(body).not.toMatch(/Tajrish|route|station|direction|destination|lang|title/i);
+  const plan = JSON.parse(body!);
+  expect(Object.keys(plan).sort()).toEqual(["events", "id", "subscription"]);
+  expect(plan.events).toMatchObject([{ index: 0, validFor: 120 }]);
+  return plan.id as string;
+}
+
+const notifications = (page: Page) => page.evaluate(async () => {
+  const reg = await navigator.serviceWorker.ready;
+  return (await reg.getNotifications({ tag: "metto-ride" })).map(n => n.title);
+});
+
+test("local alerts never subscribe by default", async ({ page }) => {
+  await openDemo(page);
+  await page.getByTestId("ride-confirm").click();
+  await expect(page.getByTestId("ride-status")).toContainText("Testing alert");
+  await expect(page.locator("html")).not.toHaveAttribute("data-subscribed", "yes");
+  expect(await page.locator("html").getAttribute("data-schedule")).toBeNull();
+});
+
+test("ending a ride removes local instructions and cancels the same schedule", async ({ page }) => {
+  const id = await arm(page);
+  await page.getByRole("button", { name: "End ride" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-removed", JSON.stringify({ id }));
+  const count = await page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open("metto-ride-alerts");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const result = open.result.transaction("notices").objectStore("notices").count();
+      result.onsuccess = () => resolve(result.result);
+      open.result.close();
+    };
+  }));
+  expect(count).toBe(0);
+});
+
+for (const fail of [false, true]) {
+  test(fail ? "scheduler failure leaves the local alert active" : "a scheduled ride still alerts in a tunnel", async ({ page, context }) => {
+    await page.clock.install();
+    if (fail) {
+      const choice = await openDemo(page, true);
+      await choice.check();
+      await page.getByTestId("ride-confirm").click();
+      await expect(page.getByTestId("ride-status")).toContainText("Background alerts unavailable.");
+    } else await arm(page);
+    await context.setOffline(true);
+    await page.clock.fastForward(10500);
+    await expect(page.getByTestId("ride-status")).toContainText("Tajrish");
+    await expect.poll(() => notifications(page)).toEqual(["Test · Destination · Tajrish"]);
+  });
+}
+
+test("a push after the planner closes uses only locally stored instructions", async ({ page, context }) => {
+  // Make the alert due in the worker without running the page timer.
+  await page.clock.setFixedTime(new Date(Date.now() - 15000));
+  const id = await arm(page);
+  const observer = await context.newPage();
+  await observer.goto("/route");
+  const cdp = await context.newCDPSession(observer);
+  const origin = new URL(observer.url()).origin;
+  let registrationId = "";
+  cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+    for (const r of registrations) if (!r.isDeleted && r.scopeURL === origin + "/") registrationId = r.registrationId;
+  });
+  await cdp.send("ServiceWorker.enable");
+  await expect.poll(() => registrationId).not.toBe("");
+  await page.close();
+  const deliver = () => cdp.send("ServiceWorker.deliverPushMessage", {
+    origin, registrationId, data: JSON.stringify({ id, index: 0, title: "ignore remote text" }),
+  });
+  await deliver();
+  await expect.poll(() => notifications(observer)).toEqual(["Test · Destination · Tajrish"]);
+  await observer.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    for (const n of await reg.getNotifications({ tag: "metto-ride" })) n.close();
+  });
+  await expect.poll(() => notifications(observer)).toEqual([]);
+  await deliver();
+  expect(await notifications(observer)).toEqual([]);
+});
+
+test("capability endpoint exposes only a public key or an off switch", async ({ request }) => {
+  const result = await request.get("/api/ride-alerts");
+  expect(result.status()).toBe(200);
+  expect(result.headers()["cache-control"]).toContain("no-store");
+  const body = await result.json();
+  console.log("Background delivery configured:", Boolean(body.publicKey));
+  if (body.publicKey) expect(body).toEqual({ publicKey: expect.stringMatching(/^[A-Za-z0-9_-]{87}$/) });
+  else expect(body).toEqual({ available: false });
+});
