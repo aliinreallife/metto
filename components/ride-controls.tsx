@@ -88,9 +88,6 @@ function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
           <ModeIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
             <p id={title + "-mode"} role="status" className="font-semibold">{loading ? fa ? "در حال بررسی هشدار…" : "Checking alert availability…" : mode}</p>
-            {!loading && online && <a href="/privacy" target="_blank" rel="noopener noreferrer" className={"inline-block mt-0.5 text-xs leading-5 text-muted-foreground underline underline-offset-2 " + focus}>
-              {fa ? "حریم خصوصی" : "Privacy"}
-            </a>}
             {!loading && appOnly && !initialNative && <p className="mt-1 text-xs text-foreground/80">
               {permission === "denied" ? fa ? "اعلان‌ها بسته‌اند. هشدار فقط در متو." : "Notifications blocked. In-app alerts only."
                 : fa ? "هشدار فقط در متو." : "In-app alerts only."}
