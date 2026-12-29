@@ -86,12 +86,11 @@ function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
         <p className="text-sm leading-6" id={title + "-description"}>{description}</p>
         <div className="flex items-start gap-2 rounded-xl bg-muted/60 p-3 text-start text-sm leading-5">
           <ModeIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-          <div role="status" className="min-w-0 flex-1">
-            <p className="font-semibold">{loading ? fa ? "در حال بررسی هشدار…" : "Checking alert availability…" : mode}</p>
-            {!loading && online && <p id={title + "-background"} className="mt-1 text-xs leading-5 text-foreground/80">
-              {fa ? "زمان‌ها و اشتراک اعلان موقتاً ذخیره می‌شوند. نام ایستگاه‌ها روی دستگاه می‌ماند."
-                : "We temporarily save alert times and your push subscription. Stations stay on this device."}
-            </p>}
+          <div className="min-w-0 flex-1">
+            <p id={title + "-mode"} role="status" className="font-semibold">{loading ? fa ? "در حال بررسی هشدار…" : "Checking alert availability…" : mode}</p>
+            {!loading && online && <a href="/privacy" target="_blank" rel="noopener noreferrer" className={"inline-block mt-0.5 text-xs leading-5 text-muted-foreground underline underline-offset-2 " + focus}>
+              {fa ? "حریم خصوصی" : "Privacy"}
+            </a>}
             {!loading && appOnly && !initialNative && <p className="mt-1 text-xs text-foreground/80">
               {permission === "denied" ? fa ? "اعلان‌ها بسته‌اند. هشدار فقط در متو." : "Notifications blocked. In-app alerts only."
                 : fa ? "هشدار فقط در متو." : "In-app alerts only."}
@@ -104,7 +103,7 @@ function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
         </> : permission === "default" && <RidePermissionGuide fa={fa} />}
         <div className="flex items-center gap-2 pt-1">
           <button type="button" className={primary + " flex-1"} data-testid="ride-confirm" disabled={loading}
-            aria-describedby={online ? title + "-background" : undefined}
+            aria-describedby={title + "-mode"}
             onClick={() => { if (loading) return; dialog.current?.close(); onConfirm(initialNative, online && option ? option : undefined); }}>
             {fa ? "فعال کردن هشدار" : "Start ride alerts"}
           </button>

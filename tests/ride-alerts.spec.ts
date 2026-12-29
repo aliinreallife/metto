@@ -307,7 +307,8 @@ test("granted permission selects background mode directly without showing anothe
   await expect(dialog).toContainText("Online, even when Metto is closed");
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(dialog.getByTestId("ride-permission-guide")).toHaveCount(0);
-  await expect(dialog).toContainText("Stations stay on this device.");
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+  await expect(dialog).not.toContainText("temporarily save");
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const audit = await new AxeBuilder({ page }).include("dialog[open]")
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();

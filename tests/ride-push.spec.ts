@@ -54,7 +54,8 @@ async function openDemo(page: Page, fail = false, unavailable = false) {
 
 async function arm(page: Page) {
   const choice = await openDemo(page);
-  await expect(page.getByRole("dialog")).toContainText("Stations stay on this device.");
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+  await expect(page.getByRole("dialog")).not.toContainText("temporarily save");
   await choice.click();
   await expect(page.getByTestId("ride-status")).toContainText("Background alerts need internet.");
   const body = await page.locator("html").getAttribute("data-schedule");

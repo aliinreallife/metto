@@ -4,7 +4,7 @@
 
 The website chimes locally while the planner is active. Permission alone cannot wake a suspended tab. Install the updated Android app for automatic lock-screen alarms for an offline ride with the screen off. Allow notifications and Alarms & reminders. Android can delay closely spaced alarms in deep sleep. All times are estimates relative to boarding.
 
-Ride alerts start only after the rider confirms. Metto chooses native alarms on the known compatible Android app, otherwise online background delivery when supported, otherwise local alerts. The confirmation describes the selected method and temporary push data before activation. Online background alerts require a browser with Push API support, a running service worker and an internet connection to receive the push. On iOS, launch the installed Home Screen web app. Notifications in the background use system sound settings. A failed subscription, denied permission or unavailable server leaves the page timer intact.
+Ride alerts start only after the rider confirms. Metto chooses native alarms on the known compatible Android app, otherwise online background delivery when supported, otherwise local alerts. The confirmation describes the selected method and links to the privacy details before activation. Online background alerts require a browser with Push API support, a running service worker and an internet connection to receive the push. On iOS, launch the installed Home Screen web app. Notifications in the background use system sound settings. A failed subscription, denied permission or unavailable server leaves the page timer intact.
 
 ## Operation
 
