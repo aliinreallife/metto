@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Analytics } from "@vercel/analytics/next";
-import { PerformanceMonitor } from "@/components/performance-monitor";
+import { AnalyticsConsent } from "@/components/analytics-consent";
 import { Vazirmatn } from "next/font/google";
 import { MetroProvider } from "./providers";
 import { SerwistProvider } from "./serwist";
@@ -46,7 +45,8 @@ export const metadata: Metadata = {
   creator: "aliinreallife",
   publisher: "aliinreallife",
   applicationName: "متو",
-  referrer: "origin-when-cross-origin",
+  // Do not include route/query details in same-origin analytics request headers.
+  referrer: "origin",
   openGraph: {
     type: "website",
     locale: "fa_IR",
@@ -200,11 +200,10 @@ export default function RootLayout({
           disable={process.env.NODE_ENV === "development"}
         >
         <MetroProvider cityIds={availableCityIds()}>
+          <AnalyticsConsent />
           {children}
         </MetroProvider>
         </SerwistProvider>
-        <Analytics />
-        <PerformanceMonitor />
       </body>
     </html>
   );

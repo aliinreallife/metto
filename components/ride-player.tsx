@@ -5,6 +5,7 @@ import { ArrowLeftRight, BellRing, Clock3, MapPin, Smartphone, TrainFront, Wifi,
 import { STRINGS } from "@/lib/i18n";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
+import { trackAnalytics } from "@/lib/analytics";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
 import { cancelPush, schedulePush, subscribe, type ActiveRide, type PushOption } from "@/lib/ride-push/browser";
 import { RIDE_NOTIFICATION_ICONS, rideNotificationAttention, takeNotice } from "@/lib/ride-push/inbox";
@@ -147,6 +148,9 @@ export function RidePlayer() {
       if (finished) session = undefined;
       save();
       show(next);
+      // Count only a foreground reminder presented by the web app. Do not
+      // infer delivery from a scheduled push or a native alarm.
+      if (!test && document.visibilityState === "visible") trackAnalytics("alert_shown");
       // A sample transfer is also the last event in its plan.
       const ring = () => {
         const audible = document.visibilityState === "visible";

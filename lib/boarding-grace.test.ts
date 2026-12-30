@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { __setScheduleDataForTests, findRecentBoardingTrip } from "./schedule-utils";
 import type { LineScheduleData } from "./schedule-data";
-import { tehranBoardingStops, publishedBoardingStops, remainingRideStops } from "./ride-stops";
+import { tehranBoardingStops, publishedBoardingStops, remainingRideStops, confirmRidePlan } from "./ride-stops";
 import { tehranMinuteToInstant } from "./tehran-time";
 import { computeRouteTopology, findRoute } from "./route";
 
@@ -70,5 +70,22 @@ describe("boarding grace", () => {
     const tripsAt = (instant: number) => source.filter(x => x.departureMs >= instant);
     expect(publishedBoardingStops(tripsAt,at(602), "B",true)).toEqual([{ station:"B",seconds:1140 }]);
     expect(publishedBoardingStops(tripsAt,at(604), "B")).toEqual([]);
+  });
+});
+
+describe("boarding confirmation analytics eligibility", () => {
+  const ride = { lang: "en" as const, stops: [{ station: "A", seconds: 15 }, { station: "B", seconds: 400 }] };
+  it("keeps remaining ride time and counts only valid real confirmations", () => {
+    expect(confirmRidePlan(ride, 20)).toEqual({
+      plan: { lang: "en", stops: [{ station: "B", seconds: 380 }] },
+      countBoarded: true,
+    });
+  });
+  it("does not count expired, cancelled or demo confirmations", () => {
+    expect(confirmRidePlan(ride, 400)).toBeNull();
+    expect(confirmRidePlan(null, 0)).toBeNull();
+    expect(confirmRidePlan({ ...ride, test: true }, 1000)).toEqual({
+      plan: { ...ride, test: true }, countBoarded: false,
+    });
   });
 });

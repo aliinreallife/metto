@@ -4,7 +4,7 @@ import { getDayTypeForInstant } from "./holidays/schedule-day";
 import type { IsHolidayDate } from "./holidays/types";
 import { parseServiceTimeToMinutes, tehranMinuteToInstant, tehranParts } from "./tehran-time";
 import { passengerDirectionTerminal } from "./passenger-direction";
-import type { StopAlert } from "./ride-alerts";
+import type { RidePlan, StopAlert } from "./ride-alerts";
 
 export function rideStops(route: RouteResult, name: (id: string) => string): StopAlert[] {
   if (route.status !== "complete" || !route.segments.length || route.connections.length !== route.segments.length - 1) return [];
@@ -34,6 +34,17 @@ export const BOARDING_GRACE_SECONDS = 120;
 export function remainingRideStops(stops: StopAlert[], elapsedSeconds: number): StopAlert[] {
   return stops.map(stop => ({ ...stop, seconds: stop.seconds - Math.max(0, Math.ceil(elapsedSeconds)) }))
     .filter(stop => stop.seconds > 0);
+}
+
+/** The confirmation result is the single gate for hand-off and measurement.
+ * Null is cancellation or expiry, never an analytics event. Demo timing
+ * remains relative to its confirmation and does not count as boarding. */
+export function confirmRidePlan(choice: RidePlan | null, elapsedSeconds: number): { plan: RidePlan; countBoarded: boolean } | null {
+  if (!choice) return null;
+  const remaining = choice.test ? choice.stops : remainingRideStops(choice.stops, elapsedSeconds);
+  if (!remaining.length) return null;
+  const plan = { ...choice, stops: remaining };
+  return { plan, countBoarded: !plan.test };
 }
 
 function serviceClock(minutes: number): string {

@@ -363,7 +363,22 @@ test("prepared app navigates locally even when network is unusable but reports o
   });
   await tabLink(page, "ایستگاه‌ها").click();
   await expect(page.getByRole("heading", { name: "ایستگاه‌های مترو تهران" })).toBeVisible();
-  await page.getByLabel("جستجوی ایستگاه…").fill("تجریش");
+  const stationSearch = page.getByLabel("جستجوی ایستگاه…");
+  try {
+    await stationSearch.fill("تجریش");
+  } catch (error) {
+    // Preserve the strict locator failure; record whether duplicate copies
+    // were hidden by streaming/Suspense, outside main, or actually visible.
+    const copies = await stationSearch.evaluateAll(elements => elements.map(el => ({
+      tag: el.tagName,
+      visible: el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden",
+      hiddenAncestor: Boolean(el.closest("[hidden], [aria-hidden='true'], [inert]")),
+      withinMain: Boolean(el.closest("main")),
+      connected: el.isConnected,
+    }))).catch(() => null);
+    console.error("Offline station search diagnostic:", JSON.stringify(copies));
+    throw error;
+  }
   await expect(page.getByRole("link", { name: "جزئیات ایستگاه تجریش", exact: true })).toBeVisible();
   await tabLink(page, "مسیر").click();
   await expectRouteResult(page);

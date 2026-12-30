@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { AnalyticsSettingsButton } from "@/components/analytics-consent";
 import { useMetro } from "@/app/providers";
 
 const REPO_URL = "https://github.com/aliinreallife/metto";
@@ -45,7 +46,9 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
       {
         h: "آمار فنی",
         ps: [
-          "در نسخه نهایی، آمار پایه استفاده و عملکرد از طریق Vercel Analytics و Speed Insights جمع می‌شود.",
+          "ارسال آمار استفاده و عملکرد کاملاً اختیاری است. تنها با اجازه شما، Vercel Analytics و Speed Insights و در صورت فعال بودن، Google Analytics 4 بارگذاری می‌شوند. بدون اجازه هیچ‌کدام فعال نمی‌شوند.",
+          "آمار فقط شامل دسته کلی صفحه، رویدادهای کلی برنامه (برنامه‌ریزی مسیر، سوار شدن و نمایش هشدار داخل برنامه) و اطلاعات فنی است. نام، شناسه حساب، موقعیت دقیق، مبدأ و مقصد، متن جستجو و جزئیات مسیر برای آمار ارسال نمی‌شوند.",
+          "گوگل ممکن است از کوکی آماری با شناسه تصادفی دستگاه و اطلاعات فنی مانند IP برای آمار عمومی استفاده کند؛ شخصی‌سازی تبلیغات غیرفعال است. می‌توانید در تنظیمات آمار استفاده اجازه را پس بگیرید؛ ارسال متوقف می‌شود و کوکی‌های GA حذف می‌شوند. انتخاب شما فقط در مرورگر ذخیره می‌شود. آمار آفلاین بعداً ارسال نمی‌شود.",
         ],
       },
       {
@@ -117,7 +120,9 @@ const COPY: Record<"fa" | "en", { title: string; intro: string; back: string; se
       {
         h: "Analytics",
         ps: [
-          "In production, basic usage and performance telemetry is collected through Vercel Analytics and Speed Insights.",
+          "Usage and performance analytics are optional. Only after you allow them do Vercel Analytics and Speed Insights, and Google Analytics 4 if configured, load. None is enabled without permission.",
+          "Analytics uses broad page categories, generic app events (route planned, boarded and an in-app alert shown), and technical metrics. Names, account IDs, precise location, station pairs, search text and trip details are not sent for analytics.",
+          "Google may use an analytics cookie with a random browser identifier and technical data such as IP for aggregate statistics; advertising personalization is disabled. Withdraw in Analytics settings at any time to stop measurement and remove GA cookies. Your choice stays in your browser. Offline activity is not sent later.",
         ],
       },
       {
@@ -236,6 +241,7 @@ export function PrivacyPage() {
               ))}
             </section>
           ))}
+          <div className="mt-4"><AnalyticsSettingsButton /></div>
           <Links lang={lang} />
         </article>
       </div>
