@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { GuideLink } from "@/components/guide-link";
 import { Globe } from "lucide-react";
 import { useMetro } from "@/app/providers";
@@ -354,7 +354,14 @@ function Ticker({ cityId }: { cityId?: CityId }) {
   );
 }
 
+function StaticBlock({ children }: { children: ReactNode }) {
+  return <div>{children}</div>;
+}
+
 export function Hero({ cityId }: { cityId?: CityId }) {
+  // On /, paint the heading and expose links even before hydration.
+  // Keep the staggered entrance on city pages and the demo panel.
+  const HeroBlock = cityId ? Reveal : StaticBlock;
   const { lang, setLang, cityIds } = useMetro();
   const strings = STRINGS[lang];
   const cities = CITIES.filter(c => cityIds.includes(c.slug) && (!cityId || c.slug === cityId));
@@ -380,7 +387,7 @@ export function Hero({ cityId }: { cityId?: CityId }) {
       <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 pb-10 pt-[max(2.5rem,env(safe-area-inset-top))] sm:px-6 sm:pb-14 sm:pt-16">
         <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="lg:col-span-7">
-            <Reveal>
+            <HeroBlock>
               <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5 font-bold text-primary">
                   <span className="h-1.5 w-1.5 rounded-full bg-primary soft-pulse" aria-hidden />
@@ -399,23 +406,23 @@ export function Hero({ cityId }: { cityId?: CityId }) {
                     : `${stationCount} stations · ${lineCount} ${lineCount === 1 ? "line" : "lines"}`}
                 </span>
               </span>
-            </Reveal>
+            </HeroBlock>
 
-            <Reveal delay={70}>
+            <HeroBlock delay={70}>
               <h1 className="mt-5 text-[clamp(2.3rem,7vw,4.2rem)] font-black leading-[1.06] tracking-tight">
                 {t.h1a}
                 <br />
                 <span className="text-primary">{t.h1b}</span>
               </h1>
-            </Reveal>
+            </HeroBlock>
 
-            <Reveal delay={140}>
+            <HeroBlock delay={140}>
               <p className="mt-5 max-w-xl text-base leading-8 text-muted-foreground sm:text-lg sm:leading-9">
                 {t.sub}
               </p>
-            </Reveal>
+            </HeroBlock>
 
-            <Reveal delay={210}>
+            <HeroBlock delay={210}>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <GuideLink
                   href={`${canonicalViewPath(cityId ?? "tehran", "route")}?lang=${lang}`}
@@ -441,14 +448,14 @@ export function Hero({ cityId }: { cityId?: CityId }) {
                   <span className="leading-none">{lang === "en" ? "فارسی" : "EN"}</span>
                 </button>
               </div>
-            </Reveal>
+            </HeroBlock>
 
             <nav aria-label={strings.chooseCity} data-testid="landing-city-links" className="mt-3 flex flex-wrap gap-x-4 text-xs font-medium text-muted-foreground">
               {CITIES.filter(c => cityIds.includes(c.slug)).map(c => <GuideLink key={c.slug} href={`${canonicalViewPath(c.slug, "route")}?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{c.name[lang]}{c.release === "preview" && <span className="ms-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground/80">{strings.cityPreviewLabel}</span>}</GuideLink>)}
               <GuideLink href={`/cities?lang=${lang}`} className="inline-flex min-h-[44px] items-center underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{strings.allCities}</GuideLink>
             </nav>
 
-            <Reveal delay={270}>
+            <HeroBlock delay={270}>
               <p className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                 {t.trust.map((item, i) => (
                   <span key={item} className="inline-flex items-center gap-2.5">
@@ -461,9 +468,9 @@ export function Hero({ cityId }: { cityId?: CityId }) {
                   </span>
                 ))}
               </p>
-            </Reveal>
+            </HeroBlock>
 
-            <Reveal delay={330}>
+            <HeroBlock delay={330}>
               <dl className="mt-9 flex flex-wrap items-stretch gap-px overflow-hidden rounded-lg border border-border bg-border">
                 {[
                   { v: persianDigits(stationCount, lang), l: isFa ? "ایستگاه" : "stations" },
@@ -482,7 +489,7 @@ export function Hero({ cityId }: { cityId?: CityId }) {
                   </div>
                 ))}
               </dl>
-            </Reveal>
+            </HeroBlock>
           </div>
 
           <div className="lg:col-span-5">
