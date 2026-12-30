@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowLeftRight, BellRing, Clock3, MapPin, Smartphone, TrainFront, Wifi, X } from "lucide-react";
+import { STRINGS } from "@/lib/i18n";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 import { CHIME_RATE, renderChime, type RideCue } from "@/lib/ride-chime";
 import { alertDelay, describeStop, type RidePlan } from "@/lib/ride-alerts";
@@ -251,7 +252,7 @@ export function RidePlayer() {
   const accessText = access === "connecting"
     ? message.fa ? "در حال فعال‌سازی هشدار پس‌زمینه…" : "Setting up background alerts…"
     : access === "online"
-    ? message.fa ? "وقتی اینترنتتون روشنه، نیازی نیست متو باز بمونه.\nبدون اینترنت، متو رو باز و صفحه رو روشن نگه دارید." : "Have internet? You don’t need to keep Metto open.\nWithout internet, keep Metto visible and the screen on."
+    ? STRINGS[message.fa ? "fa" : "en"].rideOnlineActive
     : access === "fallback"
       ? message.fa ? "هشدار پس‌زمینه فعال نشد. متو باز و صفحه روشن بماند." : "Background alerts unavailable. Keep Metto visible and the screen on."
       : access === "in-app"

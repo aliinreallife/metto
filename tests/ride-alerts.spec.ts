@@ -278,60 +278,62 @@ test.describe("active ride card", () => {
 });
 
 
-test("granted permission selects background mode directly without showing another permission guide", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.addInitScript(() => {
-    localStorage.setItem("lang", "en");
-    Object.defineProperty(Notification, "permission", { get: () => "granted" });
-    Object.defineProperty(Notification, "requestPermission", { value: () => {
-      document.documentElement.dataset.unexpectedPermission = "true";
-      return Promise.resolve("granted");
-    } });
-    Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => ({ toJSON: () => ({
-      endpoint: "https://fcm.googleapis.com/fcm/send/test",
-      keys: { auth: "A".repeat(22), p256dh: "B" + "A".repeat(86) },
-    }) }) });
-    const real = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
-      if (path !== "/api/ride-alerts") return real(input, init);
-      if (init?.method === "POST") {
-        document.documentElement.dataset.scheduled = "true";
-        return new Promise(resolve => window.addEventListener("complete-synthetic-schedule", () => resolve(Response.json({}, { status: 201 })), { once: true }));
-      }
-      if (init?.method === "DELETE") return Response.json({});
-      return Response.json({ publicKey: "B" + "A".repeat(86) });
-    };
+for (const fa of [false, true]) {
+  test(`granted permission selects background mode directly without showing another permission guide (${fa ? "FA" : "EN"})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(fa => {
+      localStorage.setItem("lang", fa ? "fa" : "en");
+      Object.defineProperty(Notification, "permission", { get: () => "granted" });
+      Object.defineProperty(Notification, "requestPermission", { value: () => {
+        document.documentElement.dataset.unexpectedPermission = "true";
+        return Promise.resolve("granted");
+      } });
+      Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => ({ toJSON: () => ({
+        endpoint: "https://fcm.googleapis.com/fcm/send/test",
+        keys: { auth: "A".repeat(22), p256dh: "B" + "A".repeat(86) },
+      }) }) });
+      const real = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+        if (path !== "/api/ride-alerts") return real(input, init);
+        if (init?.method === "POST") {
+          document.documentElement.dataset.scheduled = "true";
+          return new Promise(resolve => window.addEventListener("complete-synthetic-schedule", () => resolve(Response.json({}, { status: 201 })), { once: true }));
+        }
+        if (init?.method === "DELETE") return Response.json({});
+        return Response.json({ publicKey: "B" + "A".repeat(86) });
+      };
+    }, fa);
+    await page.goto("/route?rideTest=1");
+    await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+    await page.getByRole("button", { name: fa ? "تست مقصد" : "Test destination" }).click();
+    const dialog = page.getByRole("dialog");
+    const background = dialog.getByTestId("ride-confirm");
+    await expect(background).toBeEnabled();
+    await expect(dialog).toContainText(fa ? "با اینترنت، حتی وقتی متو بسته است" : "Online, even when Metto is closed");
+    await expect(dialog).toHaveAccessibleDescription(fa ? /برای شنیدن هشدار سفر، گوشیتون سایلنت نباشه/ : /Keep your device off silent mode to hear ride alerts/);
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    await expect(dialog.getByTestId("ride-permission-guide")).toHaveCount(0);
+    await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveCount(0);
+    await expect(dialog).not.toContainText("temporarily save");
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const audit = await new AxeBuilder({ page }).include("dialog[open]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(audit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
+    await expect(page.locator("html")).not.toHaveAttribute("data-scheduled", "true");
+    await background.click();
+    const status = page.getByTestId("ride-status");
+    await expect(status).toContainText(fa ? "در حال فعال‌سازی هشدار پس‌زمینه" : "Setting up background alerts");
+    await expect(status.getByTestId("ride-permission-guide")).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-scheduled", "true");
+    await page.evaluate(() => window.dispatchEvent(new Event("complete-synthetic-schedule")));
+    await expect(status).toContainText(fa ? "اگه اینترنتتون وصله، می‌تونین صفحه رو قفل کنین یا از برنامه‌های دیگه استفاده کنین." : "With internet, you can lock your screen or use other apps.");
+    await expect(status).not.toContainText(fa ? "بدون اینترنت" : "Without internet");
+    await expect(page.locator("html")).not.toHaveAttribute("data-unexpected-permission", "true");
+    await status.getByRole("button", { name: fa ? "پایان سفر" : "End ride" }).click();
   });
-  await page.goto("/route?rideTest=1");
-  await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
-  await page.getByRole("button", { name: "Test destination" }).click();
-  const dialog = page.getByRole("dialog");
-  const background = dialog.getByTestId("ride-confirm");
-  await expect(background).toBeEnabled();
-  await expect(dialog).toContainText("Online, even when Metto is closed");
-  await expect(dialog).toHaveAccessibleDescription(/Keep your device off silent mode to hear ride alerts/);
-  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-  await expect(dialog.getByTestId("ride-permission-guide")).toHaveCount(0);
-  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveCount(0);
-  await expect(dialog).not.toContainText("temporarily save");
-  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  const audit = await new AxeBuilder({ page }).include("dialog[open]")
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-  expect(audit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
-  await expect(page.locator("html")).not.toHaveAttribute("data-scheduled", "true");
-  await background.click();
-  const status = page.getByTestId("ride-status");
-  await expect(status).toContainText("Setting up background alerts");
-  await expect(status.getByTestId("ride-permission-guide")).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("data-scheduled", "true");
-  await page.evaluate(() => window.dispatchEvent(new Event("complete-synthetic-schedule")));
-  await expect(status).toContainText("Have internet? You don’t need to keep Metto open.");
-  await expect(status).toContainText("Without internet, keep Metto visible and the screen on.");
-  await expect(page.locator("html")).not.toHaveAttribute("data-unexpected-permission", "true");
-  await status.getByRole("button", { name: "End ride" }).click();
-});
+}
 
 test("a stalled capability check still offers a single local activation", async ({ page }) => {
   await page.addInitScript(() => {

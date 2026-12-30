@@ -57,7 +57,7 @@ function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
   const online = !initialNative && !appOnly && !!option;
   const ModeIcon = initialNative ? Smartphone : online ? Wifi : BellRing;
   const mode = initialNative ? fa ? "صفحهٔ قفل، حتی آفلاین" : "Lock screen, even offline"
-    : online ? fa ? "با اینترنت، حتی وقتی متو بسته است" : "Online, even when Metto is closed"
+    : online ? STRINGS[plan.lang].rideOnlineMode
     : fa ? "متو باز و صفحه روشن بماند." : "Keep Metto visible and the screen on.";
   const description = plan.test
     ? fa ? "صدای آزمایشی ۱۰ ثانیه بعد." : "Test chime in 10 seconds."

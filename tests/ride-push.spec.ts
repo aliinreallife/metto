@@ -57,7 +57,7 @@ async function arm(page: Page) {
   await expect(page.getByRole("dialog").getByRole("link", { name: "Privacy" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).not.toContainText("temporarily save");
   await choice.click();
-  await expect(page.getByTestId("ride-status")).toContainText("Have internet? You don’t need to keep Metto open.");
+  await expect(page.getByTestId("ride-status")).toContainText("With internet, you can lock your screen or use other apps.");
   const body = await page.locator("html").getAttribute("data-schedule");
   expect(body).not.toMatch(/Tajrish|route|station|direction|destination|lang|title/i);
   const plan = JSON.parse(body!);
