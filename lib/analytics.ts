@@ -72,7 +72,6 @@ export function analyticsMeasurementId(host: string, production: string | undefi
 }
 
 type TagWindow = Window & { dataLayer?: unknown[] };
-type GaWindow = Window & Record<`ga-disable-${string}`, boolean | undefined>;
 
 function measurementId() {
   return analyticsMeasurementId(window.location.hostname,
@@ -103,7 +102,7 @@ function safeContext() {
 
 function configure(id: string) {
   if (configured) return;
-  (window as GaWindow)[`ga-disable-${id}`] = false;
+  Reflect.set(window, `ga-disable-${id}`, false);
   if (!initialized) tag("consent", "default", {
     analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied",
     ad_personalization: "denied",
@@ -157,7 +156,7 @@ export function syncAnalytics() {
     return;
   }
   if (script) return;
-  (window as GaWindow)[`ga-disable-${id}`] = false;
+  Reflect.set(window, `ga-disable-${id}`, false);
   (window as TagWindow).dataLayer ??= [];
   const element = document.createElement("script");
   element.id = "metto-ga4-tag";
@@ -198,7 +197,7 @@ function disableAnalytics() {
   const id = activeId ?? measurementId();
   // Google's documented disable flag stops cookie writes and measurement;
   // do not send an advanced-consent-mode denial ping.
-  if (id) (window as GaWindow)[`ga-disable-${id}`] = true;
+  if (id) Reflect.set(window, `ga-disable-${id}`, true);
   if (configured || activeId) {
     configured = false;
     lastPath = null;
