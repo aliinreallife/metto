@@ -2,6 +2,7 @@
  * category and one of three event names. Never send an application payload. */
 export const ANALYTICS_CHOICE_KEY = "metto.analytics.choice.v1";
 export const ANALYTICS_CHOICE_EVENT = "metto:analytics-choice";
+export const SPEED_INSIGHTS_SAMPLE_RATE = 0.1;
 export type AnalyticsChoice = "granted" | "denied" | null;
 export type AnalyticsEvent = "route_planned" | "boarded" | "alert_shown";
 
@@ -54,6 +55,14 @@ export function analyticsReferrerSafe(referrer: string) {
     return (url.protocol === "https:" || url.protocol === "http:") &&
       !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
   } catch { return false; }
+}
+
+/** Preview can exercise the SDK integration after consent, but never submit
+ * telemetry to the production Vercel project's intake. */
+export function speedInsightPage(value: string, referrer: string, host: string, allowed: boolean) {
+  if (!allowed || host !== "metto.ir" || !analyticsReferrerSafe(referrer)) return null;
+  const url = analyticsPublicUrl(value);
+  return url ? { url, route: new URL(url).pathname } : null;
 }
 
 export function analyticsAllowed() {
@@ -109,18 +118,20 @@ function configure(id: string) {
   });
   tag("set", "ads_data_redaction", true);
   tag("set", "url_passthrough", false);
-  tag("set", safeContext());
-  if (!initialized) tag("js", new Date());
-  tag("config", id, {
-    ...safeContext(), ...(initialized ? { update: true } : {}), send_page_view: false, allow_google_signals: false,
+  tag("set", { ...safeContext(), send_page_view: false });
+  if (!initialized) {
+    tag("js", new Date());
+    tag("config", id, {
+    ...safeContext(), send_page_view: false, allow_google_signals: false,
     allow_ad_personalization_signals: false, cookie_domain: "none",
     campaign_id: "not-collected", campaign_source: "not-collected",
     campaign_medium: "not-collected", campaign_name: "not-collected",
     campaign_term: "not-collected", campaign_content: "not-collected",
     cookie_expires: 60 * 60 * 24 * 90, cookie_update: false,
-  });
+    });
+    initialized = true;
+  }
   configured = true;
-  initialized = true;
 }
 
 function pageView() {
@@ -131,9 +142,10 @@ function pageView() {
   lastPath = path;
   currentContext = context;
   tag("set", context);
-  // Config scope takes precedence over global set. Update it for automatic
-  // engagement and subsequent parameter-free events, without auto pageviews.
-  if (activeId) tag("config", activeId, { ...context, update: true, send_page_view: false });
+  // Keep a single config command for the document. The first real GA run
+  // produced two page_view hits on the same route despite the local dedupe.
+  // Reconfiguring the live tag per navigation can activate another automatic
+  // page view; only this explicit event sends a page_view from Metto.
   tag("event", "page_view", context);
   previousPage = context.page_location;
 }

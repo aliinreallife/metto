@@ -90,6 +90,7 @@ test("one tag; sanitized page metadata and no custom parameters", async () => {
   assert.equal(config.allow_google_signals, false);
   assert.equal(config.allow_ad_personalization_signals, false);
   assert.equal(commands().filter(e => e[0] === "js").length, 1);
+  assert.equal(commands().filter(e => e[0] === "config").length, 1);
 });
 test("withdrawal disables Google and clears only GA cookies; reaccept does not load a second tag", async () => {
   const { ga, win, scripts, cookies, events, commands } = await setup({ saved: "granted" });
@@ -109,6 +110,7 @@ test("withdrawal disables Google and clears only GA cookies; reaccept does not l
   assert.equal(win["ga-disable-" + TEST_ID], false);
   assert.equal(scripts.length, 1);
   assert.equal(commands().filter(e => e[0] === "js").length, 1);
+  assert.equal(commands().filter(e => e[0] === "config").length, 1);
   assert.equal(events().length, count + 1);
 });
 test("withdraw during first script request: no queued config, no events", async () => {
@@ -193,4 +195,14 @@ test("unknown paths, city station and line paths, and referrers never disclose s
   assert.equal(ga.analyticsReferrerSafe("https://example.test/PRIVATE_NAME?from=PRIVATE_QUERY"), false);
   assert.equal(ga.analyticsReferrerSafe("https://example.test/"), true);
   assert.equal(ga.analyticsReferrerSafe(""), true);
+});
+
+test("speed insights preserves consent-only 10% sampling and sanitizes production only", async () => {
+  const {ga} = await setup();
+  const url = "https://metto.ir/tehran/stations/PRIVATE_STATION?from=PRIVATE_QUERY";
+  assert.equal(ga.SPEED_INSIGHTS_SAMPLE_RATE, 0.1);
+  assert.equal(ga.speedInsightPage(url, "", "metto.ir", false), null);
+  assert.equal(ga.speedInsightPage(url, "", "preview.vercel.app", true), null);
+  assert.equal(ga.speedInsightPage(url, "https://example.test/PRIVATE_REF?x=y", "metto.ir", true), null);
+  assert.deepEqual(ga.speedInsightPage(url, "", "metto.ir", true), {url:"https://metto.ir/stations", route:"/stations"});
 });

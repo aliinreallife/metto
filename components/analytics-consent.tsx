@@ -67,7 +67,11 @@ export function AnalyticsConsent() {
     close();
   }
 
-  const visible = choice === null || opened;
+  // A cold landing anchor must align with the viewport, not be shifted by
+  // a consent strip inserted after hydration. The footer settings button
+  // remains available, and an undecided visitor is still never tracked.
+  const directLandingAnchor = pathname === "/" && typeof window !== "undefined" && window.location.hash.length > 1;
+  const visible = (choice === null && !directLandingAnchor) || opened;
   return <>
     {visible && <section data-testid="analytics-consent"
       aria-labelledby="metto-analytics-heading" lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}
@@ -97,7 +101,7 @@ export function AnalyticsConsent() {
         const url = analyticsPublicUrl(event.url);
         return url ? { type: "pageview", url } : null;
       }} />
-      <PerformanceMonitor />
     </>}
+    {choice === "granted" && <PerformanceMonitor />}
   </>;
 }

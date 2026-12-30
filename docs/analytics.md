@@ -53,7 +53,8 @@ environments.
 - These three events have no custom parameters. GA common technical fields
   remain standard. Existing Vercel Analytics and Speed Insights are also
   consent-gated and their page URLs bucketed; non-production hosts do not
-  load Vercel analytics. Referrer policy is origin-only; known unsafe
+  load Web Analytics; the consent-gated Speed Insights SDK drops all Preview
+  measurement events. Referrer policy is origin-only; known unsafe
   document referrers are filtered from those SDKs.
 - Consent is stored locally. A fresh browser is off by default; denial and
   withdrawal work offline and don't affect routing. Returning online can

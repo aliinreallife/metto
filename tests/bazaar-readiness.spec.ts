@@ -153,8 +153,9 @@ test.describe("privacy page", () => {
       timeout: 15_000,
     });
     await expect(
-      page.getByRole("link", { name: "حریم خصوصی" }),
+      page.locator("footer").getByRole("link", { name: "حریم خصوصی" }),
     ).toHaveCount(0);
+    await expect(page.getByTestId("analytics-consent").getByRole("link", { name: "حریم خصوصی" })).toBeVisible();
 
     // The page itself stays reachable directly.
     await page.goto("/privacy", { waitUntil: "domcontentloaded" });
@@ -167,8 +168,9 @@ test.describe("privacy page", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#hero h1")).toBeVisible({ timeout: 15_000 });
     await expect(
-      page.getByRole("link", { name: "حریم خصوصی" }),
+      page.locator("footer").getByRole("link", { name: "حریم خصوصی" }),
     ).toHaveCount(0);
+    await expect(page.getByTestId("analytics-consent").getByRole("link", { name: "حریم خصوصی" })).toBeVisible();
   });
 });
 

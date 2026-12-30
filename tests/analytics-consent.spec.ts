@@ -127,21 +127,36 @@ test.describe("isolated test-stream network", () => {
     if (await tag.count() === 0) test.skip(true, "Build has no approved test measurement ID; no real network verification.");
     await expect(tag).toHaveCount(1);
     const count = (name: string) => events.filter(hit => hit.get("en") === name).length;
+    const diagnose = async (stage: string) => {
+      const manual = await page.evaluate(() => {
+        const queue = Reflect.get(window, "dataLayer") as unknown[] | undefined;
+        return queue?.filter(x => x && typeof x === "object" &&
+          Reflect.get(x, "0") === "event" && Reflect.get(x, "1") === "page_view").length ?? 0;
+      });
+      console.log("GA4 pageview checkpoint:", JSON.stringify({stage, manual, actual: count("page_view"),
+        pages: events.filter(hit => hit.get("en") === "page_view").map(hit => ({dl: hit.get("dl"), dt: hit.get("dt"), dr: hit.get("dr")}))}));
+    };
     await expect.poll(() => count("page_view"), { timeout: 30_000 }).toBe(1);
     expect(unsafe).toEqual([]);
+    await diagnose("accepted");
 
     // Query-only replaceState and time/language effects are not page views.
     await page.evaluate(() => history.replaceState(null, "", location.pathname + "?search=GA4_SYNTH_OTHER"));
     // A real plan change and boarding confirmation, without a push subscription.
     await page.getByRole("button", { name: "Swap", exact: true }).click();
     await expect.poll(() => count("route_planned"), { timeout: 30_000 }).toBe(1);
+    await diagnose("plan changed");
+    expect(count("page_view")).toBe(1);
     await page.getByRole("button", { name: "On board", exact: true }).click();
     await page.getByTestId("ride-confirm").click();
     await expect.poll(() => count("boarded"), { timeout: 30_000 }).toBe(1);
+    await diagnose("boarded");
+    expect(count("page_view")).toBe(1);
     const plan = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
     const ms = plan.started + (plan.stops[0].seconds - 120) * 1000 - await page.evaluate(() => Date.now());
     await page.clock.fastForward(Math.max(0, ms) + 500);
     await expect.poll(() => count("alert_shown"), { timeout: 30_000 }).toBe(1);
+    await diagnose("alert shown");
     expect(count("page_view")).toBe(1);
 
     await page.evaluate(() => history.pushState(null, "", "/map?op=GA4_SYNTH_COORD"));
