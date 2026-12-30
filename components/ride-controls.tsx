@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { BellRing, Smartphone, Wifi, X } from "lucide-react";
 import { isAndroidTwaSync } from "@/lib/twa";
 import { cn } from "@/lib/utils";
-import type { Lang } from "@/lib/i18n";
+import { STRINGS, type Lang } from "@/lib/i18n";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
 import { pushOption, type PushOption } from "@/lib/ride-push/browser";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
@@ -83,7 +83,12 @@ function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <p className="text-sm leading-6" id={title + "-description"}>{description}</p>
+        <p className="text-sm leading-6" id={title + "-description"}>
+          {description}
+          {!initialNative && <span className="mt-1 block text-xs leading-5 text-foreground/80">
+            {STRINGS[plan.lang].rideSoundReminder}
+          </span>}
+        </p>
         <div className="flex items-start gap-2 rounded-xl bg-muted/60 p-3 text-start text-sm leading-5">
           <ModeIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
