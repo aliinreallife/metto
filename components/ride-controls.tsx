@@ -5,6 +5,7 @@ import { BellRing, Smartphone, Wifi, X } from "lucide-react";
 import { isAndroidTwaSync } from "@/lib/twa";
 import { cn } from "@/lib/utils";
 import { STRINGS, type Lang } from "@/lib/i18n";
+import { trackAnalytics } from "@/lib/analytics";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
 import { pushOption, type PushOption } from "@/lib/ride-push/browser";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
@@ -136,6 +137,7 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
   function confirm(native: boolean, option?: PushOption) {
     if (!choice) return;
     setChoice(null);
+    if (!choice.test) trackAnalytics("boarded");
     if (native) window.location.href = androidRideUrl(choice, previewApk);
     else window.dispatchEvent(new CustomEvent("metto:ride", { detail: { plan: choice, option } }));
   }
