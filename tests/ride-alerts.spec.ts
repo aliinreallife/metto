@@ -451,3 +451,36 @@ test("a suspended audio context leaves the system reminder audible and requests 
   await expect(page.locator("html")).toHaveAttribute("data-ride-attention", JSON.stringify({ silent: false, vibrate: [250, 100, 250], renotify: true }));
   expect(await page.locator("html").getAttribute("data-chimed")).toBeNull();
 });
+
+test("late boarding uses the latest departed train and confirmation does not reset its clock", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Notification, "permission", { get: () => "denied" }));
+  // Source fixture: Tajrish 10:30 -> Imam Khomeini 11:06, next leaves 10:36.
+  await page.clock.install({ time: new Date("2026-12-20T06:30:00Z") });
+  await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
+  const board = page.getByRole("button", { name: "سوار شدم", exact: true });
+  await expect(board).toBeEnabled();
+  await page.clock.fastForward(31 * 60_000 + 30_000);
+  await board.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.clock.fastForward(15_000);
+  await page.getByTestId("ride-confirm").click();
+  await expect(page.getByTestId("ride-status")).toBeVisible();
+  const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
+  expect(session.stops).toHaveLength(1);
+  const scheduledArrival = new Date("2026-12-20T07:36:00Z").getTime();
+  expect(Math.abs(session.started + session.stops[0].seconds * 1000 - scheduledArrival)).toBeLessThan(2000);
+});
+
+test("last train can still start alerts within the two-minute published grace", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Notification, "permission", { get: () => "denied" }));
+  // Last departure 22:00 -> 22:36 Tehran (18:30 -> 19:06 UTC).
+  await page.clock.install({ time: new Date("2026-12-20T18:31:00Z") });
+  await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
+  const board = page.getByRole("button", { name: "سوار شدم", exact: true });
+  await expect(board).toBeEnabled();
+  await board.click();
+  await page.getByTestId("ride-confirm").click();
+  await expect(page.getByTestId("ride-status")).toBeVisible();
+  const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
+  expect(Math.abs(session.started + session.stops[0].seconds * 1000 - new Date("2026-12-20T19:06:00Z").getTime())).toBeLessThan(2000);
+});
