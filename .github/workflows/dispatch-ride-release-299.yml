@@ -1,0 +1,27 @@
+name: Request exact Metto ride release Preview E2E
+on:
+  push:
+    branches: [ci/dispatch-ride-96fa6ad]
+    paths: [.github/workflows/dispatch-ride-release-299.yml]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/ci/dispatch-ride-96fa6ad'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const ref = "feat/ride-card-polish";
+            const expected = "96fa6ad7741ac5cfd756dc9786e83058c3b89ab6";
+            const repo = context.repo;
+            const current = await github.rest.git.getRef({ ...repo, ref: "heads/" + ref });
+            if (current.data.object.sha !== expected) throw new Error("Release candidate changed; refusing to dispatch.");
+            await github.rest.actions.createWorkflowDispatch({
+              ...repo, workflow_id: "e2e.yml", ref,
+              inputs: { base_url: "https://metto-g3afptrho-ali-outsider.vercel.app" }
+            });
+            core.info("Requested Preview E2E for " + expected);
