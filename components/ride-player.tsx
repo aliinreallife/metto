@@ -20,6 +20,19 @@ type Message = {
 };
 const key = "metto.ride.v1";
 
+// Remember only the number of successful background-alert activations on
+// this device. Demo trips do not consume the real rider's reminders.
+function emphasizeSoundTip(test?: boolean) {
+  const tipKey = "metto.ride.soundTip.v1" + (test ? ".demo" : "");
+  try {
+    const stored = Number(localStorage.getItem(tipKey) ?? 0);
+    const count = Number.isSafeInteger(stored) && stored >= 0 ? stored : 0;
+    if (count >= 3) return false;
+    localStorage.setItem(tipKey, String(count + 1));
+  } catch { /* Without storage, favor the clearer reminder. */ }
+  return true;
+}
+
 function chime(cue: RideCue, audio?: AudioContext) {
   // A suspended/interrupted context can accept a source without playing it.
   // Never mute the OS notification on the strength of a queued sound.
@@ -72,6 +85,7 @@ function NextAlertEstimate({ at, fa }: { at: number; fa: boolean }) {
 
 export function RidePlayer() {
   const [message, show] = useState<Message | null>(null);
+  const [soundTipEmphasized, setSoundTipEmphasized] = useState(false);
   const [access, setAccess] = useState<"quiet" | "asking" | "connecting" | "in-app" | "online" | "fallback">("quiet");
   useEffect(() => {
     let timer = 0;
@@ -92,6 +106,7 @@ export function RidePlayer() {
       session = undefined;
       transferShownUntil = 0;
       setAccess("quiet");
+      setSoundTipEmphasized(false);
       save();
       show(null);
       void audio?.close().catch(() => {});
@@ -180,7 +195,12 @@ export function RidePlayer() {
           })
             .then(armed => {
               if (!armed) return fallback();
-              if (session === ride) { save(); setAccess("online"); }
+              if (session === ride) {
+                ride.soundTipEmphasized = emphasizeSoundTip(ride.test);
+                setSoundTipEmphasized(ride.soundTipEmphasized);
+                save();
+                setAccess("online");
+              }
             }).catch(fallback);
         } catch { fallback(); }
       } else if (permission === "default") {
@@ -222,7 +242,10 @@ export function RidePlayer() {
             Number.isInteger(parsed.index) && parsed.index >= 0 && parsed.index < parsed.stops.length &&
             parsed.stops.every((stop: RidePlan["stops"][number]) => Number.isFinite(stop.seconds) && typeof stop.station === "string")) {
           session = parsed;
-          if (parsed.pushId) setAccess("online");
+          if (parsed.pushId) {
+            setSoundTipEmphasized(parsed.soundTipEmphasized === true);
+            setAccess("online");
+          }
           tick();
         } else stop();
       }
@@ -248,6 +271,7 @@ export function RidePlayer() {
   const action = message.finished ? (message.fa ? "بستن" : "Dismiss") : (message.fa ? "پایان سفر" : "End ride");
   const waiting = message.kind === "waiting";
   const Icon = waiting ? TrainFront : message.kind === "transfer" ? ArrowLeftRight : MapPin;
+  const highlighted = access === "online" && soundTipEmphasized;
   const AccessIcon = access === "online" || access === "connecting" ? Wifi : access === "fallback" ? BellRing : Smartphone;
   const accessText = access === "connecting"
     ? message.fa ? "در حال فعال‌سازی هشدار پس‌زمینه…" : "Setting up background alerts…"
@@ -287,9 +311,10 @@ export function RidePlayer() {
       {!message.finished && access === "asking" && <div role="status" className="mx-auto max-w-md border-t border-border px-3 py-2 sm:px-4">
         <RidePermissionGuide fa={message.fa} />
       </div>}
-      {!message.finished && access !== "asking" && <div role="status" className="flex items-start gap-1.5 border-t border-border bg-muted/35 px-3 py-1.5 text-[11px] leading-4 text-muted-foreground sm:px-4 sm:text-xs sm:leading-5">
-        <AccessIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        <p className="min-w-0 whitespace-pre-line">{accessText}</p>
+      {!message.finished && access !== "asking" && <div role="status" data-testid="ride-delivery-guidance" data-emphasized={highlighted}
+        className={`flex items-start gap-1.5 border-t border-border px-3 text-[11px] leading-4 sm:px-4 sm:text-xs sm:leading-5 ${highlighted ? "bg-primary-wash py-2 text-foreground" : "bg-muted/35 py-1.5 text-muted-foreground"}`}>
+        <AccessIcon aria-hidden="true" className={`mt-0.5 size-3.5 shrink-0 ${highlighted ? "text-primary" : ""}`} />
+        <p className="min-w-0">{accessText}{access === "online" && <>{" "}<span className={highlighted ? "font-bold" : undefined}>{STRINGS[message.fa ? "fa" : "en"].rideOnlineSound}</span></>}</p>
       </div>}
     </div>
   </aside>;

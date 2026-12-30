@@ -330,8 +330,49 @@ for (const fa of [false, true]) {
     await page.evaluate(() => window.dispatchEvent(new Event("complete-synthetic-schedule")));
     await expect(status).toContainText(fa ? "اگه اینترنتتون وصله، می‌تونین صفحه رو قفل کنین یا از برنامه‌های دیگه استفاده کنین." : "With internet, you can lock your screen or use other apps.");
     await expect(status).not.toContainText(fa ? "بدون اینترنت" : "Without internet");
+    const guidance = status.getByTestId("ride-delivery-guidance");
+    const warning = fa ? "ولی گوشیتون سایلنت نباشه." : "Just keep your phone off silent mode.";
+    await expect(guidance).toContainText(warning);
+    await expect(guidance).toHaveAttribute("data-emphasized", "true");
+    await expect(guidance.getByText(warning, { exact: true })).toHaveCSS("font-weight", "700");
+    expect(await guidance.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const activeAudit = await new AxeBuilder({ page }).include('[data-testid="ride-delivery-guidance"]')
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(activeAudit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
     await expect(page.locator("html")).not.toHaveAttribute("data-unexpected-permission", "true");
     await status.getByRole("button", { name: fa ? "پایان سفر" : "End ride" }).click();
+
+    if (fa) {
+      // The demo must not consume the real onboarding count. Each actual
+      // background activation counts once; reloading does not count again.
+      const key = "metto.ride.soundTip.v1";
+      expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
+      expect(await page.evaluate(key => localStorage.getItem(key + ".demo"), key)).toBe("1");
+      await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
+      await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
+      const board = page.getByRole("button", { name: "سوار شدم", exact: true });
+      for (let ride = 1; ride <= 4; ride++) {
+        await expect(board).toBeEnabled();
+        await page.evaluate(() => delete document.documentElement.dataset.scheduled);
+        await board.click();
+        await page.getByTestId("ride-confirm").click();
+        await expect(status).toContainText("در حال فعال‌سازی هشدار پس‌زمینه");
+        await expect(page.locator("html")).toHaveAttribute("data-scheduled", "true");
+        await page.evaluate(() => window.dispatchEvent(new Event("complete-synthetic-schedule")));
+        await expect(guidance).toContainText(warning);
+        await expect(guidance).toHaveAttribute("data-emphasized", String(ride <= 3));
+        expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(String(Math.min(ride, 3)));
+        if (ride === 1) {
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await expect(guidance).toHaveAttribute("data-emphasized", "true");
+          expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe("1");
+        }
+        if (ride === 4) {
+          await expect(guidance.getByText(warning, { exact: true })).not.toHaveCSS("font-weight", "700");
+        }
+        await status.getByRole("button", { name: "پایان سفر" }).click();
+      }
+    }
   });
 }
 

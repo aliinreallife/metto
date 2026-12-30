@@ -41,7 +41,7 @@ export async function cancelPush(id: string) {
   }).catch(() => {});
 }
 
-export type ActiveRide = RidePlan & { started: number; index: number; pushId?: string };
+export type ActiveRide = RidePlan & { started: number; index: number; pushId?: string; soundTipEmphasized?: boolean };
 
 export function noticesFor(ride: ActiveRide, id: string, now: number): Notice[] {
   return ride.stops.flatMap((stop, index) => {
