@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "app/api/queues/ride-alert/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "ride-alerts" }]
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/sync-holidays",

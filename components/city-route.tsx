@@ -17,6 +17,7 @@ import { useTripWalking } from "@/lib/walking/use-walking-route";
 import { WalkingRouteInfo } from "@/components/walking-route-info";
 import { RouteFields } from "@/components/route-fields";
 import { TimetableHelpNotice } from "@/components/timetable-help-notice";
+import { RideControls } from "@/components/ride-controls";
 import { RouteActions } from "@/components/route-actions";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { PathRoutePanel, PastTimeNotice, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
@@ -283,6 +284,9 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
             approximate={!walking.direct.route || walking.accessApproximate} /></div>}
           {hasTimetable ? (TimetabledJourney ? <TimetabledJourney stationIds={result.stationIds} plannedAt={plannedAt}
             published={published} nowMs={nowMs}
+            boardingAction={publishedTrip && result.legs.length === 1 && publishedTrip.minutes > 0 && (
+              <RideControls lang={lang} stops={[{ seconds: publishedTrip.minutes * 60, station: name(to) }]} />
+            )}
             arriveBy={timeMode === "arrive"} onEditTime={expandTimeCard}
             firstTrainAtMs={firstTrainAtMs}
             onFirstTrain={() => {

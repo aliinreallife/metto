@@ -28,6 +28,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <!-- Android 11+ package visibility: restrict detection to the two supported stores. -->
     <queries>
         <package android:name="com.farsitel.bazaar" />
@@ -185,6 +189,18 @@
                     android:host="open-location-settings" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".RideActivity" android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Light.Dialog.Alert">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="metto" android:host="ride-alert" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".RideReceiver" android:exported="false" />
 
         <!-- metto: "Rate Metto" target for the TWA web UI
               (metto://rate-app, see RateAppActivity + StoreResolver).

@@ -1,0 +1,67 @@
+name: Android ride preview
+on:
+  pull_request:
+    branches: [main, feat/ride-web-push]
+    paths:
+      - "android/**"
+      - "lib/ride-*.ts"
+      - "components/ride-*.tsx"
+      - ".github/workflows/ride-android.yml"
+permissions:
+  contents: read
+concurrency:
+  group: ride-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@b9bee63ef481cc545e4517ec730544a4d8b1dfa0
+      - name: Build isolated debug APK
+        run: |
+          chmod +x android/gradlew
+          ./android/gradlew -p android assembleDebug -PmettoRidePreview=true --no-daemon
+          cp android/app/build/outputs/apk/debug/app-debug.apk Metto-Ride-Preview.apk
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: Metto-Ride-Preview
+          path: Metto-Ride-Preview.apk
+          retention-days: 14
+      - name: Boot Android 15 and check offline alarm delivery with the screen off
+        timeout-minutes: 10
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'platform-tools' 'emulator' "$image" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n ride -k "$image" --force -p "$ANDROID_AVD_HOME/ride.avd"
+          test -e "$ANDROID_AVD_HOME/ride.ini" || printf "avd.ini.encoding=UTF-8\npath=%s/ride.avd\ntarget=android-35\n" "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/ride.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd ride -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -no-metrics -memory 2048 > /tmp/ride-boot.log 2>&1 &
+          pid=$!
+          trap 'grep -E "ERROR|FATAL|PANIC" /tmp/ride-boot.log || true; adb emu kill || true' EXIT
+          for i in $(seq 1 90); do
+            kill -0 $pid || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb install Metto-Ride-Preview.apk
+          timeout 90 python3 android/check-ride.py || {
+            adb shell dumpsys notification --noredact | grep -E 'ir.metto.app.ridepreview|android.title|android.text' | cut -c1-220 | tail -24
+            adb logcat -b crash -d | tail -25
+            exit 1
+          }

@@ -177,6 +177,16 @@ android {
         
     }
     buildTypes {
+        debug {
+            // Optional side-by-side install. Keep the production app and its
+            // signing identity, provider and stored data untouched.
+            if (project.hasProperty("mettoRidePreview")) {
+                applicationIdSuffix ".ridepreview"
+                resValue "string", "appName", "Metto Ride Preview"
+                resValue "string", "launcherName", "Metto Ride Preview"
+                resValue "string", "providerAuthority", "ir.metto.app.ridepreview.fileprovider"
+            }
+        }
         release {
             minifyEnabled true
             // Sign only when the CI-provided keystore exists; otherwise leave

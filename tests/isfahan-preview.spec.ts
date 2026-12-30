@@ -236,6 +236,8 @@ test("Isfahan Now route shows the following published train like Tehran", async 
   await page.goto(`/isfahan/route?from=${qods}&to=${end}&lang=en`);
   const journey = page.getByTestId("isfahan-times");
   await expect(journey.locator("ol")).toContainText("10:06");
+  await expect(journey.getByTestId("route-departure").getByTestId("ride-controls")).toBeVisible();
+  await expect(page.getByTestId("ride-controls")).toHaveCount(1);
   await expect(journey.locator("ol")).toContainText("Then:");
   await expect(journey.locator("ol")).toContainText("10:17");
 });

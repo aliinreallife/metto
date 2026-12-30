@@ -22,6 +22,7 @@
 //   browser, never cached. Sole exception: the narrow opportunistic CARTO
 //   raster-tile rule below (policy-bounded, see lib/map/carto-tiles.ts).
 // Only cacheable responses are ever stored (no errors, no redirects).
+import { showPush } from "../lib/ride-push/inbox";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import {
   CacheFirst,
@@ -583,6 +584,24 @@ self.addEventListener("activate", (event) => {
       }
     })(),
   );
+});
+
+self.addEventListener("push", event => {
+  if (!event.data) return;
+  let payload: unknown;
+  try { payload = event.data.json(); } catch { return; }
+  event.waitUntil(showPush(self.registration, payload));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  if (event.notification.data?.ride !== true) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window" });
+    const planner = clients.find(client => new URL(client.url).pathname === "/route");
+    if (planner) await planner.focus();
+    else await self.clients.openWindow("/route");
+  })());
 });
 
 serwist.addEventListeners();
