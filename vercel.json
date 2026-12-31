@@ -1,7 +1,12 @@
 {
   "functions": {
     "app/api/queues/ride-alert/route.ts": {
-      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "ride-alerts" }]
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "ride-alerts"
+        }
+      ]
     }
   },
   "crons": [
@@ -135,5 +140,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "test/ga4-release-network-84dc3d6": false
+    }
+  }
 }

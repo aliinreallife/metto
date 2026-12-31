@@ -1,0 +1,50 @@
+name: Exact GA4 release network gate
+on:
+  push:
+    branches: [test/ga4-release-network-84dc3d6]
+permissions:
+  contents: read
+jobs:
+  ga4-release-network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_GA4_MEASUREMENT_ID: ""
+      NEXT_PUBLIC_GA4_TEST_MEASUREMENT_ID: G-TFKXRJM9VT
+      NEXT_PUBLIC_GA4_PRIVACY_READY: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      BASE_URL: http://127.0.0.1:3000
+    steps:
+      - name: Checkout clean release candidate, not verifier branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 84dc3d6bd67b9a4b0275dd993871d35458aabda8
+          persist-credentials: false
+      - name: Verify exact release candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "84dc3d6bd67b9a4b0275dd993871d35458aabda8"
+          test "$(git rev-parse HEAD^{tree})" = "3107a7b5e13ab04d480351a69bc2e8eafe1d87d4"
+          echo "Verified clean GA4 release candidate"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install locked dependencies and matching browser
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Build exact candidate with synthetic-only environment
+        run: pnpm build
+      - name: Real Google network gate
+        run: |
+          set -euo pipefail
+          pnpm start --hostname 127.0.0.1 > /tmp/metto-ga4-release-ci.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl -fsS -o /dev/null "$BASE_URL/route"; then break; fi
+            sleep 1
+          done
+          curl -fsS -o /dev/null "$BASE_URL/route"
+          pnpm exec playwright test --config playwright.ga4.config.ts
