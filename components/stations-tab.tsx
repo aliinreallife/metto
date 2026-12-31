@@ -129,11 +129,13 @@ export function StationsTab({ lang, networkLines, onSetDest }: Props) {
   useEffect(() => {
     const node = moreRef.current;
     if (!node || !hasMore || typeof IntersectionObserver === "undefined") return;
+    // The scroll viewport is nested under a fixed-height app shell.
+    // Margin on the window does not expand this ancestor's clipping area.
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         setVisibleCount(count => count + STATION_BATCH);
       }
-    }, { rootMargin: "400px" });
+    }, { root: node.closest("[data-station-scroll]"), rootMargin: "400px" });
     observer.observe(node);
     return () => observer.disconnect();
   }, [hasMore, visibleCount]);

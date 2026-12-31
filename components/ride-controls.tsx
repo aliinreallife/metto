@@ -5,9 +5,10 @@ import { BellRing, Smartphone, Wifi, X } from "lucide-react";
 import { isAndroidTwaSync } from "@/lib/twa";
 import { cn } from "@/lib/utils";
 import { STRINGS, type Lang } from "@/lib/i18n";
+import { trackAnalytics } from "@/lib/analytics";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
 import { pushOption, type PushOption } from "@/lib/ride-push/browser";
-import { remainingRideStops } from "@/lib/ride-stops";
+import { confirmRidePlan } from "@/lib/ride-stops";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -141,9 +142,10 @@ export function RideControls({ lang, stops, resolveStops, demo = false, previewA
   function confirm(native: boolean, option?: PushOption) {
     if (!choice) return;
     setChoice(null);
-    const remaining = choice.test ? choice.stops : remainingRideStops(choice.stops, (Date.now() - boardedAt.current) / 1000);
-    if (!remaining.length) { setUnavailable(true); return; }
-    const plan = { ...choice, stops: remaining };
+    const confirmed = confirmRidePlan(choice, (Date.now() - boardedAt.current) / 1000);
+    if (!confirmed) { setUnavailable(true); return; }
+    const { plan, countBoarded } = confirmed;
+    if (countBoarded) trackAnalytics("boarded");
     if (native) window.location.href = androidRideUrl(plan, previewApk);
     else window.dispatchEvent(new CustomEvent("metto:ride", { detail: { plan, option } }));
   }

@@ -363,7 +363,30 @@ test("prepared app navigates locally even when network is unusable but reports o
   });
   await tabLink(page, "ایستگاه‌ها").click();
   await expect(page.getByRole("heading", { name: "ایستگاه‌های مترو تهران" })).toBeVisible();
-  await page.getByLabel("جستجوی ایستگاه…").fill("تجریش");
+  const stationSearch = page.getByLabel("جستجوی ایستگاه…");
+  try {
+    // The hosted failure resolved to one connected input by the immediate
+    // diagnostic. Wait for the new document's client readiness rather
+    // than typing into transient streamed markup. Still require exactly
+    // one raw labelled input (not just the first visible match).
+    await waitForOfflineReady(page);
+    await expect.poll(() => page.evaluate(() => window.__mettoOffline?.readinessVerified)).toBe(true);
+    await expect(stationSearch).toHaveCount(1);
+    await expect(stationSearch).toBeVisible();
+    await stationSearch.fill("تجریش");
+  } catch (error) {
+    // Preserve the strict locator failure; record whether duplicate copies
+    // were hidden by streaming/Suspense, outside main, or actually visible.
+    const copies = await stationSearch.evaluateAll(elements => elements.map(el => ({
+      tag: el.tagName,
+      visible: el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden",
+      hiddenAncestor: Boolean(el.closest("[hidden], [aria-hidden='true'], [inert]")),
+      withinMain: Boolean(el.closest("main")),
+      connected: el.isConnected,
+    }))).catch(() => null);
+    console.error("Offline station search diagnostic:", JSON.stringify(copies));
+    throw error;
+  }
   await expect(page.getByRole("link", { name: "جزئیات ایستگاه تجریش", exact: true })).toBeVisible();
   await tabLink(page, "مسیر").click();
   await expectRouteResult(page);
