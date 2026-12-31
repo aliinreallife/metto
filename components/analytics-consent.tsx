@@ -80,10 +80,13 @@ export function AnalyticsConsent() {
     {visible && <section data-testid="analytics-consent" data-analytics-initial={initial ? "" : undefined}
       aria-labelledby="metto-analytics-heading" lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}
       onKeyDown={event => { if (opened && choice !== null && event.key === "Escape") close(); }}
-      className="shrink-0 border-b border-border bg-card px-4 py-2 text-foreground">
-      <div className="mx-auto flex max-w-4xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      className="analytics-consent-card mx-auto w-[calc(100%_-_1.5rem)] max-w-lg shrink-0 overflow-y-auto rounded-xl border border-border bg-card p-3 text-foreground shadow-sm">
+      <div className="flex flex-col gap-2">
         <div className="min-w-0">
-          <h2 id="metto-analytics-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold">{t.analyticsTitle}</h2>
+          <div className="mb-1 flex items-center gap-2">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-wash text-primary"><ShieldCheck aria-hidden="true" className="size-4" /></span>
+            <h2 id="metto-analytics-heading" ref={heading} tabIndex={-1} className="text-base font-semibold">{t.analyticsTitle}</h2>
+          </div>
           <p className="text-xs leading-5 text-muted-foreground">{t.analyticsDescription}{" "}
             <Link prefetch={false} href="/privacy" className={"font-medium text-primary underline underline-offset-2 " + focus}>{t.privacyLink}</Link>
           </p>
@@ -91,11 +94,11 @@ export function AnalyticsConsent() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" data-testid="analytics-accept" onClick={() => choose("granted")}
-            className={"min-h-11 rounded-lg border border-border px-3 text-sm font-medium hover:bg-accent " + focus}>{t.analyticsAccept}</button>
+            className={"min-h-11 min-w-[7rem] flex-1 rounded-lg border border-muted-foreground/50 px-3 text-sm font-semibold hover:bg-accent " + focus}>{t.analyticsAccept}</button>
           <button type="button" data-testid="analytics-decline" onClick={() => choose("denied")}
-            className={"min-h-11 rounded-lg border border-border px-3 text-sm font-medium hover:bg-accent " + focus}>{t.analyticsDecline}</button>
+            className={"min-h-11 min-w-[7rem] flex-1 rounded-lg border border-muted-foreground/50 px-3 text-sm font-semibold hover:bg-accent " + focus}>{t.analyticsDecline}</button>
           {opened && choice !== null && <button type="button" onClick={close}
-            className={"min-h-11 rounded-lg px-2 text-sm hover:bg-accent " + focus}>{t.close}</button>}
+            className={"min-h-11 w-full rounded-lg px-2 text-sm hover:bg-accent " + focus}>{t.close}</button>}
         </div>
       </div>
     </section>}

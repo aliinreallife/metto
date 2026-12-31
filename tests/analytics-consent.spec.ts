@@ -79,3 +79,56 @@ test.describe("first-paint consent layout", () => {
   });
 
 });
+
+// A first-time rider should be able to use the planner and its fixed mobile
+// navigation without dismissing the optional bottom card.
+for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`bottom consent card preserves controls at ${viewport.width}×${viewport.height}`, async ({ page, context }) => {
+    await page.setViewportSize(viewport);
+    const attempted: string[] = [];
+    await context.route(google, route => { attempted.push(route.request().url()); return route.abort(); });
+    await page.goto("/route", { waitUntil: "domcontentloaded" });
+    const card = page.getByTestId("analytics-consent");
+    const main = page.locator("[data-app-main]");
+    const yes = page.getByTestId("analytics-accept");
+    const no = page.getByTestId("analytics-decline");
+    await expect(card).toBeVisible();
+    await expect(yes).toBeVisible();
+    await expect(no).toBeVisible();
+    await expect.poll(async () => {
+      const [c, m, a, b] = await Promise.all([card.boundingBox(), main.boundingBox(), yes.boundingBox(), no.boundingBox()]);
+      const footer = viewport.width < 768 ? await page.locator("footer.fixed.bottom-0").boundingBox() : null;
+      if (!c || !m || !a || !b || (viewport.width < 768 && !footer)) return false;
+      return c.y >= m.y + m.height - 1 && c.x >= 0 && c.x + c.width <= viewport.width + 1
+        && c.y + c.height <= (footer?.y ?? viewport.height) + 1
+        && a.height >= 44 && b.height >= 44 && Math.abs(a.width - b.width) <= 1
+        && a.y + a.height <= c.y + c.height + 1 && b.y + b.height <= c.y + c.height + 1;
+    }).toBe(true);
+    await expect(page.locator("#origin-combobox")).toBeVisible();
+    await expect(page.locator("#origin-combobox")).toBeEnabled();
+    await page.locator("#origin-combobox").click({ trial: true });
+    await expect(page.locator("#metto-ga4-tag")).toHaveCount(0);
+    expect(attempted).toHaveLength(0);
+    await no.click();
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("#metto-ga4-tag")).toHaveCount(0);
+    expect(attempted).toHaveLength(0);
+  });
+}
+
+
+test("English bottom card works with the landing page and does not reappear after denial", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.addInitScript(() => localStorage.setItem("lang", "en"));
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const card = page.getByTestId("analytics-consent");
+  await expect(card).toHaveAttribute("dir", "ltr");
+  await expect(card.getByRole("heading", { name: "Your choice" })).toBeVisible();
+  await expect(page.locator("#hero h1")).toBeVisible();
+  await expect(page.getByTestId("analytics-accept")).toBeVisible();
+  await expect(page.getByTestId("analytics-decline")).toBeVisible();
+  await page.getByTestId("analytics-decline").click();
+  await expect(card).toHaveCount(0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(card).toBeHidden();
+});

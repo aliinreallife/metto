@@ -12,7 +12,7 @@ export default function AppLayout({ children, ssrContent = false }: { children: 
       <AppSkipLink />
       <Suspense fallback={<AppNavFallback />}><AppNav /></Suspense>
       <RideHost />
-      <main id="main-content" tabIndex={-1} className="relative min-h-0 flex-1 flex flex-col overflow-hidden pb-[var(--app-bottom-inset,calc(60px+env(safe-area-inset-bottom,0px)))] md:pb-0">
+      <main data-app-main id="main-content" tabIndex={-1} className="relative min-h-0 flex-1 flex flex-col overflow-hidden pb-[var(--app-bottom-inset,calc(60px+env(safe-area-inset-bottom,0px)))] md:pb-0">
         {ssrContent ? children : <Suspense fallback={<AppLoading />}>{children}</Suspense>}
       </main>
     </>

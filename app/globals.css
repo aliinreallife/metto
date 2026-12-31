@@ -270,3 +270,24 @@
   border-radius: 50%;
 }
 
+
+/* Consent sits in the root flex flow, never over app controls. While visible
+   it reserves the existing fixed mobile navigation clearance itself; when
+   hidden, the app main keeps its normal bottom padding. The pre-paint hint
+   deliberately still applies if external CSS or JS has not loaded. */
+.analytics-consent-card {
+  margin-block: 0.5rem;
+  margin-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  max-height: 45dvh;
+}
+
+@media (max-width: 767px) {
+  body:has([data-app-main]) .analytics-consent-card {
+    margin-bottom: calc(0.5rem + var(--app-bottom-inset, calc(60px + env(safe-area-inset-bottom, 0px))));
+  }
+
+  html:not([data-hide-initial-analytics]) body:has(.analytics-consent-card) [data-app-main],
+  body:has(.analytics-consent-card:not([data-analytics-initial])) [data-app-main] {
+    padding-bottom: 0;
+  }
+}
