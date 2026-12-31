@@ -8,7 +8,7 @@ test("analytics choice defaults off and can be changed offline without affecting
   const attempted: string[] = [];
   await context.route(google, route => { attempted.push(route.request().url()); return route.abort(); });
   await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
-  await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
+  await page.goto("/route", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("analytics-consent")).toBeVisible();
   await expect(page.locator("header").getByTestId("analytics-settings")).toHaveCount(0);
   await expect(page.getByTestId("analytics-settings")).toHaveCount(0);
@@ -22,7 +22,7 @@ test("analytics choice defaults off and can be changed offline without affecting
 
   await context.setOffline(true);
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("route-departure")).toBeVisible();
     await expect(page.getByTestId("analytics-consent")).toHaveCount(0);
     await page.getByRole("link", { name: "حریم خصوصی", exact: true }).click();
@@ -168,4 +168,16 @@ test("affirmative choice is remembered on navigation and settings exist only on 
   expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBe("denied");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("analytics-consent")).toBeHidden();
+});
+
+test("first visit to map or a shared journey keeps controls clear and analytics off", async ({ page, context }) => {
+  const attempted: string[] = [];
+  await context.route(google, route => { attempted.push(route.request().url()); return route.abort(); });
+  for (const path of ["/map", "/nearby", "/stations", "/route?from=tajrish&to=imam-khomeini", "/isfahan/route?from=a&to=b&at=2026-11-02T09:05"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("analytics-consent")).toBeHidden();
+    await expect(page.locator("#metto-ga4-tag")).toHaveCount(0);
+  }
+  expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBeNull();
+  expect(attempted).toHaveLength(0);
 });

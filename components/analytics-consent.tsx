@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { PrivacyLink } from "./privacy-link";
+import { analyticsPromptEntry } from "@/lib/analytics-prompt";
 import { ShieldCheck } from "lucide-react";
 import { Analytics } from "@vercel/analytics/next";
 import { useMetro } from "@/app/providers";
@@ -33,7 +34,7 @@ export function AnalyticsSettingsButton() {
 /** Non-modal floating first choice. The privacy page can reopen the same
  * choice without a navigation, including on an offline installed PWA. */
 export function AnalyticsConsent() {
-  const { lang } = useMetro();
+  const { lang, originId, destId, originPlace, destPlace } = useMetro();
   const t = STRINGS[lang];
   const pathname = usePathname();
   const choice = useSyncExternalStore<AnalyticsChoice | undefined>(subscribeAnalyticsChoice, readAnalyticsChoice, serverChoice);
@@ -65,15 +66,15 @@ export function AnalyticsConsent() {
     close();
   }
 
-  // A cold landing anchor must align with the viewport, not be shifted by
-  // a consent strip inserted after hydration. The privacy page settings button
-  // remains available, and an undecided visitor is still never tracked.
-  const directLandingAnchor = pathname === "/" && typeof window !== "undefined" && window.location.hash.length > 1;
-  // Keep the same initial markup on the server and during hydration.
-  // Returning choices/hash navigation are hidden by the pre-paint hint;
-  // the resolved client choice then controls visibility normally.
+  // An undecided visitor is never tracked. Only offer the automatic choice
+  // on an idle entry screen. Settings work independently on the privacy page.
+  const entry = typeof window !== "undefined" && analyticsPromptEntry(
+    pathname ?? "/", window.location.search, window.location.hash,
+  );
+  const planning = (pathname ?? "").endsWith("/route") &&
+    !!(originId || destId || originPlace || destPlace);
   const initial = choice === undefined && !opened;
-  const visible = initial || (choice === null && !directLandingAnchor) || opened;
+  const visible = initial || (choice === null && entry && !planning) || opened;
   return <>
     {visible && <section data-testid="analytics-consent" data-analytics-initial={initial ? "" : undefined}
       aria-labelledby="metto-analytics-heading" lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}

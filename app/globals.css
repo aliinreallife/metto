@@ -287,10 +287,6 @@
   }
 }
 @media (max-width: 767px) {
-  .analytics-consent-card {
-    inset-inline: 0.75rem;
-    margin-inline: auto;
-  }
   body:has([data-app-main]) .analytics-consent-card {
     bottom: calc(0.5rem + var(--app-bottom-inset, calc(88px + env(safe-area-inset-bottom, 0px))));
   }
