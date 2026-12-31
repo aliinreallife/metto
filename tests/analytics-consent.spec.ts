@@ -53,6 +53,10 @@ test.describe("first-paint consent layout", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(strip).toHaveAttribute("data-analytics-initial", "");
     await expect(strip).toBeHidden();
+    // The same no-hydration scenario must not present a nonfunctional
+    // station selector as an enabled control on the Nearby screen.
+    await page.goto("/nearby", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("main").locator('button[aria-haspopup="listbox"]').first()).toBeDisabled();
     expect(attempted).toHaveLength(0);
   });
 });
