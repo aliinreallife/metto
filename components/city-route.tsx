@@ -18,6 +18,7 @@ import { WalkingRouteInfo } from "@/components/walking-route-info";
 import { RouteFields } from "@/components/route-fields";
 import { TimetableHelpNotice } from "@/components/timetable-help-notice";
 import { RideControls } from "@/components/ride-controls";
+import { publishedBoardingStops } from "@/lib/ride-stops";
 import { RouteActions } from "@/components/route-actions";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { PathRoutePanel, PastTimeNotice, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
@@ -151,6 +152,17 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
     return null;
   }, [city, route, from, to, plannedAt, nowMs, holidayDataset, timeMode, isPastTime]);
   const publishedTrip = published?.applicable && !published.blocked ? published.trips[0] : undefined;
+  function boardingStops(at: number, recentOnly = false) {
+    if (!from || !to || from === to || (city !== "isfahan" && city !== "tabriz")) return [];
+    return publishedBoardingStops(instant => {
+      const selection = (city === "isfahan" ? findIsfahanTrips : findTabrizTrips)(from, to, instant, holidayDataset);
+      return selection.applicable && !selection.blocked ? selection.trips : [];
+    }, at, byId.get(to)?.names[lang] ?? to, recentOnly);
+  }
+  const cityBoardingStops = publishedTrip && publishedTrip.minutes > 0
+    ? [{ seconds: publishedTrip.minutes * 60, station: byId.get(to)?.names[lang] ?? to }]
+    : timeMode === "now" && !publishedTrip ? boardingStops(nowMs, true) : [];
+
   const firstTrainAtMs = useMemo(() => {
     if (!hasTimetable || !route || !from || !to || isPastTime || publishedTrip ||
       (city !== "isfahan" && city !== "tabriz")) return null;
@@ -284,8 +296,9 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
             approximate={!walking.direct.route || walking.accessApproximate} /></div>}
           {hasTimetable ? (TimetabledJourney ? <TimetabledJourney stationIds={result.stationIds} plannedAt={plannedAt}
             published={published} nowMs={nowMs}
-            boardingAction={publishedTrip && result.legs.length === 1 && publishedTrip.minutes > 0 && (
-              <RideControls lang={lang} stops={[{ seconds: publishedTrip.minutes * 60, station: name(to) }]} />
+            boardingAction={result.legs.length === 1 && (
+              <RideControls key={from + "|" + to} lang={lang} stops={cityBoardingStops}
+                resolveStops={at => boardingStops(at, !publishedTrip)} />
             )}
             arriveBy={timeMode === "arrive"} onEditTime={expandTimeCard}
             firstTrainAtMs={firstTrainAtMs}

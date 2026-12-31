@@ -62,6 +62,7 @@ import type { WalkingRoute } from "@/lib/walking/route";
 // including the URL update and the bottom tabs, until the chunk resolves.
 const loading = () => null;
 const StationDetail = dynamic(() => import("@/components/station-detail").then(m => m.StationDetail), { loading });
+const LastTrainRide = dynamic(() => import("@/components/last-train-ride").then(m => m.LastTrainRide), { loading });
 const RideDemo = dynamic(() => import("@/components/ride-controls").then(m => m.RideDemo), { loading });
 const RatePromptHost = dynamic(() => import("@/components/rate-prompt").then(m => m.RatePromptHost), { loading });
 const RouteActions = dynamic(() => import("@/components/route-actions").then(m => m.RouteActions), { loading });
@@ -752,6 +753,9 @@ function RouteView({
             <NoServiceCard
               lang={lang}
               stationName={stationDisplayName(route.reachableUntilStationId)}
+              boardingAction={timeMode === "now" && originId && destId && (
+                <LastTrainRide key={originId + "|" + destId} from={originId} to={destId} lang={lang} nowMs={nowMs} previewApk={previewApk} />
+              )}
               reachableUntil={route.reachableUntil}
               isOrigin={route.reachableUntilStationId === originId}
               onPlanAnotherTime={expandTimeCard}
