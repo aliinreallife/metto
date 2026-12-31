@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Database,
 } from "lucide-react";
-import { AnalyticsSettingsButton } from "@/components/analytics-consent";
 import { InstallNavButton } from "@/components/install-nav-button";
 import { OfflineStatus } from "@/components/offline-status";
 import { useMetro } from "./providers";
@@ -296,7 +295,6 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
         </nav>
 
         <div className="flex items-center gap-1 md:gap-3">
-          <AnalyticsSettingsButton compact />
           <InstallNavButton
             label={t.install}
             lang={lang}
