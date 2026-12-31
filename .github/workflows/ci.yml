@@ -123,4 +123,4 @@ jobs:
           curl -fsS -o /dev/null "$BASE_URL/route"
           # Required real-Google gate: no mocked collection or missing-ID skip.
           pnpm exec playwright test --config playwright.ga4.config.ts
-          pnpm exec playwright test tests/analytics-consent.spec.ts tests/ride-push.spec.ts tests/multi-city.spec.ts tests/station-directory.spec.ts --grep "first-paint|SSR displays|scheduled ride still alerts|scheduler failure leaves|WebMCP stays available|reachability is checking|station directory renders progressively" --repeat-each=2
+          pnpm exec playwright test tests/analytics-consent.spec.ts tests/ride-push.spec.ts tests/multi-city.spec.ts tests/station-directory.spec.ts tests/offline-nav.spec.ts --grep "first-paint|SSR displays|scheduled ride still alerts|scheduler failure leaves|WebMCP stays available|reachability is checking|station directory renders progressively|prepared app navigates locally even when network is unusable" --repeat-each=3

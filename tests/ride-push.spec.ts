@@ -71,6 +71,17 @@ const notifications = (page: Page) => page.evaluate(async () => {
   return (await reg.getNotifications({ tag: "metto-ride" })).map(n => n.title);
 });
 
+// A native browser notification may outlive a Playwright context. Dismiss
+// the synthetic result explicitly before the next test reuses the origin
+// and tag. Never substitute a mock for the real notification assertion.
+async function dismissSyntheticNotifications(page: Page) {
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    for (const n of await reg.getNotifications({ tag: "metto-ride" })) n.close();
+  });
+  await expect.poll(() => notifications(page)).toEqual([]);
+}
+
 test("unavailable background delivery falls back without subscribing", async ({ page }) => {
   await openDemo(page, false, true);
   await page.getByTestId("ride-confirm").click();
@@ -119,6 +130,12 @@ for (const fail of [false, true]) {
         try {
           await nativeShow.apply(this, args);
           stages.push("showNotification:resolved");
+          // Observe whether Chrome itself reports a persisted notification
+          // immediately after accepting the show call; don't alter delivery.
+          void this.getNotifications({ tag: "metto-ride" }).then(
+            ns => stages.push("afterShow:active:" + ns.length),
+            error => stages.push("afterShow:error:" + (error instanceof Error ? error.name : "unknown")),
+          );
         } catch (error) {
           stages.push("showNotification:error:" + (error instanceof Error ? error.name : "unknown"));
           throw error;
@@ -131,6 +148,8 @@ for (const fail of [false, true]) {
       await choice.click();
       await expect(page.getByTestId("ride-status")).toContainText("Background alerts unavailable.");
     } else await arm(page);
+    // Assert isolation before firing a new demo.
+    expect(await notifications(page)).toEqual([]);
     await context.setOffline(true);
     await page.clock.fastForward(10500);
     await expect(page.getByTestId("ride-status")).toContainText("Tajrish");
@@ -150,6 +169,9 @@ for (const fail of [false, true]) {
       }).catch(() => ({ diagnosticUnavailable: true })));
       throw error;
     }
+    // Keep the exact active-system-notification assertion above, then
+    // clear that real synthetic notification while the context is alive.
+    await dismissSyntheticNotifications(page);
   });
 }
 

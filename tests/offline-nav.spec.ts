@@ -365,6 +365,14 @@ test("prepared app navigates locally even when network is unusable but reports o
   await expect(page.getByRole("heading", { name: "ایستگاه‌های مترو تهران" })).toBeVisible();
   const stationSearch = page.getByLabel("جستجوی ایستگاه…");
   try {
+    // The hosted failure resolved to one connected input by the immediate
+    // diagnostic. Wait for the new document's client readiness rather
+    // than typing into transient streamed markup. Still require exactly
+    // one raw labelled input (not just the first visible match).
+    await waitForOfflineReady(page);
+    await expect.poll(() => page.evaluate(() => window.__mettoOffline?.readinessVerified)).toBe(true);
+    await expect(stationSearch).toHaveCount(1);
+    await expect(stationSearch).toBeVisible();
     await stationSearch.fill("تجریش");
   } catch (error) {
     // Preserve the strict locator failure; record whether duplicate copies
