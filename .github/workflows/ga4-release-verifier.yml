@@ -1,50 +1,74 @@
-name: Exact GA4 release network gate
+name: Diagnose protected first-paint consent
 on:
   push:
     branches: [test/ga4-release-network-84dc3d6]
 permissions:
   contents: read
 jobs:
-  ga4-release-network:
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     env:
-      NEXT_PUBLIC_GA4_MEASUREMENT_ID: ""
-      NEXT_PUBLIC_GA4_TEST_MEASUREMENT_ID: G-TFKXRJM9VT
-      NEXT_PUBLIC_GA4_PRIVACY_READY: "true"
-      NEXT_TELEMETRY_DISABLED: "1"
-      BASE_URL: http://127.0.0.1:3000
+      BASE_URL: https://metto-c5jw9qq5e-ali-outsider.vercel.app
     steps:
-      - name: Checkout clean release candidate, not verifier branch
+      - name: Checkout exact failing release candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: 84dc3d6bd67b9a4b0275dd993871d35458aabda8
           persist-credentials: false
-      - name: Verify exact release candidate
-        run: |
-          test "$(git rev-parse HEAD)" = "84dc3d6bd67b9a4b0275dd993871d35458aabda8"
-          test "$(git rev-parse HEAD^{tree})" = "3107a7b5e13ab04d480351a69bc2e8eafe1d87d4"
-          echo "Verified clean GA4 release candidate"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - name: Install locked dependencies and matching browser
+      - name: Install locked test tools
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
-      - name: Build exact candidate with synthetic-only environment
-        run: pnpm build
-      - name: Real Google network gate
+      - name: Observe actual protected Preview first paint without client hydration
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
-          set -euo pipefail
-          pnpm start --hostname 127.0.0.1 > /tmp/metto-ga4-release-ci.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          for attempt in {1..60}; do
-            if curl -fsS -o /dev/null "$BASE_URL/route"; then break; fi
-            sleep 1
-          done
-          curl -fsS -o /dev/null "$BASE_URL/route"
-          pnpm exec playwright test --config playwright.ga4.config.ts
+          cat > tests/consent-firstpaint-diagnostic.spec.ts <<'EOF'
+          import { expect } from "@playwright/test";
+          import { networkSafeTest as test } from "./helpers/walking";
+          test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+          const choiceKey = "metto.analytics.choice.v1";
+          test("first-paint consent diagnostic", async ({ page, context }) => {
+            await context.addInitScript(key => {
+              let choice = "missing";
+              try { choice = localStorage.getItem(key) ?? "missing"; } catch { choice = "unavailable"; }
+              Reflect.set(window, "__initialConsentDiagnostic", { choice });
+            }, choiceKey);
+            await context.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, route => route.abort());
+            await context.route(/^https:\/\/(?:[^/]+\.)?(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|google\.com|doubleclick\.net)\//i, route => route.abort());
+            async function snapshot(label: string) {
+              const state = await page.evaluate(key => {
+                const node = document.querySelector("[data-analytics-initial]");
+                let choice = "missing";
+                try { choice = localStorage.getItem(key) ?? "missing"; } catch { choice = "unavailable"; }
+                let matchingRules = 0;
+                for (const style of Array.from(document.styleSheets)) {
+                  try { for (const rule of Array.from(style.cssRules)) if (rule.cssText.includes("data-hide-initial-analytics")) matchingRules++; } catch {}
+                }
+                return { initial: Reflect.get(window, "__initialConsentDiagnostic"), currentChoice: choice,
+                  hint: document.documentElement.hasAttribute("data-hide-initial-analytics"),
+                  inlineScript: Array.from(document.scripts).some(s => s.textContent?.includes('setAttribute("data-hide-initial-analytics"')),
+                  matchingRules, initialStrip: !!node, display: node ? getComputedStyle(node).display : null,
+                  readyState: document.readyState, origin: location.origin };
+              }, choiceKey);
+              console.log("PREPAINT_DIAGNOSTIC", JSON.stringify({label, ...state}));
+            }
+            await page.goto("/route", {waitUntil:"domcontentloaded"});
+            const strip = page.getByTestId("analytics-consent");
+            await expect(strip).toBeVisible();
+            await snapshot("cold");
+            await page.evaluate(key => localStorage.setItem(key, "denied"),choiceKey);
+            await snapshot("before reload");
+            await page.reload({waitUntil:"domcontentloaded"});
+            await snapshot("reload");
+            try { await expect(strip).toHaveAttribute("data-analytics-initial", ""); await expect(strip).toBeHidden(); }
+            catch (error) { await snapshot("failure"); throw error; }
+          });
+          EOF
+          pnpm exec playwright test tests/consent-firstpaint-diagnostic.spec.ts --repeat-each=6
