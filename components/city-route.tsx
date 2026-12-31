@@ -20,6 +20,7 @@ import { TimetableHelpNotice } from "@/components/timetable-help-notice";
 import { RideControls } from "@/components/ride-controls";
 import { publishedBoardingStops } from "@/lib/ride-stops";
 import { RouteActions } from "@/components/route-actions";
+import { trackAnalytics } from "@/lib/analytics";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { PathRoutePanel, PastTimeNotice, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
 import { getCurrentPositionTolerant, classifyGeoError, type GeoErrorKind } from "@/lib/geolocation";
@@ -176,8 +177,8 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
     const key = `${city}|${from}|${to}|${timeMode}|${planAtMs ?? "now"}`;
     if (lastCountedRouteKey.current === key) return;
     lastCountedRouteKey.current = key;
-    try { recordRouteSuccess(new Date()); } catch { /* rating is best-effort */ }
-  }, [hasTimetable, publishedTrip, isPastTime, city, from, to, timeMode, planAtMs]);
+    try { recordRouteSuccess(new Date()); if (!reviewOnly) trackAnalytics("route_planned"); } catch { /* rating is best-effort */ }
+  }, [hasTimetable, publishedTrip, isPastTime, city, from, to, timeMode, planAtMs, reviewOnly]);
   const waitSeconds = publishedTrip
     ? Math.max(0, Math.round((publishedTrip.departureMs - (plannedAt ?? nowMs)) / 1000))
     : 0;

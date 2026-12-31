@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Analytics } from "@vercel/analytics/next";
-import { PerformanceMonitor } from "@/components/performance-monitor";
+import { AnalyticsConsent } from "@/components/analytics-consent";
+import { ANALYTICS_CHOICE_KEY } from "@/lib/analytics";
 import { Vazirmatn } from "next/font/google";
 import { MetroProvider } from "./providers";
 import { SerwistProvider } from "./serwist";
@@ -46,7 +46,8 @@ export const metadata: Metadata = {
   creator: "aliinreallife",
   publisher: "aliinreallife",
   applicationName: "متو",
-  referrer: "origin-when-cross-origin",
+  // Do not include route/query details in same-origin analytics request headers.
+  referrer: "origin",
   openGraph: {
     type: "website",
     locale: "fa_IR",
@@ -174,9 +175,19 @@ export default function RootLayout({
     <html
       lang="fa"
       dir="rtl"
+      suppressHydrationWarning
       className={`${vazirmatn.variable} bg-background`}
     >
       <head>
+        {/* Critical first-paint display rule, delivered with the HTML so a
+            missing/stale external stylesheet cannot expose a dismissed strip.
+            It only affects prehydration markup, never the actual choice. */}
+        <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}'}</style>
+        {/* The initial strip is server-rendered so it cannot move the page
+            after hydration. Resolve only display (never consent or tracking)
+            before first paint for returning visitors and landing anchors. */}
+        <script dangerouslySetInnerHTML={{ __html: `(()=>{let choice;try{choice=localStorage.getItem(${JSON.stringify(ANALYTICS_CHOICE_KEY)})}catch{}if(choice==="granted"||choice==="denied"||(location.pathname==="/"&&location.hash.length>1))document.documentElement.setAttribute("data-hide-initial-analytics","");})()` }} />
+        <noscript><style>{'[data-analytics-initial]{display:none!important}'}</style></noscript>
         <script
           id="website-json-ld"
           type="application/ld+json"
@@ -200,11 +211,10 @@ export default function RootLayout({
           disable={process.env.NODE_ENV === "development"}
         >
         <MetroProvider cityIds={availableCityIds()}>
+          <AnalyticsConsent />
           {children}
         </MetroProvider>
         </SerwistProvider>
-        <Analytics />
-        <PerformanceMonitor />
       </body>
     </html>
   );

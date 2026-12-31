@@ -6,10 +6,12 @@ import { useMetro } from "@/app/providers";
 import { CITIES, cityFromPath, cityHref, viewFromPath } from "@/lib/cities";
 import { STRINGS } from "@/lib/i18n";
 import { navigateLocalFirst } from "@/lib/offline/guide-navigation";
+import { useConnectivity } from "@/lib/offline/use-connectivity";
 import { cn } from "@/lib/utils";
 
 export function CitySwitcher({ compact = false }: { compact?: boolean }) {
   const { lang, cityIds } = useMetro();
+  const { state: connectivity } = useConnectivity();
   const pathname = usePathname(); const router = useRouter();
   const t = STRINGS[lang]; const id = useId();
   const current = cityFromPath(pathname);
@@ -35,7 +37,7 @@ export function CitySwitcher({ compact = false }: { compact?: boolean }) {
     navigateLocalFirst(href, target => router.push(target));
   };
   return <div ref={host} className="relative min-w-0">
-    <button ref={trigger} type="button" role="combobox" aria-label={t.chooseCity}
+    <button ref={trigger} type="button" role="combobox" data-connectivity={connectivity} aria-label={t.chooseCity}
       aria-expanded={open} aria-controls={`${id}-cities`} aria-haspopup="listbox"
       aria-activedescendant={open ? `${id}-${options[active].value}` : undefined}
       className={cn("flex max-w-40 items-center gap-1 rounded-md text-start transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",

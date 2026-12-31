@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { Building2, ChevronDown, Loader2, MapPin } from "lucide-react"
 import { STATION_MAP, searchStations } from "@/lib/route"
 import { LINE_COLORS } from "@/lib/metro/lines"
@@ -10,6 +10,13 @@ import { STRINGS, persianDigits, type Lang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 import { getCityMeta, type CityId } from "@/lib/cities"
+
+// Unlike an ordinary link the trigger cannot open its list before React
+// attaches the handler. Advertise that short SSR/hydration state honestly
+// rather than allowing a cold first tap to silently disappear.
+const subscribeHydration = () => () => {}
+const clientInteractive = () => true
+const serverInteractive = () => false
 
 const normalizeCatalog = (s: string) => s.toLowerCase().replace(/ك/g, "ک").replace(/ي/g, "ی").replace(/\u200c/g, " ").trim()
 
@@ -29,6 +36,7 @@ type Props = {
 export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, lang, accentClass, id, catalog, placeSearchCity }: Props) {
   const canSearchPlaces = !catalog || Boolean(placeSearchCity && onPlaceSelect)
   const searchExample = getCityMeta(placeSearchCity ?? "tehran")?.placeExample?.[lang]
+  const interactive = useSyncExternalStore(subscribeHydration, clientInteractive, serverInteractive)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [places, setPlaces] = useState<PlaceResult[]>([])
@@ -252,6 +260,7 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
           ref={triggerRef}
           id={triggerId}
           type="button"
+          disabled={!interactive}
           onClick={() => setOpen((o) => !o)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && open) {
@@ -261,7 +270,7 @@ export function StationCombobox({ value, onChange, onPlaceSelect, placeholder, l
           }}
           aria-haspopup="listbox"
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-start transition-colors hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:px-4 md:py-3"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-start transition-colors disabled:cursor-wait disabled:opacity-60 hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:px-4 md:py-3"
         >
           <span className={cn("size-2.5 shrink-0 rounded-full", accentClass)} aria-hidden="true" />
           <span className="min-w-0 flex-1 overflow-hidden" dir={isFa ? "rtl" : "ltr"}>

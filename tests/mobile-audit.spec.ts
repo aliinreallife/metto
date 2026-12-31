@@ -77,8 +77,14 @@ test("Speed Insights is configured for sampled, path-only planner measurements",
   await page.route(/\/script\.js(?:\?.*)?$/, route => route.fulfill({
     status: 200, contentType: "application/javascript", body: "",
   }));
+  // The test intentionally opts in to inspect the existing SDK settings.
+  // Block the GA loader; this case measures configuration, not GA traffic.
+  await page.route("https://www.googletagmanager.com/**", route => route.abort());
   await page.goto("/route" + trip);
   const script = page.locator('script[data-sdkn^="@vercel/speed-insights"]');
+  await expect(page.getByTestId("analytics-consent")).toBeVisible();
+  await expect(script).toHaveCount(0);
+  await page.getByTestId("analytics-accept").click();
   await expect(script).toHaveAttribute("data-sample-rate", "0.1");
   await expect.poll(() => page.evaluate(() => {
     type Hook = (event: { url: string }) => { url: string } | null;
@@ -86,6 +92,8 @@ test("Speed Insights is configured for sampled, path-only planner measurements",
     const hook = queue?.find(([key]) => key === "beforeSend")?.[1];
     if (!hook) return null;
     const result = hook({ url: location.origin + "/route?from=a&to=b&op=1,2#private" });
-    return result?.url === location.origin + "/route";
+    // Preview must never submit Vercel data. Production sanitization is
+    // exercised by the dependency-free speedInsightPage unit tests.
+    return location.hostname === "metto.ir" ? result?.url === "https://metto.ir/route" : result === null;
   })).toBe(true);
 });
