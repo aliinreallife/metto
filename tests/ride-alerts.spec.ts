@@ -151,6 +151,7 @@ test("can start a ride cold offline and restore or cancel it after a full tab na
   const status = cold.getByTestId("ride-status");
   await expect(status).toContainText("فعال");
   await cold.goto("/stations", { waitUntil: "domcontentloaded" });
+  await expect(status).toHaveAttribute("data-ride-layout", "compact");
   await expect(status).toContainText("فعال");
   await status.getByRole("button").click();
   await expect(status).toHaveCount(0);
@@ -484,3 +485,71 @@ test("last train can still start alerts within the two-minute published grace", 
   const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
   expect(Math.abs(session.started + session.stops[0].seconds * 1000 - new Date("2026-12-20T19:06:00Z").getTime())).toBeLessThan(2000);
 });
+
+// The indicator must not restart the ride when changing tabs. Actual
+// transfer/arrival notices expand even on a non-planner view.
+for (const fa of [true, false]) {
+  test(`compact ride on other tabs keeps its timer and alerts (${fa ? "FA" : "EN"})`, async ({ page, context }) => {
+    await page.setViewportSize(fa ? { width: 320, height: 568 } : { width: 1280, height: 800 });
+    await page.addInitScript(fa => {
+      localStorage.setItem("lang", fa ? "fa" : "en");
+      localStorage.setItem("metto.analytics.choice.v1", "denied");
+      Object.defineProperty(Notification, "permission", { get: () => "denied" });
+    }, fa);
+    await page.clock.install({ time: new Date("2026-12-20T07:30:00Z") });
+    await page.goto("/route?from=tajrish&to=tehran-sadeghiyeh", { waitUntil: "domcontentloaded" });
+    // Work offline so the synthetic ride never schedules a live push.
+    await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+    await context.setOffline(true);
+    const status = page.getByTestId("ride-status");
+    const confirm = page.getByTestId("ride-confirm");
+    const board = page.getByRole("button", { name: fa ? "سوار شدم" : "On board", exact: true });
+    await expect(board).toBeEnabled();
+    await board.click();
+    await confirm.click();
+    await expect(status).toHaveAttribute("data-ride-layout", "full");
+    const readRide = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
+    const ride = await readRide();
+    expect(ride.stops.length).toBeGreaterThan(1);
+    const full = await status.boundingBox();
+    expect(full).not.toBeNull();
+    for (const path of ["/map", "/nearby", "/stations"]) {
+      const nav = page.locator(fa ? "footer.fixed nav" : 'nav[aria-label="Main"]');
+      await nav.locator(`a[href="${path}"], a[href^="${path}?"]`).click();
+      await expect(page).toHaveURL(new RegExp(path + "(?:\\?|$)"));
+      await expect(status).toHaveAttribute("data-ride-layout", "compact");
+      await expect(status).toContainText(ride.stops[0].station);
+      await expect(status).toContainText(fa ? "صفحه روشن بماند" : /screen on/i);
+      expect((await readRide()).started).toBe(ride.started);
+      const compact = await status.boundingBox();
+      expect(compact!.height).toBeLessThan(full!.height);
+      const end = status.getByRole("button", { name: fa ? "پایان سفر" : "End ride" });
+      await expect(end).toBeVisible();
+      expect(await status.evaluate(el => {
+        const card = el.getBoundingClientRect();
+        const button = el.querySelector("button")!.getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth && button.height >= 44 &&
+          button.left >= card.left && button.right <= card.right;
+      })).toBe(true);
+    }
+    const audit = await new AxeBuilder({ page }).include('[data-testid="ride-status"]')
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(audit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
+    const nav = page.locator(fa ? "footer.fixed nav" : 'nav[aria-label="Main"]');
+    await nav.locator('a[href="/route"], a[href^="/route?"]').click();
+    await expect(status).toHaveAttribute("data-ride-layout", "full");
+    expect((await readRide()).started).toBe(ride.started);
+    await nav.locator('a[href="/stations"], a[href^="/stations?"]').click();
+    await expect(status).toHaveAttribute("data-ride-layout", "compact");
+    for (const stop of ride.stops) {
+      const remaining = ride.started + (stop.seconds - 120) * 1000 - await page.evaluate(() => Date.now());
+      await page.clock.fastForward(Math.max(0, remaining) + 500);
+      await expect(status).toHaveAttribute("data-ride-layout", "full");
+      await expect(status).toContainText(stop.station);
+      if (stop.line) await expect(status).toContainText(stop.direction);
+    }
+    await status.getByRole("button", { name: fa ? "بستن" : "Dismiss", exact: true }).click();
+    await expect(status).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("metto.ride.v1"))).toBeNull();
+  });
+}
