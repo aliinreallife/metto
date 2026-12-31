@@ -80,7 +80,7 @@ test("Speed Insights is configured for sampled, path-only planner measurements",
   // The test intentionally opts in to inspect the existing SDK settings.
   // Block the GA loader; this case measures configuration, not GA traffic.
   await page.route("https://www.googletagmanager.com/**", route => route.abort());
-  await page.goto("/route" + trip);
+  await page.goto("/route");
   const script = page.locator('script[data-sdkn^="@vercel/speed-insights"]');
   await expect(page.getByTestId("analytics-consent")).toBeVisible();
   await expect(script).toHaveCount(0);

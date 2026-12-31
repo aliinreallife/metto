@@ -93,10 +93,10 @@ test.describe("isolated test-stream network", () => {
       Object.defineProperty(Notification, "permission", { get: () => "denied" });
     });
     await page.clock.install({ time: new Date("2026-12-30T07:30:00Z") });
-    await page.goto("/route?from=tajrish&to=imam-khomeini&lang=en&rideTest=1", {
+    await page.goto("/route?lang=en&rideTest=1", {
       waitUntil: "domcontentloaded", referer: "https://example.test/GA4_SYNTH_REF?search=GA4_SYNTH_REF_QUERY",
     });
-    await expect(page.getByTestId("route-departure")).toBeVisible();
+    await expect(page.locator("#origin-combobox")).toBeVisible();
     await expect(page.getByTestId("analytics-consent")).toBeVisible();
     expect(requests).toHaveLength(0);
     expect((await context.cookies()).filter(c => /^_ga(?:_|$)/.test(c.name))).toHaveLength(0);
@@ -104,7 +104,7 @@ test.describe("isolated test-stream network", () => {
     // Only fake markers; none of these values may be sent as GA metadata.
     await page.evaluate(() => {
       document.title = "GA4_SYNTH_TITLE";
-      history.replaceState(null, "", location.pathname + "?from=GA4_SYNTH_FROM&to=GA4_SYNTH_TO&search=GA4_SYNTH_SEARCH&utm_term=GA4_SYNTH_TERM&gclid=GA4_SYNTH_GCLID#GA4_SYNTH_HASH");
+      history.replaceState(null, "", location.pathname + "?lang=en&rideTest=1&search=GA4_SYNTH_SEARCH&utm_term=GA4_SYNTH_TERM&gclid=GA4_SYNTH_GCLID#GA4_SYNTH_HASH");
     });
     consent = true;
     await page.getByTestId("analytics-accept").click();
@@ -127,8 +127,15 @@ test.describe("isolated test-stream network", () => {
 
     // Query-only replaceState and time/language effects are not page views.
     await page.evaluate(() => history.replaceState(null, "", location.pathname + "?search=GA4_SYNTH_OTHER"));
-    // A real plan change and boarding confirmation, without a push subscription.
-    await page.getByRole("button", { name: "Swap", exact: true }).click();
+    // Plan a real journey after opting in; actual station pair remains private.
+    for (const [field, station] of [["origin", "Tajrish"], ["dest", "Imam Khomeini"]]) {
+      await page.locator("#" + field + "-combobox").click();
+      const input = page.locator("#" + field + "-combobox-input");
+      await input.fill(station);
+      const list = page.locator("#" + await input.getAttribute("aria-controls"));
+      await list.getByRole("option").first().click();
+    }
+    await expect(page.getByTestId("route-departure")).toBeVisible();
     await expect.poll(() => count("route_planned"), { timeout: 30_000 }).toBe(1);
     await diagnose("plan changed");
     expect(count("page_view")).toBe(1);
@@ -192,8 +199,17 @@ test.describe("isolated test-stream network", () => {
     expect(allowedCollections).toBeGreaterThan(0);
     expect(acceptedResponses.every(status => status >= 200 && status < 300)).toBe(true);
 
+    // The standalone privacy page is the only settings entry point. A new
+    // document may load the single tag again, and record one privacy view.
+    await page.goto("/privacy", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#metto-ga4-tag")).toHaveCount(1);
+    await expect.poll(() => count("page_view"), { timeout: 30_000 }).toBe(3);
+    expect(events.filter(hit => hit.get("en") === "page_view").map(hit => hit.get("dl"))).toEqual([
+      "https://metto.ir/route", "https://metto.ir/map", "https://metto.ir/privacy",
+    ]);
+    await expect.poll(() => allowedCollections - acceptedResponses.length, { timeout: 30_000 }).toBe(0);
     // Withdraw, then navigate and ensure no new measurement requests/cookies.
-    await page.getByTestId("analytics-settings").first().click();
+    await page.getByTestId("analytics-settings").click();
     await page.getByTestId("analytics-decline").click();
     consent = false;
     const before = requests.length;
@@ -202,7 +218,7 @@ test.describe("isolated test-stream network", () => {
     expect(requests).toHaveLength(before);
     expect((await context.cookies()).filter(c => /^_ga(?:_|$)/.test(c.name))).toHaveLength(0);
     expect(unsafe).toEqual([]);
-    expect(count("page_view")).toBe(2);
+    expect(count("page_view")).toBe(3);
     expect(count("route_planned")).toBe(1);
     expect(count("boarded")).toBe(1);
     expect(count("alert_shown")).toBe(1);

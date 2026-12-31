@@ -1,5 +1,7 @@
 "use client";
 
+import { PrivacyLink } from "@/components/privacy-link";
+
 import { viewDocumentTitle } from "@/lib/seo-metadata";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +21,6 @@ import { StationCombobox } from "@/components/station-combobox";
 import { SameStationNotice } from "@/components/same-station-notice";
 import { TravelTimeCard } from "@/components/travel-time-card";
 import { trackAnalytics } from "@/lib/analytics";
-import { AnalyticsSettingsButton } from "@/components/analytics-consent";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { useMetro } from "@/app/providers";
 import { TabLink } from "@/app/nav";
@@ -436,6 +437,7 @@ export function HomePage() {
         >
           {t.supportLink}
         </TabLink>
+        <PrivacyLink className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t.privacyLink}</PrivacyLink>
       </div>
     </div>
   );
@@ -614,8 +616,8 @@ function RouteView({
   });
 
   return (
-    <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 p-4 md:items-center md:p-8 lg:p-10">
-      <div className="flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
+    <div className="no-scrollbar flex size-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 items-center p-4 md:p-8 lg:p-10">
+      <div data-testid="route-content-column" className="mx-auto flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
         {demo && <RideDemo lang={lang} previewApk={previewApk} />}
         <div className="flex flex-col gap-2.5">
           <RouteFields lang={lang} originId="origin-combobox" destinationId="dest-combobox"
@@ -821,7 +823,6 @@ function RouteView({
           </p>
         )}
 
-        <div className="flex justify-center"><AnalyticsSettingsButton textOnly /></div>
 
       </div>
     </div>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
+import { PrivacyLink } from "./privacy-link";
+import { analyticsPromptEntry } from "@/lib/analytics-prompt";
 import { ShieldCheck } from "lucide-react";
 import { Analytics } from "@vercel/analytics/next";
 import { useMetro } from "@/app/providers";
@@ -18,26 +19,22 @@ const OPEN = "metto:analytics-settings";
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const serverChoice = () => undefined;
 
-export function AnalyticsSettingsButton({ compact = false, textOnly = false }: { compact?: boolean; textOnly?: boolean }) {
+export function AnalyticsSettingsButton() {
   const { lang } = useMetro();
   const label = STRINGS[lang].analyticsSettings;
   return <button type="button" aria-label={label} title={label}
     data-testid="analytics-settings"
     onClick={event => window.dispatchEvent(new CustomEvent(OPEN, { detail: event.currentTarget }))}
-    className={textOnly
-      ? "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground " + focus
-      : compact
-      ? "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background hover:bg-accent " + focus
-      : "inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-accent " + focus}>
-    {!textOnly && <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />}
-    {(!compact || textOnly) && label}
+    className={"inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-accent " + focus}>
+    <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
+    {label}
   </button>;
 }
 
-/** Non-modal, in-flow first choice. A settings button can reopen the same
+/** Non-modal floating first choice. The privacy page can reopen the same
  * choice without a navigation, including on an offline installed PWA. */
 export function AnalyticsConsent() {
-  const { lang } = useMetro();
+  const { lang, originId, destId, originPlace, destPlace } = useMetro();
   const t = STRINGS[lang];
   const pathname = usePathname();
   const choice = useSyncExternalStore<AnalyticsChoice | undefined>(subscribeAnalyticsChoice, readAnalyticsChoice, serverChoice);
@@ -69,20 +66,26 @@ export function AnalyticsConsent() {
     close();
   }
 
-  // A cold landing anchor must align with the viewport, not be shifted by
-  // a consent strip inserted after hydration. The footer settings button
-  // remains available, and an undecided visitor is still never tracked.
-  const directLandingAnchor = pathname === "/" && typeof window !== "undefined" && window.location.hash.length > 1;
-  // Keep the same initial markup on the server and during hydration.
-  // Returning choices/hash navigation are hidden by the pre-paint hint;
-  // the resolved client choice then controls visibility normally.
+  // An undecided visitor is never tracked. Only offer the automatic choice
+  // on an idle entry screen. Settings work independently on the privacy page.
+  const entry = typeof window !== "undefined" && analyticsPromptEntry(
+    pathname ?? "/", window.location.search, window.location.hash,
+  );
+  const planning = (pathname ?? "").endsWith("/route") &&
+    !!(originId || destId || originPlace || destPlace);
   const initial = choice === undefined && !opened;
-  const visible = initial || (choice === null && !directLandingAnchor) || opened;
+  const visible = initial || (choice === null && entry && !planning) || opened;
   return <>
     {visible && <section data-testid="analytics-consent" data-analytics-initial={initial ? "" : undefined}
       aria-labelledby="metto-analytics-heading" lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}
       onKeyDown={event => { if (opened && choice !== null && event.key === "Escape") close(); }}
-      className="analytics-consent-card mx-auto w-[calc(100%_-_1.5rem)] max-w-lg shrink-0 overflow-y-auto rounded-xl border border-border bg-card p-3 text-foreground shadow-sm">
+      style={{
+        position: "fixed", zIndex: 30,
+        insetInlineEnd: "max(.75rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))",
+        bottom: "var(--consent-bottom, max(.75rem, env(safe-area-inset-bottom, 0px)))",
+        maxHeight: "45dvh", width: "min(25rem, calc(100% - 1.5rem))",
+      }}
+      className="analytics-consent-card overflow-y-auto rounded-xl border border-border bg-card p-3 text-foreground shadow-lg">
       <div className="flex flex-col gap-2">
         <div className="min-w-0">
           <div className="mb-1 flex items-center gap-2">
@@ -90,7 +93,7 @@ export function AnalyticsConsent() {
             <h2 id="metto-analytics-heading" ref={heading} tabIndex={-1} className="text-base font-semibold">{t.analyticsTitle}</h2>
           </div>
           <p className="text-xs leading-5 text-muted-foreground">{t.analyticsDescription}{" "}
-            <Link prefetch={false} href="/privacy" className={"font-medium text-primary underline underline-offset-2 " + focus}>{t.privacyLink}</Link>
+            <PrivacyLink className={"font-medium text-primary underline underline-offset-2 " + focus}>{t.privacyLink}</PrivacyLink>
           </p>
           {choice !== null && choice !== undefined && <p role="status" className="text-xs leading-5">{choice === "granted" ? t.analyticsEnabled : t.analyticsDisabled}</p>}
         </div>

@@ -151,7 +151,8 @@ test("can start a ride cold offline and restore or cancel it after a full tab na
   const status = cold.getByTestId("ride-status");
   await expect(status).toContainText("فعال");
   await cold.goto("/stations", { waitUntil: "domcontentloaded" });
-  await expect(status).toHaveAttribute("data-ride-layout", "compact");
+  await expect(status).toHaveCount(0);
+  await cold.goto("/route", { waitUntil: "domcontentloaded" });
   await expect(status).toContainText("فعال");
   await status.getByRole("button").click();
   await expect(status).toHaveCount(0);
@@ -489,7 +490,7 @@ test("last train can still start alerts within the two-minute published grace", 
 // The indicator must not restart the ride when changing tabs. Actual
 // transfer/arrival notices expand even on a non-planner view.
 for (const fa of [true, false]) {
-  test(`compact ride on other tabs keeps its timer and alerts (${fa ? "FA" : "EN"})`, async ({ page, context }) => {
+  test(`hidden waiting ride on other tabs keeps its timer and alerts (${fa ? "FA" : "EN"})`, async ({ page, context }) => {
     await page.setViewportSize(fa ? { width: 320, height: 568 } : { width: 1280, height: 800 });
     await page.addInitScript(fa => {
       localStorage.setItem("lang", fa ? "fa" : "en");
@@ -511,36 +512,35 @@ for (const fa of [true, false]) {
     const readRide = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("metto.ride.v1")!));
     const ride = await readRide();
     expect(ride.stops.length).toBeGreaterThan(1);
-    const full = await status.boundingBox();
-    expect(full).not.toBeNull();
+    // Tablet-width regression from the reported 747px screenshot: the
+    // waiting card and planner column have identical horizontal boundaries.
+    for (const width of [320, 747, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => {
+        const card = await status.locator(":scope > div").boundingBox();
+        const column = await page.getByTestId("route-content-column").boundingBox();
+        return !!card && !!column && Math.abs(card.x - column.x) <= 1 && Math.abs(card.width - column.width) <= 1;
+      }).toBe(true);
+    }
+    await page.setViewportSize(fa ? { width: 320, height: 568 } : { width: 1280, height: 800 });
     for (const path of ["/map", "/nearby", "/stations"]) {
       const nav = page.locator(fa ? "footer.fixed nav" : 'nav[aria-label="Main"]');
       await nav.locator(`a[href="${path}"], a[href^="${path}?"]`).click();
       await expect(page).toHaveURL(new RegExp(path + "(?:\\?|$)"));
-      await expect(status).toHaveAttribute("data-ride-layout", "compact");
-      await expect(status).toContainText(ride.stops[0].station);
-      await expect(status).toContainText(fa ? "صفحه روشن بماند" : /screen on/i);
+      await expect(status).toHaveCount(0);
       expect((await readRide()).started).toBe(ride.started);
-      const compact = await status.boundingBox();
-      expect(compact!.height).toBeLessThan(full!.height);
-      const end = status.getByRole("button", { name: fa ? "پایان سفر" : "End ride" });
-      await expect(end).toBeVisible();
-      expect(await status.evaluate(el => {
-        const card = el.getBoundingClientRect();
-        const button = el.querySelector("button")!.getBoundingClientRect();
-        return el.scrollWidth <= el.clientWidth && button.height >= 44 &&
-          button.left >= card.left && button.right <= card.right;
-      })).toBe(true);
     }
+    const nav = page.locator(fa ? "footer.fixed nav" : 'nav[aria-label="Main"]');
+    await nav.locator('a[href="/route"], a[href^="/route?"]').click();
+    await expect(status).toBeVisible();
+    expect((await readRide()).started).toBe(ride.started);
+    await expect(status).toContainText(ride.stops[0].station);
+    await expect(status.getByRole("button", { name: fa ? "پایان سفر" : "End ride" })).toBeVisible();
     const audit = await new AxeBuilder({ page }).include('[data-testid="ride-status"]')
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(audit.violations.filter(v => v.impact && v.impact !== "minor").map(v => v.id)).toEqual([]);
-    const nav = page.locator(fa ? "footer.fixed nav" : 'nav[aria-label="Main"]');
-    await nav.locator('a[href="/route"], a[href^="/route?"]').click();
-    await expect(status).toHaveAttribute("data-ride-layout", "full");
-    expect((await readRide()).started).toBe(ride.started);
     await nav.locator('a[href="/stations"], a[href^="/stations?"]').click();
-    await expect(status).toHaveAttribute("data-ride-layout", "compact");
+    await expect(status).toHaveCount(0);
     for (const stop of ride.stops) {
       const remaining = ride.started + (stop.seconds - 120) * 1000 - await page.evaluate(() => Date.now());
       await page.clock.fastForward(Math.max(0, remaining) + 500);

@@ -1,6 +1,7 @@
 "use client";
 
-import { AnalyticsSettingsButton } from "@/components/analytics-consent";
+import { PrivacyLink } from "@/components/privacy-link";
+
 import { GuideLink } from "@/components/guide-link";
 import { ArrowLeft, ArrowRight, Heart, Star, TrainFront } from "lucide-react";
 import { useMetro } from "@/app/providers";
@@ -137,7 +138,7 @@ export function WelcomeFooter({ cityId }: { cityId?: CityId }) {
 
         <div className="mt-12 flex flex-col-reverse items-start justify-between gap-3 border-t border-border pt-6 text-[11px] text-muted-foreground sm:flex-row sm:items-center">
           <p>© {persianDigits(new Date().getFullYear(), lang)} metto.ir</p>
-          <AnalyticsSettingsButton />
+          <PrivacyLink className="underline decoration-border underline-offset-2 hover:text-foreground">{STRINGS[lang].privacyLink}</PrivacyLink>
           <GuideLink href={canonicalViewPath(cityId ?? "tehran", "route")} className="inline-flex items-center gap-1.5 font-bold transition-colors hover:text-primary">
             {heroCta}
             {isFa ? <ArrowLeft className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}

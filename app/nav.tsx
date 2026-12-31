@@ -355,6 +355,7 @@ function AppNavContent({ searchParams }: { searchParams: URLSearchParams | null 
           >
             {t.supportLink}
           </FooterLink>
+          <FooterLink href="/privacy" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t.privacyLink}</FooterLink>
         </div>
         )}
         <nav className={cn("grid grid-cols-4 pb-[env(safe-area-inset-bottom)]", isMainTab && "border-t border-border")}>

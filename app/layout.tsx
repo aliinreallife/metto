@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { AnalyticsConsent } from "@/components/analytics-consent";
 import { ANALYTICS_CHOICE_KEY } from "@/lib/analytics";
+import { analyticsPromptEntry } from "@/lib/analytics-prompt";
 import { Vazirmatn } from "next/font/google";
 import { MetroProvider } from "./providers";
 import { SerwistProvider } from "./serwist";
@@ -182,11 +183,11 @@ export default function RootLayout({
         {/* Critical first-paint display rule, delivered with the HTML so a
             missing/stale external stylesheet cannot expose a dismissed strip.
             It only affects prehydration markup, never the actual choice. */}
-        <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}'}</style>
+        <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}.analytics-consent-card{position:fixed}'}</style>
         {/* The initial card is server-rendered so it cannot move the page
             after hydration. Resolve only display (never consent or tracking)
             before first paint for returning visitors and landing anchors. */}
-        <script dangerouslySetInnerHTML={{ __html: `(()=>{let choice;try{choice=localStorage.getItem(${JSON.stringify(ANALYTICS_CHOICE_KEY)})}catch{}if(choice==="granted"||choice==="denied"||(location.pathname==="/"&&location.hash.length>1))document.documentElement.setAttribute("data-hide-initial-analytics","");})()` }} />
+        <script dangerouslySetInnerHTML={{ __html: `(()=>{let choice,busy=false;try{busy=location.pathname.endsWith("/route")&&!!(localStorage.getItem("route.from")||localStorage.getItem("route.to")||sessionStorage.getItem("metto.ride.v1"));choice=localStorage.getItem(${JSON.stringify(ANALYTICS_CHOICE_KEY)})}catch{}if(busy||choice==="granted"||choice==="denied"||!(${analyticsPromptEntry.toString()})(location.pathname,location.search,location.hash))document.documentElement.setAttribute("data-hide-initial-analytics","");})()` }} />
         <noscript><style>{'[data-analytics-initial]{display:none!important}'}</style></noscript>
         <script
           id="website-json-ld"
