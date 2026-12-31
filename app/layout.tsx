@@ -179,6 +179,10 @@ export default function RootLayout({
       className={`${vazirmatn.variable} bg-background`}
     >
       <head>
+        {/* Critical first-paint display rule, delivered with the HTML so a
+            missing/stale external stylesheet cannot expose a dismissed strip.
+            It only affects prehydration markup, never the actual choice. */}
+        <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}'}</style>
         {/* The initial strip is server-rendered so it cannot move the page
             after hydration. Resolve only display (never consent or tracking)
             before first paint for returning visitors and landing anchors. */}

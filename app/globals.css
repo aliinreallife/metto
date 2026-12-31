@@ -270,8 +270,3 @@
   border-radius: 50%;
 }
 
-/* The pre-paint hint affects only the server/initial strip. React continues
-   to read the actual choice, and Settings remains available after hydration. */
-html[data-hide-initial-analytics] [data-analytics-initial] {
-  display: none;
-}

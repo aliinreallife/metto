@@ -50,8 +50,10 @@ test.describe("first-paint consent layout", () => {
     await expect(page.getByTestId("analytics-accept")).toBeVisible();
     await expect(page.getByTestId("analytics-decline")).toBeVisible();
     await page.evaluate(key => localStorage.setItem(key, "denied"), choiceKey);
+    await expect.poll(() => page.evaluate(key => localStorage.getItem(key), choiceKey)).toBe("denied");
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(strip).toHaveAttribute("data-analytics-initial", "");
+    await expect(page.locator("html")).toHaveAttribute("data-hide-initial-analytics", "");
     await expect(strip).toBeHidden();
     // The same no-hydration scenario must not present a nonfunctional
     // station selector as an enabled control on the Nearby screen.
@@ -59,4 +61,21 @@ test.describe("first-paint consent layout", () => {
     await expect(page.getByRole("main").locator('button[aria-haspopup="listbox"]').first()).toBeDisabled();
     expect(attempted).toHaveLength(0);
   });
+  test("returning denial is hidden even when external CSS and client JS are unavailable", async ({ page, context }) => {
+    await context.addInitScript(key => localStorage.setItem(key, "denied"), choiceKey);
+    // Reproduce the diagnosed condition deterministically. Critical
+    // display CSS must travel with the HTML itself, not a cached bundle.
+    await context.route(/\/_next\/static\/.*\.(?:css|js)(?:\?.*)?$/, route => route.abort());
+    const attempted: string[] = [];
+    await context.route(google, route => { attempted.push(route.request().url()); return route.abort(); });
+    await page.goto("/route", { waitUntil: "domcontentloaded" });
+    const strip = page.getByTestId("analytics-consent");
+    await expect(strip).toHaveAttribute("data-analytics-initial", "");
+    await expect(page.locator("html")).toHaveAttribute("data-hide-initial-analytics", "");
+    await expect(page.locator("#metto-analytics-critical-style")).toBeAttached();
+    await expect(strip).toHaveCSS("display", "none");
+    await expect(strip).toBeHidden();
+    expect(attempted).toHaveLength(0);
+  });
+
 });
