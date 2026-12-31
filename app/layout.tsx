@@ -183,7 +183,7 @@ export default function RootLayout({
             missing/stale external stylesheet cannot expose a dismissed strip.
             It only affects prehydration markup, never the actual choice. */}
         <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}'}</style>
-        {/* The initial strip is server-rendered so it cannot move the page
+        {/* The initial card is server-rendered so it cannot move the page
             after hydration. Resolve only display (never consent or tracking)
             before first paint for returning visitors and landing anchors. */}
         <script dangerouslySetInnerHTML={{ __html: `(()=>{let choice;try{choice=localStorage.getItem(${JSON.stringify(ANALYTICS_CHOICE_KEY)})}catch{}if(choice==="granted"||choice==="denied"||(location.pathname==="/"&&location.hash.length>1))document.documentElement.setAttribute("data-hide-initial-analytics","");})()` }} />
@@ -211,8 +211,8 @@ export default function RootLayout({
           disable={process.env.NODE_ENV === "development"}
         >
         <MetroProvider cityIds={availableCityIds()}>
-          <AnalyticsConsent />
           {children}
+          <AnalyticsConsent />
         </MetroProvider>
         </SerwistProvider>
       </body>
