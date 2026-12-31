@@ -309,7 +309,7 @@ export function RidePlayer() {
             </div>
             {message.nextStation ? <p className={`flex flex-wrap items-baseline gap-x-1.5 ${compact ? "leading-5" : "leading-6"}`}>
               <span className="text-xs text-muted-foreground">{message.fa ? "هشدار بعدی · " : "Next alert · "}</span>
-              <strong className={`break-words font-bold ${compact ? "text-sm [overflow-wrap:anywhere]" : "text-base"}`}>{message.nextStation}</strong>
+              <strong className={`break-words font-bold ${compact ? "text-sm" : "text-base"}`} style={compact ? { overflowWrap: "anywhere" } : undefined}>{message.nextStation}</strong>
             </p> : <p className={`break-words ${waiting ? "text-sm font-medium" : "text-xs"} leading-5`}>{message.body}</p>}
           </div>
           {message.nextAlertAt !== undefined && <NextAlertEstimate key={message.nextAlertAt} at={message.nextAlertAt} fa={message.fa} />}
