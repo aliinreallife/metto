@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { viewFromPath } from "@/lib/cities";
 import { ArrowLeftRight, BellRing, Clock3, MapPin, Smartphone, TrainFront, Wifi, X } from "lucide-react";
 import { STRINGS } from "@/lib/i18n";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
@@ -85,6 +87,7 @@ function NextAlertEstimate({ at, fa }: { at: number; fa: boolean }) {
 }
 
 export function RidePlayer() {
+  const pathname = usePathname();
   const [message, show] = useState<Message | null>(null);
   const [soundTipEmphasized, setSoundTipEmphasized] = useState(false);
   const [access, setAccess] = useState<"quiet" | "asking" | "connecting" | "in-app" | "online" | "fallback">("quiet");
@@ -275,33 +278,38 @@ export function RidePlayer() {
   const action = message.finished ? (message.fa ? "بستن" : "Dismiss") : (message.fa ? "پایان سفر" : "End ride");
   const waiting = message.kind === "waiting";
   const Icon = waiting ? TrainFront : message.kind === "transfer" ? ArrowLeftRight : MapPin;
+  // Only the waiting presentation changes. Keep the mounted scheduler,
+  // permission guidance and time-critical transfer/arrival messages intact.
+  const compact = waiting && viewFromPath(pathname ?? "/route") !== "route" &&
+    access !== "asking" && access !== "connecting";
+  const copy = STRINGS[message.fa ? "fa" : "en"];
   const highlighted = access === "online" && soundTipEmphasized;
   const AccessIcon = access === "online" || access === "connecting" ? Wifi : access === "fallback" ? BellRing : Smartphone;
   const accessText = access === "connecting"
     ? message.fa ? "در حال فعال‌سازی هشدار پس‌زمینه…" : "Setting up background alerts…"
     : access === "online"
-    ? STRINGS[message.fa ? "fa" : "en"].rideOnlineActive
+    ? compact ? copy.rideOnlineCompact : copy.rideOnlineActive
     : access === "fallback"
       ? message.fa ? "هشدار پس‌زمینه فعال نشد. متو باز و صفحه روشن بماند." : "Background alerts unavailable. Keep Metto visible and the screen on."
       : access === "in-app"
         ? message.fa ? "فقط در متو. صفحه روشن بماند." : "In-app alerts only. Keep the screen on."
         : message.fa ? "متو باز و صفحه روشن بماند." : "Keep Metto visible and the screen on.";
-  return <aside data-testid="ride-status" dir={message.fa ? "rtl" : "ltr"} lang={message.fa ? "fa" : "en"}
-    className="shrink-0 border-b border-border bg-background px-2.5 py-2 sm:px-4">
-    <div className={`mx-auto w-full max-w-2xl overflow-hidden rounded-2xl border bg-card ${waiting ? "border-primary/20" : "border-primary/40"}`}>
-      <div className="flex items-center gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-wash text-primary">
-          <Icon aria-hidden="true" className="size-5" strokeWidth={2} />
+  return <aside data-testid="ride-status" data-ride-layout={compact ? "compact" : "full"} dir={message.fa ? "rtl" : "ltr"} lang={message.fa ? "fa" : "en"}
+    className={`shrink-0 border-b border-border bg-background px-2.5 sm:px-4 ${compact ? "py-1" : "py-2"}`}>
+    <div className={`mx-auto w-full max-w-2xl overflow-hidden border bg-card ${compact ? "rounded-xl" : "rounded-2xl"} ${waiting ? "border-primary/20" : "border-primary/40"}`}>
+      <div className={`flex items-center px-2.5 ${compact ? "gap-2 py-0.5" : "gap-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3"}`}>
+        <span className={`flex shrink-0 items-center justify-center bg-primary-wash text-primary ${compact ? "size-7 rounded-lg" : "size-10 rounded-xl"}`}>
+          <Icon aria-hidden="true" className={compact ? "size-4" : "size-5"} strokeWidth={2} />
         </span>
-        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+        <div className={`min-w-0 flex-1 ${compact ? "flex flex-wrap items-center gap-x-2 gap-y-0.5" : "sm:flex sm:items-center sm:gap-4"}`}>
           <div className="min-w-0 flex-1" role={message.finished ? "alert" : "status"} aria-atomic="true">
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-foreground">
+            <div className={compact && message.nextStation ? "sr-only" : "flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-foreground"}>
               {waiting && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" />}
               <strong className={waiting ? "text-xs font-semibold leading-5" : "text-sm font-bold leading-5"}>{message.title}</strong>
             </div>
-            {message.nextStation ? <p className="flex flex-wrap items-baseline gap-x-1.5 leading-6">
+            {message.nextStation ? <p className={`flex flex-wrap items-baseline gap-x-1.5 ${compact ? "leading-5" : "leading-6"}`}>
               <span className="text-xs text-muted-foreground">{message.fa ? "هشدار بعدی · " : "Next alert · "}</span>
-              <strong className="break-words text-base font-bold">{message.nextStation}</strong>
+              <strong className={`break-words font-bold ${compact ? "text-sm [overflow-wrap:anywhere]" : "text-base"}`}>{message.nextStation}</strong>
             </p> : <p className={`break-words ${waiting ? "text-sm font-medium" : "text-xs"} leading-5`}>{message.body}</p>}
           </div>
           {message.nextAlertAt !== undefined && <NextAlertEstimate key={message.nextAlertAt} at={message.nextAlertAt} fa={message.fa} />}
@@ -316,7 +324,7 @@ export function RidePlayer() {
         <RidePermissionGuide fa={message.fa} />
       </div>}
       {!message.finished && access !== "asking" && <div role="status" data-testid="ride-delivery-guidance" data-emphasized={highlighted}
-        className={`flex items-start gap-1.5 border-t border-border px-3 text-[11px] leading-4 sm:px-4 sm:text-xs sm:leading-5 ${highlighted ? "bg-primary-wash py-2 text-foreground" : "bg-muted/35 py-1.5 text-muted-foreground"}`}>
+        className={`flex items-start gap-1.5 border-t border-border px-3 text-[11px] leading-4 sm:px-4 sm:text-xs sm:leading-5 ${highlighted ? "bg-primary-wash text-foreground" : "bg-muted/35 text-muted-foreground"} ${compact ? "py-0.5" : highlighted ? "py-2" : "py-1.5"}`}>
         <AccessIcon aria-hidden="true" className={`mt-0.5 size-3.5 shrink-0 ${highlighted ? "text-primary" : ""}`} />
         <p className="min-w-0">{accessText}{access === "online" && <>{" "}<span className={highlighted ? "font-bold" : undefined}>{STRINGS[message.fa ? "fa" : "en"].rideOnlineSound}</span></>}</p>
       </div>}
