@@ -1,23 +1,21 @@
-name: Verify corrected GA4 first paint and real network
+name: Isolated real notification verification
 on:
   push:
     branches: [test/ga4-release-network-84dc3d6]
 permissions:
   contents: read
 jobs:
-  protected-first-paint:
-    name: protected first-paint repeat with and without external CSS
+  notification:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       BASE_URL: https://metto-b0hihz7s6-ali-outsider.vercel.app
     steps:
-      - name: Checkout corrected clean release candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: 29d918481eb412e1d6454417a68e020eefa211a2
           persist-credentials: false
-      - name: Verify exact clean release candidate
+      - name: Verify exact clean commit and tree
         run: |
           test "$(git rev-parse HEAD)" = "29d918481eb412e1d6454417a68e020eefa211a2"
           test "$(git rev-parse HEAD^{tree})" = "1b01c65109c970f8ca478c68a8c24b5246923193"
@@ -26,54 +24,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - name: Install locked deps and matching Chromium
-        run: |
+      - run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
-      - name: Require both real SSR layout cases six times
+      - name: Repeat actual scheduler-failure notification with fresh processes
         env:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: pnpm exec playwright test tests/analytics-consent.spec.ts --grep "first-paint consent layout" --repeat-each=6
-  ga4-release-network:
-    name: exact corrected candidate real-Google gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      NEXT_PUBLIC_GA4_MEASUREMENT_ID: ""
-      NEXT_PUBLIC_GA4_TEST_MEASUREMENT_ID: G-TFKXRJM9VT
-      NEXT_PUBLIC_GA4_PRIVACY_READY: "true"
-      NEXT_TELEMETRY_DISABLED: "1"
-      BASE_URL: http://127.0.0.1:3000
-    steps:
-      - name: Checkout corrected clean release candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 29d918481eb412e1d6454417a68e020eefa211a2
-          persist-credentials: false
-      - name: Verify exact clean release candidate
-        run: |
-          test "$(git rev-parse HEAD)" = "29d918481eb412e1d6454417a68e020eefa211a2"
-          test "$(git rev-parse HEAD^{tree})" = "1b01c65109c970f8ca478c68a8c24b5246923193"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install locked deps and matching Chromium
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium
-      - name: Build only the synthetic test stream
-        run: pnpm build
-      - name: Mandatory real-network gate
         run: |
           set -euo pipefail
-          pnpm start --hostname 127.0.0.1 > /tmp/metto-ga4-release-ci.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          for attempt in {1..60}; do
-            if curl -fsS -o /dev/null "$BASE_URL/route"; then break; fi
-            sleep 1
+          for attempt in 1 2 3; do
+            echo "Fresh browser process attempt $attempt"
+            pnpm exec playwright test tests/ride-push.spec.ts --grep 'scheduler failure leaves the local alert active'
           done
-          curl -fsS -o /dev/null "$BASE_URL/route"
-          pnpm exec playwright test --config playwright.ga4.config.ts
