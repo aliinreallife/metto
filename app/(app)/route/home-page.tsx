@@ -1,5 +1,7 @@
 "use client";
 
+import { PrivacyLink } from "@/components/privacy-link";
+
 import { viewDocumentTitle } from "@/lib/seo-metadata";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -435,7 +437,7 @@ export function HomePage() {
         >
           {t.supportLink}
         </TabLink>
-        <a href="/privacy" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t.privacyLink}</a>
+        <PrivacyLink className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t.privacyLink}</PrivacyLink>
       </div>
     </div>
   );

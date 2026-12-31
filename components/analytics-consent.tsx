@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
+import { PrivacyLink } from "./privacy-link";
 import { ShieldCheck } from "lucide-react";
 import { Analytics } from "@vercel/analytics/next";
 import { useMetro } from "@/app/providers";
@@ -86,7 +86,7 @@ export function AnalyticsConsent() {
             <h2 id="metto-analytics-heading" ref={heading} tabIndex={-1} className="text-base font-semibold">{t.analyticsTitle}</h2>
           </div>
           <p className="text-xs leading-5 text-muted-foreground">{t.analyticsDescription}{" "}
-            <Link prefetch={false} href="/privacy" className={"font-medium text-primary underline underline-offset-2 " + focus}>{t.privacyLink}</Link>
+            <PrivacyLink className={"font-medium text-primary underline underline-offset-2 " + focus}>{t.privacyLink}</PrivacyLink>
           </p>
           {choice !== null && choice !== undefined && <p role="status" className="text-xs leading-5">{choice === "granted" ? t.analyticsEnabled : t.analyticsDisabled}</p>}
         </div>
