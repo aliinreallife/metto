@@ -97,6 +97,34 @@ test("ending a ride removes local instructions and cancels the same schedule", a
 
 for (const fail of [false, true]) {
   test(fail ? "scheduler failure leaves the local alert active" : "a scheduled ride still alerts in a tunnel", async ({ page, context }) => {
+    // Observe the actual native API, not a mock. On failure report only
+    // synthetic diagnostic stages/error categories (no push/route payload).
+    await page.addInitScript(() => {
+      const stages: string[] = [];
+      Reflect.set(window, "__rideNotifyStages", stages);
+      const nativeRegistration = ServiceWorkerContainer.prototype.getRegistration;
+      ServiceWorkerContainer.prototype.getRegistration = async function (...args) {
+        try {
+          const reg = await nativeRegistration.apply(this, args);
+          stages.push("getRegistration:" + (reg?.active ? "active" : reg ? "inactive" : "missing"));
+          return reg;
+        } catch (error) {
+          stages.push("getRegistration:error:" + (error instanceof Error ? error.name : "unknown"));
+          throw error;
+        }
+      };
+      const nativeShow = ServiceWorkerRegistration.prototype.showNotification;
+      ServiceWorkerRegistration.prototype.showNotification = async function (...args) {
+        stages.push("showNotification:called");
+        try {
+          await nativeShow.apply(this, args);
+          stages.push("showNotification:resolved");
+        } catch (error) {
+          stages.push("showNotification:error:" + (error instanceof Error ? error.name : "unknown"));
+          throw error;
+        }
+      };
+    });
     await page.clock.install();
     if (fail) {
       const choice = await openDemo(page, true);
@@ -106,7 +134,22 @@ for (const fail of [false, true]) {
     await context.setOffline(true);
     await page.clock.fastForward(10500);
     await expect(page.getByTestId("ride-status")).toContainText("Tajrish");
-    await expect.poll(() => notifications(page)).toEqual(["Test · Destination · Tajrish"]);
+    try {
+      await expect.poll(() => notifications(page)).toEqual(["Test · Destination · Tajrish"]);
+    } catch (error) {
+      console.log("Synthetic ride notification diagnostic:", await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+        return {
+          permission: Notification.permission,
+          visibility: document.visibilityState,
+          controller: Boolean(navigator.serviceWorker.controller),
+          active: Boolean(reg?.active),
+          stages: Reflect.get(window, "__rideNotifyStages"),
+          activeNotificationCount: await reg?.getNotifications({ tag: "metto-ride" }).then(n => n.length, () => -1),
+        };
+      }).catch(() => ({ diagnosticUnavailable: true })));
+      throw error;
+    }
   });
 }
 

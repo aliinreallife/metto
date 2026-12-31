@@ -71,9 +71,13 @@ export function AnalyticsConsent() {
   // a consent strip inserted after hydration. The footer settings button
   // remains available, and an undecided visitor is still never tracked.
   const directLandingAnchor = pathname === "/" && typeof window !== "undefined" && window.location.hash.length > 1;
-  const visible = (choice === null && !directLandingAnchor) || opened;
+  // Keep the same initial markup on the server and during hydration.
+  // Returning choices/hash navigation are hidden by the pre-paint hint;
+  // the resolved client choice then controls visibility normally.
+  const initial = choice === undefined && !opened;
+  const visible = initial || (choice === null && !directLandingAnchor) || opened;
   return <>
-    {visible && <section data-testid="analytics-consent"
+    {visible && <section data-testid="analytics-consent" data-analytics-initial={initial ? "" : undefined}
       aria-labelledby="metto-analytics-heading" lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}
       onKeyDown={event => { if (opened && choice !== null && event.key === "Escape") close(); }}
       className="shrink-0 border-b border-border bg-card px-4 py-2 text-foreground">

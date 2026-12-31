@@ -34,3 +34,25 @@ test("analytics choice defaults off and can be changed offline without affecting
   await expect(page.locator("#metto-ga4-tag")).toHaveCount(0);
   expect(attempted).toHaveLength(0);
 });
+
+// Hold hydration off altogether: the initial layout must already contain
+// the choice on a cold visit, but not for a returning visitor.
+test.describe("first-paint consent layout", () => {
+  test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  test("SSR displays the choice before hydration and hides it for a stored decision", async ({ page, context }) => {
+    await context.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, route => route.abort());
+    const attempted: string[] = [];
+    await context.route(google, route => { attempted.push(route.request().url()); return route.abort(); });
+    await page.goto("/route", { waitUntil: "domcontentloaded" });
+    const strip = page.getByTestId("analytics-consent");
+    await expect(strip).toHaveAttribute("data-analytics-initial", "");
+    await expect(strip).toBeVisible();
+    await expect(page.getByTestId("analytics-accept")).toBeVisible();
+    await expect(page.getByTestId("analytics-decline")).toBeVisible();
+    await page.evaluate(key => localStorage.setItem(key, "denied"), choiceKey);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(strip).toHaveAttribute("data-analytics-initial", "");
+    await expect(strip).toBeHidden();
+    expect(attempted).toHaveLength(0);
+  });
+});

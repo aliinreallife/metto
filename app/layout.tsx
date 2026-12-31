@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AnalyticsConsent } from "@/components/analytics-consent";
+import { ANALYTICS_CHOICE_KEY } from "@/lib/analytics";
 import { Vazirmatn } from "next/font/google";
 import { MetroProvider } from "./providers";
 import { SerwistProvider } from "./serwist";
@@ -174,9 +175,15 @@ export default function RootLayout({
     <html
       lang="fa"
       dir="rtl"
+      suppressHydrationWarning
       className={`${vazirmatn.variable} bg-background`}
     >
       <head>
+        {/* The initial strip is server-rendered so it cannot move the page
+            after hydration. Resolve only display (never consent or tracking)
+            before first paint for returning visitors and landing anchors. */}
+        <script dangerouslySetInnerHTML={{ __html: `(()=>{let choice;try{choice=localStorage.getItem(${JSON.stringify(ANALYTICS_CHOICE_KEY)})}catch{}if(choice==="granted"||choice==="denied"||(location.pathname==="/"&&location.hash.length>1))document.documentElement.setAttribute("data-hide-initial-analytics","");})()` }} />
+        <noscript><style>{'[data-analytics-initial]{display:none!important}'}</style></noscript>
         <script
           id="website-json-ld"
           type="application/ld+json"

@@ -1,4 +1,3 @@
-import { CONNECTIVITY_LAST_ONLINE_KEY } from "../lib/offline/connectivity-store";
 import { expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { deploymentCityCounts, pickCityStation } from "./helpers/city-stations";
@@ -214,6 +213,9 @@ test("Mashhad source amenities are visible and remain explicitly unverified", as
 });
 
 test("WebMCP stays available with city-aware tools across city changes", async ({ page }) => {
+  // This case is specifically online SPA navigation; answer the probe
+  // deterministically, but leave the router, document and MCP code real.
+  await page.route("**/api/connectivity", route => route.fulfill({ status: 204 }));
   await page.addInitScript(() => {
     // Cached city documents trigger full navigation, which hides stale registrations.
     Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
@@ -244,14 +246,46 @@ test("WebMCP stays available with city-aware tools across city changes", async (
   await expect.poll(names).toEqual(expected);
   // navigateLocalFirst intentionally replaces the document while checking
   // reachability. This test exercises online, same-document registration.
-  await expect.poll(() => page.evaluate(key => sessionStorage.getItem(key),
-    CONNECTIVITY_LAST_ONLINE_KEY)).toBeTruthy();
+  const cityPicker = page.getByRole("combobox", { name: "Choose city" });
+  await expect(cityPicker).toHaveAttribute("data-connectivity", "online");
   const originalDocument = await page.evaluateHandle(() => document);
   for (const city of ["Mashhad", "Tehran"]) {
-    await page.getByRole("combobox", { name: "Choose city" }).click();
+    await expect(cityPicker).toHaveAttribute("data-connectivity", "online");
+    await cityPicker.click();
+    await expect(cityPicker).toHaveAttribute("data-connectivity", "online");
     await page.getByRole("option", { name: city, exact: true }).click();
     await expect(page).toHaveURL(city === "Mashhad" ? /\/mashhad\/route\b/ : /\/tehran\/route\b/);
     await expect.poll(names).toEqual(expected);
     expect(await originalDocument.evaluate(doc => doc === document)).toBe(true);
   }
+});
+
+// A foreground resync may make a previously verified connection checking
+// again. The full-document fallback is intentional and separately covered.
+test("city switch while reachability is checking uses document fallback", async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, "serviceWorker"));
+  let holdProbe = false;
+  let releaseProbe!: () => void;
+  const held = new Promise<void>(resolve => { releaseProbe = resolve; });
+  await page.route("**/api/connectivity", async route => {
+    if (holdProbe) await held;
+    await route.fulfill({ status: 204 }).catch(() => {});
+  });
+  try {
+    await page.goto("/route?lang=en");
+    const picker = page.getByRole("combobox", { name: "Choose city" });
+    await expect(picker).toHaveAttribute("data-connectivity", "online");
+    holdProbe = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+    await expect(picker).toHaveAttribute("data-connectivity", "checking");
+    await picker.click();
+    const request = page.waitForRequest(req => req.isNavigationRequest() && req.frame() === page.mainFrame() &&
+      new URL(req.url()).pathname === "/mashhad/route");
+    await page.getByRole("option", { name: "Mashhad", exact: true }).click();
+    await request;
+    holdProbe = false;
+    releaseProbe();
+    await expect(page).toHaveURL(/\/mashhad\/route/);
+    await expect(page.getByTestId("city-path-preview")).toBeVisible();
+  } finally { releaseProbe(); }
 });
