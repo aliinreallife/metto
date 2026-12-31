@@ -96,7 +96,7 @@ export function IsfahanJourney({ plannedAt, stationIds, arriveBy = false, onEdit
     }
     return <div data-testid="isfahan-no-service"><NoServiceCard lang={path.lang}
       stationName={path.name(from)} reachableUntil="" isOrigin onPlanAnotherTime={onEditTime}
-      firstTrainAtMs={firstTrainAtMs} onFirstTrain={onFirstTrain} /></div>;
+      firstTrainAtMs={firstTrainAtMs} onFirstTrain={onFirstTrain} boardingAction={path.boardingAction} /></div>;
   }
   const closed = selection.serviceId === "friday" ? isfahanServiceData.release.fridayNoBoardingStationIds : [];
   return <div data-testid="isfahan-times" className="flex flex-col gap-3 md:gap-4">

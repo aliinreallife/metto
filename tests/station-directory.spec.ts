@@ -116,6 +116,8 @@ test("station directory renders progressively but searches the full catalog", as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/stations?lang=en");
   const cards = page.getByTestId("station-card");
+  // English proves the client hydrated before exercising the observer.
+  await expect(page.getByLabel(/Search stations/)).toBeVisible();
   await expect(cards).toHaveCount(24);
   await cards.last().scrollIntoViewIfNeeded();
   await expect.poll(() => cards.count()).toBeGreaterThan(24);

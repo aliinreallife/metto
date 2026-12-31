@@ -475,6 +475,29 @@ export function findTripDetailed(
   return { status: "found", trip: bestResult };
 }
 
+/** Latest compatible departure in an inclusive service-minute window.
+ * Boarding is not an earliest-arrival search: a later express train must
+ * never replace a train that has already left.
+ */
+export function findRecentBoardingTrip(
+  fromId: string, toId: string, line: number,
+  earliestMinute: number, latestMinute: number, dayType: DayType,
+): TripResult | null {
+  const rides = ridesBetween(line, dayType, normId(fromId), normId(toId));
+  let best: Ride | undefined;
+  for (const ride of rides ?? []) {
+    if (ride.departMin < earliestMinute || ride.departMin > latestMinute || ride.arriveMin <= ride.departMin) continue;
+    if (!best || ride.departMin > best.departMin ||
+        (ride.departMin === best.departMin && ride.arriveMin < best.arriveMin)) best = ride;
+  }
+  return best ? {
+    train: best.train,
+    departTime: best.train.stops[best.fromIdx].time,
+    arriveTime: best.train.stops[best.toIdx].time,
+    travelMinutes: best.arriveMin - best.departMin,
+  } : null;
+}
+
 /**
  * Reverse timetable lookup for one ride leg (specific line/from/to/dayType).
  * Mirror of findTripDetailed over arrivals instead of departures:

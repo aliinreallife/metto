@@ -105,7 +105,7 @@ export function TabrizJourney({ plannedAt, stationIds, arriveBy = false,
       <NoServiceCard lang={path.lang}
         stationName={path.name(from)} reachableUntil="" isOrigin
         onPlanAnotherTime={onEditTime}
-        firstTrainAtMs={firstTrainAtMs} onFirstTrain={onFirstTrain} />
+        firstTrainAtMs={firstTrainAtMs} onFirstTrain={onFirstTrain} boardingAction={path.boardingAction} />
     </div>;
   }
   return <div data-testid="tabriz-journey" className="flex flex-col gap-3 md:gap-4">

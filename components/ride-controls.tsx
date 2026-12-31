@@ -5,8 +5,10 @@ import { BellRing, Smartphone, Wifi, X } from "lucide-react";
 import { isAndroidTwaSync } from "@/lib/twa";
 import { cn } from "@/lib/utils";
 import { STRINGS, type Lang } from "@/lib/i18n";
+import { trackAnalytics } from "@/lib/analytics";
 import { androidRideUrl, type RidePlan, type StopAlert } from "@/lib/ride-alerts";
 import { pushOption, type PushOption } from "@/lib/ride-push/browser";
+import { confirmRidePlan } from "@/lib/ride-stops";
 import { notificationAccess, RidePermissionGuide } from "./ride-permission-guide";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -118,9 +120,13 @@ function RidePrompt({ plan, initialNative, onCancel, onConfirm }: {
   );
 }
 
-export function RideControls({ lang, stops, demo = false, previewApk = false }: { lang: Lang; stops: StopAlert[]; demo?: boolean; previewApk?: boolean }) {
+export function RideControls({ lang, stops, resolveStops, demo = false, previewApk = false }: {
+  lang: Lang; stops: StopAlert[]; resolveStops?: (atMs: number) => StopAlert[]; demo?: boolean; previewApk?: boolean;
+}) {
   const fa = lang === "fa";
   const [choice, setChoice] = useState<RidePlan | null>(null);
+  const boardedAt = useRef(0);
+  const [unavailable, setUnavailable] = useState(false);
   const [state, setState] = useState<string>();
   const eligible = stops.length > 0;
   useEffect(() => {
@@ -131,13 +137,17 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
     window.dispatchEvent(new Event("metto:prepare-ride"));
     return () => window.removeEventListener("metto:ride-state", sync);
   }, [eligible]);
-  if (!eligible || state === "on") return null;
+  if ((!eligible && !choice && !unavailable) || state === "on") return null;
 
   function confirm(native: boolean, option?: PushOption) {
     if (!choice) return;
     setChoice(null);
-    if (native) window.location.href = androidRideUrl(choice, previewApk);
-    else window.dispatchEvent(new CustomEvent("metto:ride", { detail: { plan: choice, option } }));
+    const confirmed = confirmRidePlan(choice, (Date.now() - boardedAt.current) / 1000);
+    if (!confirmed) { setUnavailable(true); return; }
+    const { plan, countBoarded } = confirmed;
+    if (countBoarded) trackAnalytics("boarded");
+    if (native) window.location.href = androidRideUrl(plan, previewApk);
+    else window.dispatchEvent(new CustomEvent("metto:ride", { detail: { plan, option } }));
   }
 
   const twa = !!choice && isAndroidTwaSync();
@@ -152,9 +162,19 @@ export function RideControls({ lang, stops, demo = false, previewApk = false }: 
         </button>
       ))}
     </div> : <button type="button" aria-haspopup="dialog" disabled={state !== "off"} className={cn(primary, "gap-1.5 whitespace-nowrap px-3.5 max-[359px]:px-2.5")}
-      onClick={() => setChoice({ stops, lang })}>
+      onClick={() => {
+        const at = Date.now();
+        const current = resolveStops ? resolveStops(at) : stops;
+        setUnavailable(!current.length);
+        if (!current.length) return;
+        boardedAt.current = at;
+        setChoice({ stops: current, lang });
+      }}>
       <BellRing className="size-4" aria-hidden="true" />{fa ? "سوار شدم" : "On board"}
     </button>}
+    {unavailable && <p role="status" className="mt-1 max-w-40 text-xs text-muted-foreground">
+      {fa ? "زمان سفر قابل محاسبه نیست." : "Ride timing unavailable."}
+    </p>}
     {choice && <RidePrompt plan={choice} initialNative={twa || (previewApk && android)}
       onCancel={() => setChoice(null)} onConfirm={confirm} />}
   </div>;

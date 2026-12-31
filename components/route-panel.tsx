@@ -22,7 +22,7 @@ import { canBoardAtStation } from "@/lib/metro/selectors";
 import { STATION_MAP, type RouteResult } from "@/lib/route";
 import { getEramAvoidanceReason } from "@/lib/route-explanations";
 import { RideControls } from "@/components/ride-controls";
-import { rideStops } from "@/lib/ride-stops";
+import { rideStops, tehranBoardingStops } from "@/lib/ride-stops";
 import { passengerDirectionTerminal } from "@/lib/passenger-direction";
 import { STRINGS, persianDigits, type Lang } from "@/lib/i18n";
 import { formatTehranClock } from "@/lib/tehran-time";
@@ -51,6 +51,7 @@ export function NoServiceCard({
   onPlanAnotherTime,
   firstTrainAtMs,
   onFirstTrain,
+  boardingAction,
 }: {
   lang: Lang;
   /** Last station with propagated timing (localized display name). */
@@ -62,6 +63,7 @@ export function NoServiceCard({
   onPlanAnotherTime: () => void;
   firstTrainAtMs?: number | null;
   onFirstTrain?: () => void;
+  boardingAction?: ReactNode;
 }) {
   const t = STRINGS[lang];
   const isFa = lang === "fa";
@@ -76,6 +78,7 @@ export function NoServiceCard({
       <h2 className="text-base font-bold md:text-lg">{t.noServiceTitle}</h2>
       <p className="max-w-sm text-sm text-muted-foreground">{body}</p>
       <div className="mt-1 flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center">
+        {boardingAction}
         {firstTrainAtMs !== null && firstTrainAtMs !== undefined && onFirstTrain && (
           <button
             type="button"
@@ -219,6 +222,7 @@ export function RoutePanel({
   const t = STRINGS[lang];
   const isFa = lang === "fa";
   const scheduleLoading = !loaded;
+  const { isHolidayDate } = useHolidayData();
   const name = (id: string) => {
     const s = STATION_MAP.get(id);
     return s ? (isFa ? s.name.fa : s.name.en) : id;
@@ -350,7 +354,8 @@ export function RoutePanel({
               lang={lang}
               showNextTrain={i === 0}
               boardingAction={i === 0 && !scheduleLoading && (
-                <RideControls lang={lang} previewApk={previewApk} stops={rideStops(route, name)} />
+                <RideControls key={route.path.join("|")} lang={lang} previewApk={previewApk} stops={rideStops(route, name)}
+                  resolveStops={at => tehranBoardingStops(route.path[0], route.path.at(-1)!, at, name, isHolidayDate)} />
               )}
               trip={route.trips[i] ?? undefined}
               isPlanned={plan !== undefined}

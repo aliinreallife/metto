@@ -18,6 +18,7 @@ import { RouteFields } from "@/components/route-fields";
 import { StationCombobox } from "@/components/station-combobox";
 import { SameStationNotice } from "@/components/same-station-notice";
 import { TravelTimeCard } from "@/components/travel-time-card";
+import { trackAnalytics } from "@/lib/analytics";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { useMetro } from "@/app/providers";
 import { TabLink } from "@/app/nav";
@@ -62,6 +63,7 @@ import type { WalkingRoute } from "@/lib/walking/route";
 // including the URL update and the bottom tabs, until the chunk resolves.
 const loading = () => null;
 const StationDetail = dynamic(() => import("@/components/station-detail").then(m => m.StationDetail), { loading });
+const LastTrainRide = dynamic(() => import("@/components/last-train-ride").then(m => m.LastTrainRide), { loading });
 const RideDemo = dynamic(() => import("@/components/ride-controls").then(m => m.RideDemo), { loading });
 const RatePromptHost = dynamic(() => import("@/components/rate-prompt").then(m => m.RatePromptHost), { loading });
 const RouteActions = dynamic(() => import("@/components/route-actions").then(m => m.RouteActions), { loading });
@@ -313,6 +315,7 @@ export function HomePage() {
       if (lastCountedRouteKey.current === key) return;
       lastCountedRouteKey.current = key;
       recordRouteSuccess(new Date());
+      trackAnalytics("route_planned");
     } catch {
       // Never break route planning.
     }
@@ -752,6 +755,9 @@ function RouteView({
             <NoServiceCard
               lang={lang}
               stationName={stationDisplayName(route.reachableUntilStationId)}
+              boardingAction={timeMode === "now" && originId && destId && (
+                <LastTrainRide key={originId + "|" + destId} from={originId} to={destId} lang={lang} nowMs={nowMs} previewApk={previewApk} />
+              )}
               reachableUntil={route.reachableUntil}
               isOrigin={route.reachableUntilStationId === originId}
               onPlanAnotherTime={expandTimeCard}

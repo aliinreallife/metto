@@ -309,7 +309,11 @@ test.describe("a11y quick wins", () => {
 
     // Pick a station as the location so the amenity filter renders.
     const trigger = page.getByRole("main").locator('button[aria-haspopup="listbox"]').first();
+    // SSR markup can be visible before the interactive picker hydrates.
+    // The actual first enabled click must open it and focus the search.
+    await expect(trigger).toBeEnabled();
     await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
     const searchInput = page.locator('input[role="combobox"]');
     await expect(searchInput).toBeFocused();
     await searchInput.fill("تجریش");

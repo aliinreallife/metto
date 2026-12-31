@@ -23,8 +23,15 @@ def wait_for(check, timeout=20):
 
 
 def start_button():
-    shell("uiautomator", "dump", "/sdcard/ride.xml")
-    root = ET.fromstring(shell("cat", "/sdcard/ride.xml"))
+    # UIAutomator can transiently return a null root during Activity
+    # transitions even after the emulator reports boot_completed. Never
+    # parse a stale dump; retry only within wait_for's existing bound.
+    shell("rm", "-f", "/sdcard/ride.xml")
+    try:
+        shell("uiautomator", "dump", "/sdcard/ride.xml")
+        root = ET.fromstring(shell("cat", "/sdcard/ride.xml"))
+    except (subprocess.CalledProcessError, ET.ParseError):
+        return False
     for node in root.iter("node"):
         if node.get("package") == package and node.get("resource-id") == "android:id/button1":
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
