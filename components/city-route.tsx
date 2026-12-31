@@ -249,9 +249,9 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
     {!embedded && <AppSkipLink />}
     <div className="flex size-full min-h-0 flex-col">
     <Container id={embedded ? undefined : "main-content"} tabIndex={-1} data-testid="city-path-preview"
-      className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 p-4 md:items-center md:p-8 lg:p-10"
+      className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain scroll-pb-8 items-center p-4 md:p-8 lg:p-10"
       lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}>
-      <div className="flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
+      <div data-testid="route-content-column" className="mx-auto flex w-full max-w-xl flex-col gap-4 pb-8 md:max-w-2xl md:gap-5 md:pb-0">
         <h1 className="sr-only">{getCityMeta(city)!.name[lang]} · {t.findRoute}</h1>
         {!embedded && <button type="button" className={control} onClick={() => {
           const next = lang === "fa" ? "en" : "fa"; setSelectedLang(next); setLang(next);
