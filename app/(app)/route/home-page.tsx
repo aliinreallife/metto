@@ -19,7 +19,6 @@ import { StationCombobox } from "@/components/station-combobox";
 import { SameStationNotice } from "@/components/same-station-notice";
 import { TravelTimeCard } from "@/components/travel-time-card";
 import { trackAnalytics } from "@/lib/analytics";
-import { AnalyticsSettingsButton } from "@/components/analytics-consent";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { useMetro } from "@/app/providers";
 import { TabLink } from "@/app/nav";
@@ -436,6 +435,7 @@ export function HomePage() {
         >
           {t.supportLink}
         </TabLink>
+        <a href="/privacy" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t.privacyLink}</a>
       </div>
     </div>
   );
@@ -821,7 +821,6 @@ function RouteView({
           </p>
         )}
 
-        <div className="flex justify-center"><AnalyticsSettingsButton textOnly /></div>
 
       </div>
     </div>

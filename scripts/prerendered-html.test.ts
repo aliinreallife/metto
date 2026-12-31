@@ -47,7 +47,7 @@ describe("prerendered HTML layout support", () => {
 
     expect(shouldPrecacheAppHtml("_not-found.html")).toBe(false);
     expect(shouldPrecacheAppHtml("_global-error.html")).toBe(false);
-    expect(shouldPrecacheAppHtml("privacy.html")).toBe(false);
+    expect(shouldPrecacheAppHtml("privacy.html")).toBe(true);
     expect(shouldPrecacheAppHtml("rate.html")).toBe(false);
     expect(shouldPrecacheAppHtml("tehran/route.html")).toBe(false);
     expect(shouldPrecacheAppHtml("tehran/map.html")).toBe(false);
@@ -86,7 +86,7 @@ describe("prerendered HTML layout support", () => {
     expect(found.files).toHaveLength(8);
 
     const entries = adapterPrecacheEntries(dist);
-    expect(entries.map((e) => e.url)).toEqual(["/", "/isfahan/stations", "/route", "/tehran"]);
+    expect(entries.map((e) => e.url)).toEqual(["/", "/isfahan/stations", "/privacy", "/route", "/tehran"]);
     for (const entry of entries) {
       expect(entry.revision).toMatch(/^[a-f0-9]{32}$/);
     }

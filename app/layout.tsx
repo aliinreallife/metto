@@ -182,7 +182,7 @@ export default function RootLayout({
         {/* Critical first-paint display rule, delivered with the HTML so a
             missing/stale external stylesheet cannot expose a dismissed strip.
             It only affects prehydration markup, never the actual choice. */}
-        <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}'}</style>
+        <style id="metto-analytics-critical-style">{'html[data-hide-initial-analytics] [data-analytics-initial]{display:none!important}.analytics-consent-card{position:fixed}'}</style>
         {/* The initial card is server-rendered so it cannot move the page
             after hydration. Resolve only display (never consent or tracking)
             before first paint for returning visitors and landing anchors. */}

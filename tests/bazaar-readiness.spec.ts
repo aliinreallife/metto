@@ -147,14 +147,15 @@ test.describe("privacy page", () => {
     ).toEqual([]);
   });
 
-  test("/route footer no longer links to /privacy (page still live)", async ({ page }) => {
+  test("/route provides a discreet privacy link without analytics settings", async ({ page }) => {
     await page.goto("/route", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#origin-combobox")).toBeVisible({
       timeout: 15_000,
     });
     await expect(
-      page.locator("footer").getByRole("link", { name: "حریم خصوصی" }),
-    ).toHaveCount(0);
+      page.locator("a[href=\"/privacy\"]:not([data-testid=analytics-consent] a):visible"),
+    ).toHaveCount(1);
+    await expect(page.getByTestId("analytics-settings")).toHaveCount(0);
     await expect(page.getByTestId("analytics-consent").getByRole("link", { name: "حریم خصوصی" })).toBeVisible();
 
     // The page itself stays reachable directly.
@@ -164,12 +165,13 @@ test.describe("privacy page", () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test("landing footer no longer links to /privacy", async ({ page }) => {
+  test("landing footer links to privacy, not analytics settings", async ({ page }) => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#hero h1")).toBeVisible({ timeout: 15_000 });
     await expect(
       page.locator("footer").getByRole("link", { name: "حریم خصوصی" }),
-    ).toHaveCount(0);
+    ).toHaveCount(1);
+    await expect(page.getByTestId("analytics-settings")).toHaveCount(0);
     await expect(page.getByTestId("analytics-consent").getByRole("link", { name: "حریم خصوصی" })).toBeVisible();
   });
 });

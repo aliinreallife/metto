@@ -21,7 +21,6 @@ import { RideControls } from "@/components/ride-controls";
 import { publishedBoardingStops } from "@/lib/ride-stops";
 import { RouteActions } from "@/components/route-actions";
 import { trackAnalytics } from "@/lib/analytics";
-import { AnalyticsSettingsButton } from "@/components/analytics-consent";
 import { recordRouteSuccess } from "@/lib/app-rating";
 import { PathRoutePanel, PastTimeNotice, SameStationNotice, WalkSuggestCard } from "@/components/route-panel";
 import { getCurrentPositionTolerant, classifyGeoError, type GeoErrorKind } from "@/lib/geolocation";
@@ -322,7 +321,6 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
           {(!reviewOnly || hasTimetable) && <div className="mt-3"><RouteActions origin={{ name: byId.get(from)!.names, location: byId.get(from)!.location }} lang={lang} /></div>}
         </section>}
         {city === "mashhad" && <TimetableHelpNotice lang={lang} />}
-        <div className="flex justify-center"><AnalyticsSettingsButton textOnly /></div>
       </div>
     </Container>
     {embedded && hasTimetable && <footer role="contentinfo" className="hidden flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-card/90 px-4 py-2 backdrop-blur md:flex">
@@ -341,6 +339,7 @@ export function CityRoute({ city, initialFrom: fromProp, initialTo: toProp, init
         <span className="sr-only"> ({t.opensInNewTab})</span>
       </a>
       <Link prefetch={false} href="/#donate" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground">{t.supportLink}</Link>
+      <a href="/privacy" className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">{t.privacyLink}</a>
     </footer>}
     </div>
   </>;

@@ -192,8 +192,17 @@ test.describe("isolated test-stream network", () => {
     expect(allowedCollections).toBeGreaterThan(0);
     expect(acceptedResponses.every(status => status >= 200 && status < 300)).toBe(true);
 
+    // The standalone privacy page is the only settings entry point. A new
+    // document may load the single tag again, and record one privacy view.
+    await page.goto("/privacy", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#metto-ga4-tag")).toHaveCount(1);
+    await expect.poll(() => count("page_view"), { timeout: 30_000 }).toBe(3);
+    expect(events.filter(hit => hit.get("en") === "page_view").map(hit => hit.get("dl"))).toEqual([
+      "https://metto.ir/route", "https://metto.ir/map", "https://metto.ir/privacy",
+    ]);
+    await expect.poll(() => allowedCollections - acceptedResponses.length, { timeout: 30_000 }).toBe(0);
     // Withdraw, then navigate and ensure no new measurement requests/cookies.
-    await page.getByTestId("analytics-settings").first().click();
+    await page.getByTestId("analytics-settings").click();
     await page.getByTestId("analytics-decline").click();
     consent = false;
     const before = requests.length;
@@ -202,7 +211,7 @@ test.describe("isolated test-stream network", () => {
     expect(requests).toHaveLength(before);
     expect((await context.cookies()).filter(c => /^_ga(?:_|$)/.test(c.name))).toHaveLength(0);
     expect(unsafe).toEqual([]);
-    expect(count("page_view")).toBe(2);
+    expect(count("page_view")).toBe(3);
     expect(count("route_planned")).toBe(1);
     expect(count("boarded")).toBe(1);
     expect(count("alert_shown")).toBe(1);

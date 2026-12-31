@@ -65,7 +65,7 @@ export function shouldPrecacheAppHtml(relPath) {
   const posix = relPath.replace(/\\/g, "/");
   if (posix === "_not-found.html" || posix.endsWith("/_not-found.html")) return false;
   if (posix.startsWith("_global-error")) return false;
-  if (posix === "privacy.html" || posix === "rate.html") return false;
+  if (posix === "rate.html") return false;
   // Station and line guides are cached on visit (`metto-guides-*`), never bulk precached.
   if (/^[^/]+\/(stations|lines)\/[^/]+\.html$/.test(posix)) return false;
   // Tehran tab aliases reuse canonical root tab precache entries offline.

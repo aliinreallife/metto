@@ -82,8 +82,7 @@ export default serwist({
     ".next/server/app/tehran/map.html",
     ".next/server/app/tehran/stations.html",
     ".next/server/app/tehran/nearby.html",
-    // Secondary pages not required for offline transit routing/navigation.
-    ".next/server/app/privacy.html",
+    // Privacy controls remain available offline; only feedback is excluded.
     ".next/server/app/rate.html",
     // Non-app public files (social previews, crawler specs, placeholders).
     "public/timetable.worker.js", // versioned explicitly below, even if public JS globs change
