@@ -10,6 +10,8 @@ test("analytics choice defaults off and can be changed offline without affecting
   await page.clock.setFixedTime(new Date("2026-12-20T07:30:00Z"));
   await page.goto("/route?from=tajrish&to=imam-khomeini", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("analytics-consent")).toBeVisible();
+  await expect(page.locator("header").getByTestId("analytics-settings")).toHaveCount(0);
+  await expect(page.getByTestId("analytics-settings")).toBeVisible();
   await expect(page.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await expect(page.locator("#metto-ga4-tag")).toHaveCount(0);
   expect(attempted).toHaveLength(0);

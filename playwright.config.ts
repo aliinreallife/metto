@@ -9,6 +9,10 @@ const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 // Authentication is exchanged only at the verified preview origin.
 // Never attach automation tokens to every request (including third parties).
 const hosted = !!process.env.BASE_URL;
+// Vercel injects a preview-only feedback overlay which can intercept actual
+// app controls. Its documented E2E header disables only that overlay, not
+// deployment protection. Do not add authentication or any secret here.
+const verifiedPreview = /^https:\/\/metto-[a-z0-9]+-ali-outsider\.vercel\.app\/?$/.test(process.env.BASE_URL ?? "");
 
 export default defineConfig({
   testDir: "./tests",
@@ -33,6 +37,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL ?? "http://127.0.0.1:3000",
     storageState: "playwright/.auth/state.json",
+    ...(verifiedPreview ? { extraHTTPHeaders: { "x-vercel-skip-toolbar": "1" } } : {}),
     // Failure forensics: a screenshot shows WHAT html arrived (SSO login
     // vs error page vs app), a trace shows WHY (console + network). Kept
     // only for failures; green runs store nothing.
