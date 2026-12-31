@@ -271,23 +271,13 @@
 }
 
 
-/* A non-modal floating card: no layout space or padding changes. Keep
-   navigation accessible and respect the measured mobile footer/safe area. */
-.analytics-consent-card {
-  position: fixed;
-  z-index: 30;
-  inset-inline-end: max(0.75rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-  max-height: 45dvh;
-  width: min(25rem, calc(100% - 1.5rem));
-}
-@media (min-width: 768px) {
-  body:has([data-app-main]) .analytics-consent-card {
-    bottom: max(2.75rem, env(safe-area-inset-bottom, 0px));
-  }
+/* Only the app shell's measured footer clearance is shared CSS; the
+   optional card's static placement belongs to its own component. */
+body:has([data-app-main]) .analytics-consent-card {
+  --consent-bottom: max(2.75rem, env(safe-area-inset-bottom, 0px));
 }
 @media (max-width: 767px) {
   body:has([data-app-main]) .analytics-consent-card {
-    bottom: calc(0.5rem + var(--app-bottom-inset, calc(88px + env(safe-area-inset-bottom, 0px))));
+    --consent-bottom: calc(0.5rem + var(--app-bottom-inset, calc(88px + env(safe-area-inset-bottom, 0px))));
   }
 }

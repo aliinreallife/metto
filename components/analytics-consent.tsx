@@ -79,6 +79,12 @@ export function AnalyticsConsent() {
     {visible && <section data-testid="analytics-consent" data-analytics-initial={initial ? "" : undefined}
       aria-labelledby="metto-analytics-heading" lang={lang} dir={lang === "fa" ? "rtl" : "ltr"}
       onKeyDown={event => { if (opened && choice !== null && event.key === "Escape") close(); }}
+      style={{
+        position: "fixed", zIndex: 30,
+        insetInlineEnd: "max(.75rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))",
+        bottom: "var(--consent-bottom, max(.75rem, env(safe-area-inset-bottom, 0px)))",
+        maxHeight: "45dvh", width: "min(25rem, calc(100% - 1.5rem))",
+      }}
       className="analytics-consent-card overflow-y-auto rounded-xl border border-border bg-card p-3 text-foreground shadow-lg">
       <div className="flex flex-col gap-2">
         <div className="min-w-0">
