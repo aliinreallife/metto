@@ -124,3 +124,36 @@ it("isolates protected feature preview signing keys and rejects production keys 
   expect(second.configured()).toBe(true);
   expect((await second.signingKeys()).publicKey).not.toBe(firstKeys.publicKey);
 });
+
+it("isolates two simultaneous riders, rejects ride-ID replacement, and cancels only the selected ride", async () => {
+  const otherId = "b1822b7c-a830-4eb4-99aa-2668190d31a5";
+  const otherSubscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/isolated-second-fixture",
+    keys: { auth: "C".repeat(22), p256dh: "B" + "C".repeat(86) },
+  };
+  const a = { ...plan, events: [
+    { index: 0, inSeconds: 10, validFor: 120 },
+    { index: 1, inSeconds: 30, validFor: 120 },
+  ] };
+  batch.mockImplementation(async (_topic, jobs) => jobs.map(() => ({ status: "sent" })));
+  expect(await schedule(a)).toBe(true);
+  const b = { ...plan, id: otherId, subscription: otherSubscription };
+  expect(await schedule(b)).toBe(true);
+  // Even with a valid schema, a duplicate ride ID cannot replace A's endpoint.
+  expect(await schedule({ ...a, subscription: otherSubscription })).toBe(false);
+  expect(batch).toHaveBeenCalledTimes(2);
+
+  vi.advanceTimersByTime(10_000);
+  await deliver({ id, index: 0 });
+  expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+  expect(webpush.sendNotification).toHaveBeenNthCalledWith(1, subscription,
+    JSON.stringify({ id, index: 0 }), expect.anything());
+  await cancel(id);
+  await deliver({ id: otherId, index: 0 });
+  expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
+  expect(webpush.sendNotification).toHaveBeenNthCalledWith(2, otherSubscription,
+    JSON.stringify({ id: otherId, index: 0 }), expect.anything());
+  vi.advanceTimersByTime(20_000);
+  await deliver({ id, index: 1 });
+  expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
+});

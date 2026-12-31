@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type BrowserContext } from "@playwright/test";
 import { networkSafeTest as test } from "./helpers/walking";
 
 // Playwright 1.48's legacy Chromium headless shell denies Notifications
@@ -12,13 +12,13 @@ test.use({ launchOptions: {
 
 // Exercise the shipping UI, worker and IndexedDB. Substitute the subscription
 // and scheduler so no automated browser sends a real rider a message.
-async function openDemo(page: Page, fail = false, unavailable = false) {
-  await page.addInitScript(({ fail, unavailable }) => {
+async function openDemo(page: Page, fail = false, unavailable = false, fixture = "test") {
+  await page.addInitScript(({ fail, unavailable, fixture }) => {
     localStorage.setItem("lang", "en");
     Object.defineProperty(PushManager.prototype, "subscribe", { value: async () => {
       document.documentElement.dataset.subscribed = "yes";
       return { toJSON: () => ({
-        endpoint: "https://fcm.googleapis.com/fcm/send/test",
+        endpoint: "https://fcm.googleapis.com/fcm/send/" + fixture,
         keys: { auth: "A".repeat(22), p256dh: "B" + "A".repeat(86) },
       }) };
     } });
@@ -36,7 +36,7 @@ async function openDemo(page: Page, fail = false, unavailable = false) {
       }
       return Response.json(unavailable ? { available: false } : { publicKey: "B" + "A".repeat(86) });
     };
-  }, { fail, unavailable });
+  }, { fail, unavailable, fixture });
   await page.goto("/route?rideTest=1");
   // Grant only the exact test/preview origin and prove the browser accepted it.
   await page.context().grantPermissions(["notifications"], { origin: new URL(page.url()).origin });
@@ -52,8 +52,8 @@ async function openDemo(page: Page, fail = false, unavailable = false) {
   return choice;
 }
 
-async function arm(page: Page) {
-  const choice = await openDemo(page);
+async function arm(page: Page, fixture = "test") {
+  const choice = await openDemo(page, false, false, fixture);
   await expect(page.getByRole("dialog").getByRole("link", { name: "Privacy" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).not.toContainText("temporarily save");
   await choice.click();
@@ -219,4 +219,67 @@ test("capability endpoint exposes only a public key or an off switch", async ({ 
   console.log("Background delivery configured:", Boolean(body.publicKey));
   if (body.publicKey) expect(body).toEqual({ publicKey: expect.stringMatching(/^[A-Za-z0-9_-]{87}$/) });
   else expect(body).toEqual({ available: false });
+});
+
+// Isolate two independent browser profiles. Both schedule only mocked pushes;
+// the CDP command simulates delivery to the named registration, not a network
+// send. An incorrectly routed ID must not produce a Metto ride notification.
+test("separate browser profiles never show each other's ride notification", async ({ page, browser, baseURL }) => {
+  const second = await browser.newContext({
+    baseURL,
+    storageState: "playwright/.auth/state.json",
+    ...(baseURL?.endsWith("-ali-outsider.vercel.app") ? { extraHTTPHeaders: { "x-vercel-skip-toolbar": "1" } } : {}),
+  });
+  try {
+    const other = await second.newPage();
+    // Offset the page clock so the worker sees due notices; close the rider
+    // pages before their local timers fire.
+    const first = page.context();
+    await page.clock.setFixedTime(new Date(Date.now() - 15000));
+    const aId = await arm(page, "profile-a");
+    await page.close();
+    await other.clock.setFixedTime(new Date(Date.now() - 15000));
+    const bId = await arm(other, "profile-b");
+    await other.close();
+    expect(aId).not.toBe(bId);
+    const observerFor = async (owner: BrowserContext) => {
+      const observer = await owner.newPage();
+      await observer.goto("/route");
+      await expect(observer.getByTestId("offline-status")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
+      const cdp = await owner.newCDPSession(observer);
+      const origin = new URL(observer.url()).origin;
+      let registrationId = "";
+      cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+        for (const reg of registrations) if (!reg.isDeleted && reg.scopeURL === origin + "/") registrationId = reg.registrationId;
+      });
+      await cdp.send("ServiceWorker.enable");
+      await expect.poll(() => registrationId).not.toBe("");
+      return {
+        observer,
+        deliver: (id: string) => cdp.send("ServiceWorker.deliverPushMessage", {
+          origin, registrationId, data: JSON.stringify({ id, index: 0, title: "untrusted remote text" }),
+        }),
+      };
+    };
+    const a = await observerFor(first);
+    const b = await observerFor(second);
+
+    // Misdeliver both synthetic IDs, deliberately, to the other worker.
+    await b.deliver(aId);
+    await a.deliver(bId);
+    await b.observer.waitForTimeout(500);
+    expect(await notifications(a.observer)).toEqual([]);
+    expect(await notifications(b.observer)).toEqual([]);
+
+    // Correct deliveries must still work separately: foreign messages did
+    // not consume or overwrite the local instructions.
+    await a.deliver(aId);
+    await expect.poll(() => notifications(a.observer)).toEqual(["Test · Destination · Tajrish"]);
+    expect(await notifications(b.observer)).toEqual([]);
+    await dismissSyntheticNotifications(a.observer);
+    await b.deliver(bId);
+    await expect.poll(() => notifications(b.observer)).toEqual(["Test · Destination · Tajrish"]);
+    expect(await notifications(a.observer)).toEqual([]);
+    await dismissSyntheticNotifications(b.observer);
+  } finally { await second.close(); }
 });
